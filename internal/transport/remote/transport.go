@@ -69,7 +69,9 @@ type Transport struct {
 	contentEncrypted *bool
 	refusedTurnIDs   map[string]bool
 	readProjection   *projection
-	closed           bool
+	// readSeen are the frames a reader was given, so Watch reports only a change after them.
+	readSeen map[string]bool
+	closed   bool
 }
 
 // NewTransport returns a transport to the control plane of deployment, bound to no session.

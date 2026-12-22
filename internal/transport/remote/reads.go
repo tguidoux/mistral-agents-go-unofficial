@@ -2,8 +2,13 @@ package remote
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
+	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
 
 // The Transport seam's reads. Each advances a projection of the Session v1 stream from the retained history,
@@ -69,4 +74,105 @@ func (t *Transport) ReadTurn(ctx context.Context, sessionID, turnID string) (age
 		return nil, agents.NewTurnNotFoundError(sessionID, turnID)
 	}
 	return turnStateOf(sessionID, view, projection), nil
+}
+
+// History reads the session's history entries.
+func (t *Transport) History(ctx context.Context, sessionID string) ([]agents.Entry, error) {
+	if err := t.requireBound(sessionID); err != nil {
+		return nil, err
+	}
+	projection, err := t.readCurrentProjection(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agents.Entry, 0, len(projection.rendered.Entries))
+	for _, entry := range projection.rendered.Entries {
+		encoded, err := json.Marshal(entry)
+		if err != nil {
+			return nil, agents.NewSdkError(err.Error())
+		}
+		decoded, err := agents.DecodeEntry(encoded)
+		if err != nil {
+			// An entry this SDK cannot read is left out rather than failing the others.
+			continue
+		}
+		out = append(out, decoded)
+	}
+	return out, nil
+}
+
+// LastTurn is the ID of the session's newest turn, or "".
+func (t *Transport) LastTurn(ctx context.Context, sessionID string) (string, error) {
+	projection, err := t.readCurrentProjection(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(projection.turnOrder) == 0 {
+		return "", nil
+	}
+	return projection.turnOrder[len(projection.turnOrder)-1], nil
+}
+
+// Subagents returns the direct subagents of the session (Python _list_subagents).
+func (t *Transport) Subagents(ctx context.Context, sessionID string) ([]agents.SessionInfo, error) {
+	if err := t.requireBound(sessionID); err != nil {
+		return nil, err
+	}
+	page, err := t.sessions.ListSessions(ctx, sessionsclient.DirectChildrenScope(sessionID), true, 200, "")
+	if err != nil {
+		return nil, publicError(err)
+	}
+	out := make([]agents.SessionInfo, 0, len(page.Items))
+	for _, item := range page.Items {
+		out = append(out, sessionInfoOf(buildSessionFromProduct(&item)))
+	}
+	return out, nil
+}
+
+// catalogPageSize is the control plane's largest page.
+const catalogPageSize = 200
+
+// ListSessions lists the sessions the control plane reaches, newest first, reading pages as needed (Python
+// listing._deployed_sessions and _iterate).
+func (t *Transport) ListSessions(ctx context.Context, params agents.ListSessionsParams) ([]agents.SessionInfo, error) {
+	var scope sessionsclient.Scope
+	switch params.Scope {
+	case agents.ScopeChildren:
+		scope = sessionsclient.DirectChildrenScope(params.Parent)
+	case agents.ScopeTree:
+		scope = sessionsclient.TreeScope(params.Root)
+	default:
+		scope = sessionsclient.RootsScope()
+	}
+	scopedID := params.Root
+	if scopedID == "" {
+		scopedID = params.Parent
+	}
+	var out []agents.SessionInfo
+	cursor := ""
+	for {
+		page, err := t.sessions.ListSessions(ctx, scope, false, catalogPageSize, cursor)
+		if err != nil {
+			var apiErr *vibehttp.APIResponseError
+			if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound && scopedID != "" {
+				// The control plane answers 404 for a root or a parent that the API key cannot read.
+				return nil, agents.NewSessionNotFoundError(scopedID, "")
+			}
+			return nil, publicError(err)
+		}
+		for _, item := range page.Items {
+			info := sessionInfoOf(buildSessionFromProduct(&item))
+			if params.Status != "" && info.Status != params.Status {
+				continue
+			}
+			out = append(out, info)
+			if params.Limit > 0 && len(out) >= params.Limit {
+				return out, nil
+			}
+		}
+		if page.NextCursor == nil {
+			return out, nil
+		}
+		cursor = *page.NextCursor
+	}
 }

@@ -1,12 +1,14 @@
 package tests
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,4 +121,29 @@ func TestOnlyUnsentTransportErrorsDoesNotRetryTimeout(t *testing.T) {
 	if errors.As(err, &timeout) {
 		t.Log("timed out as expected")
 	}
+}
+
+func TestStreamedBodyStaysReadableAfterTheHeaders(t *testing.T) {
+	released := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		w.(http.Flusher).Flush()
+		<-released
+		_, _ = io.WriteString(w, "data: later\n\n")
+	}))
+	defer server.Close()
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL, TimeoutSeconds: 30})
+	resp, err := client.MakeRequest(context.Background(), http.MethodGet, "/events", vibehttp.WithRetries(0))
+	require.NoError(t, err)
+	// The headers arrived; the body must still be read after the attempt returned.
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		close(released)
+	}()
+	line, ok, err := vibehttp.SSELine(bufio.NewReader(resp.Body))
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "data: later", line)
+	resp.Body.Close()
 }

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -132,7 +133,8 @@ func (f *fakeControlPlane) addEvent(sessionID string, event map[string]any) stri
 	return sequence
 }
 
-// openStream registers a live event stream for a session; the test writes SSE lines into the channel.
+// openStream registers a live event stream for a session; the test writes SSE lines into the channel. A
+// stream the transport opens afterwards follows it.
 func (f *fakeControlPlane) openStream(sessionID string) chan string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -269,9 +271,6 @@ func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(200)
 	flusher.Flush()
-	f.mu.Lock()
-	streams := f.streams[sessionID]
-	f.mu.Unlock()
 	// Replay the retained history after the cursor, then follow the live channel.
 	cursor := r.URL.Query().Get("cursor")
 	f.mu.Lock()
@@ -291,16 +290,35 @@ func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, 
 		writeSSE(w, fr.sequence, fr.event)
 	}
 	flusher.Flush()
+	// A real server keeps the stream open. The test's channel, when it registers one after the open, is
+	// waited for; until the client goes away the stream stays open.
 	var live chan string
-	if len(streams) > 0 {
-		live = streams[len(streams)-1]
+	deadline := time.After(5 * time.Second)
+	for live == nil {
+		f.mu.Lock()
+		if len(f.streams[sessionID]) > 0 {
+			live = f.streams[sessionID][len(f.streams[sessionID])-1]
+		}
+		f.mu.Unlock()
+		if live != nil {
+			break
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-deadline:
+			return
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
-	if live == nil {
-		return
-	}
-	for line := range live {
-		_, _ = w.Write([]byte(line))
-		flusher.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case line := <-live:
+			_, _ = w.Write([]byte(line))
+			flusher.Flush()
+		}
 	}
 }
 

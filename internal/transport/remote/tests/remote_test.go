@@ -10,7 +10,11 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/internal/transport/remote"
 )
 
-const sessionID = "0199c5e1-8a3b-7d42-9f20-3c5e7a2b1d84"
+const (
+	sessionID = "0199c5e1-8a3b-7d42-9f20-3c5e7a2b1d84"
+	childOne  = "11111111-1111-4111-8111-111111111111"
+	childTwo  = "22222222-2222-4222-8222-222222222222"
+)
 
 func TestEventIDRoundTrip(t *testing.T) {
 	id := remote.EncodeEventID(sessionID, "cursor one", -1)

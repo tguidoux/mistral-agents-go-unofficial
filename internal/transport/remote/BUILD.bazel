@@ -11,6 +11,7 @@ mag_go_library(
         "transport.go",
         "turn_state.go",
         "reads.go",
+        "events.go",
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/transport/remote",
     visibility = ["//visibility:public"],

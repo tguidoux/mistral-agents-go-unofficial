@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -241,16 +242,21 @@ func (c *Client) attempt(ctx context.Context, req *request, path string) (*Respo
 	if req.timeout != nil {
 		timeout = *req.timeout
 	}
+	// The attempt's timeout bounds the whole exchange, the body included: its context stays live until the
+	// body is closed, so a streamed answer is not cut off when the headers arrive.
+	var cancel context.CancelFunc
 	if timeout > 0 {
-		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
 		httpReq = httpReq.WithContext(ctx)
 	}
 	resp, err := client.Do(httpReq)
 	if err != nil {
+		if cancel != nil {
+			cancel()
+		}
 		return nil, transportError(ctx, err)
 	}
+	resp.Body = &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
 	return &Response{Response: resp}, nil
 }
 
@@ -328,3 +334,18 @@ func (e *TimeoutError) Unwrap() error { return e.Err }
 
 // Timeout reports true, as a net.Error that timed out does.
 func (e *TimeoutError) Timeout() bool { return true }
+
+// cancelOnClose releases the attempt's timeout context when the body is closed.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+	once   sync.Once
+}
+
+func (b *cancelOnClose) Close() error {
+	err := b.ReadCloser.Close()
+	if b.cancel != nil {
+		b.once.Do(b.cancel)
+	}
+	return err
+}
