@@ -1,0 +1,18 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_binary", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["main.go"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/tools/release/cmd",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//agents:go_default_library",
+        "//tools/release:go_default_library",
+    ],
+)
+
+mag_go_binary(
+    name = "cmd",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)

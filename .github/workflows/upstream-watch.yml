@@ -1,0 +1,30 @@
+name: Upstream watch
+
+# Opens an issue when PyPI publishes a mistralai-agents version this module has not mirrored yet.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Compare with PyPI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(go run ./tools/release/cmd pypi-latest)
+          current=$(go run ./tools/release/cmd current)
+          [ "$latest" = "$current" ] && exit 0
+          title="Port mistralai-agents $latest"
+          gh issue list --state open --search "$title in:title" --json number --jq length | grep -q '^0$' || exit 0
+          gh issue create --title "$title" --body "PyPI published mistralai-agents $latest (mirrored: $current). Changelog: https://pypi.org/project/mistralai-agents/$latest/"

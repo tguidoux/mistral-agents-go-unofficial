@@ -1,0 +1,6 @@
+mistralai-agents-go
+Copyright 2026 Theo Guidoux
+
+This product is a Go port of the Mistral Managed Agents Python SDK
+(https://pypi.org/project/mistralai-agents/), Copyright Mistral AI,
+licensed under the Apache License, Version 2.0.
