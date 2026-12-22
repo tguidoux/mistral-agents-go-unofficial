@@ -1,0 +1,19 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "commands.go",
+        "constants.go",
+        "event_ids.go",
+        "product_session.go",
+        "projection_v1.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/transport/remote",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/sessionsclient:go_default_library",
+        "//internal/vibehttp:go_default_library",
+    ],
+)
