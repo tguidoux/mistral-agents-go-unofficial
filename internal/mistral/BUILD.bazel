@@ -1,0 +1,21 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "chat.go",
+        "client.go",
+        "connectors.go",
+        "content.go",
+        "errors.go",
+        "files.go",
+        "models.go",
+        "ocr.go",
+        "retry.go",
+        "skills.go",
+        "stream.go",
+        "transport.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/mistral",
+    visibility = ["//:__subpackages__"],
+)
