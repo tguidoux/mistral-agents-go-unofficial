@@ -1,0 +1,790 @@
+package agents
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Agent mirrors vibe_agents.sdk.authoring.agent.Agent: the declaration of an agent, which the runtime phase runs.
+// Python's keyword arguments are functional options; every option is validated as Python validates the keyword.
+
+// DefaultAgentName is the name of an agent that sets none. `agents serve` and `agents deploy` need another.
+const DefaultAgentName = "default_agent"
+
+// Agent is an agent: a model and its instructions, with the tools, sandbox, connectors, MCP servers, skills, hooks
+// and subagents it can use. Build it with New; it is immutable, and With returns a changed copy.
+type Agent struct {
+	model                     string
+	instructions              *string
+	keyedInstructions         []keyedInstruction
+	provider                  LLMProvider
+	providerSet               bool
+	completion                CompletionConfig
+	name                      string
+	maxIterations             *int
+	firstOutputTimeoutSeconds *float64
+	bashTimeout               *BashTimeout
+	builtins                  *Builtins
+	permissionMode            PermissionMode
+	permissionPolicy          *PermissionPolicy
+	autoCompactThreshold      *int
+	description               *string
+	reasoningEffort           *ReasoningEffort
+	temperature               *float64
+	outputSchema              json.RawMessage
+	subagents                 []*Subagent
+	subagentPolicy            *SubagentPolicy
+	toolErrors                ToolErrors
+
+	tools              []Tool
+	sandbox            Sandbox
+	connectors         []*Connector
+	connectorDiscovery *AllConnectors
+	mcps               map[string]*RemoteMCP
+	skills             []AgentSkill
+	workspaceSkills    []*SandboxWorkspaceSkills
+	skillDiscovery     *AllRegistrySkills
+	hooks              []*Hook
+	guardrails         []*Hook
+	secrets            map[string]MistralSecret
+	redaction          []RedactionPolicy
+	redactionSet       bool
+	fileUploads        bool
+	hasHarness         bool
+
+	maxIdenticalToolFailures *int
+	compactionCompletion     CompletionConfig
+	streamIdleTimeoutSeconds *float64
+	programTimeoutSeconds    *float64
+
+	options []Option
+}
+
+type keyedInstruction struct{ key, content string }
+
+// Option sets an argument of New, the keyword argument of Python's Agent of the same name.
+type Option func(*agentConfig) error
+
+type agentConfig struct {
+	agent           *Agent
+	keyed           map[string]string
+	keyedOrder      []string
+	keyedSet        bool
+	toolsSet        bool
+	environmentSet  bool
+	connectorsArg   []AgentConnector
+	connectorsSet   bool
+	mcpsSet         bool
+	skillsArg       []AgentSkill
+	skillsSet       bool
+	hooksSet        bool
+	guardrailsSet   bool
+	secretsSet      bool
+	providerArg     *LLMProvider
+	outputSchemaErr error
+}
+
+// WithInstructions sets the agent's instructions.
+func WithInstructions(instructions string) Option {
+	return func(c *agentConfig) error { c.agent.instructions = &instructions; return nil }
+}
+
+// WithKeyedInstruction adds instructions under key, delivered in the order given. A root session starts with them;
+// a subagent's session starts with none. Keys are 1 to 128 letters, digits, '.', '_', ':' or '-', not starting with
+// "core." or "core:".
+func WithKeyedInstruction(key, content string) Option {
+	return func(c *agentConfig) error {
+		if c.keyed == nil {
+			c.keyed = map[string]string{}
+		}
+		if _, ok := c.keyed[key]; !ok {
+			c.keyedOrder = append(c.keyedOrder, key)
+		}
+		c.keyed[key] = content
+		c.keyedSet = true
+		return nil
+	}
+}
+
+// WithKeyedInstructions replaces the keyed instructions with instructions, in key order.
+func WithKeyedInstructions(instructions map[string]string) Option {
+	return func(c *agentConfig) error {
+		c.keyed = map[string]string{}
+		c.keyedOrder = nil
+		for _, key := range sortedKeys(instructions) {
+			c.keyed[key] = instructions[key]
+			c.keyedOrder = append(c.keyedOrder, key)
+		}
+		c.keyedSet = true
+		return nil
+	}
+}
+
+// WithProvider sets a built-in provider: "mistral" (the default), "openai" or "anthropic". It cannot be combined
+// with WithCompletion.
+func WithProvider(provider LLMProvider) Option {
+	return func(c *agentConfig) error { c.providerArg = &provider; return nil }
+}
+
+// WithCompletion sets a full provider configuration, which replaces the provider. Its model must be the agent's.
+func WithCompletion(completion CompletionConfig) Option {
+	return func(c *agentConfig) error { c.agent.completion = completion; return nil }
+}
+
+// WithName names the agent. A name with "." is reserved for the platform's agents.
+func WithName(name string) Option {
+	return func(c *agentConfig) error { c.agent.name = name; return nil }
+}
+
+// WithMaxIterations caps the model calls of a turn; it must be greater than 0.
+func WithMaxIterations(n int) Option {
+	return func(c *agentConfig) error { c.agent.maxIterations = &n; return nil }
+}
+
+// WithFirstOutputTimeout sets how long, in seconds, a model call may take to send its first output.
+func WithFirstOutputTimeout(seconds float64) Option {
+	return func(c *agentConfig) error { c.agent.firstOutputTimeoutSeconds = &seconds; return nil }
+}
+
+// WithBashTimeout sets how long a bash command may run. Experimental.
+func WithBashTimeout(timeout BashTimeout) Option {
+	return func(c *agentConfig) error { c.agent.bashTimeout = &timeout; return nil }
+}
+
+// WithBuiltins switches the agent's built-in tools.
+func WithBuiltins(builtins Builtins) Option {
+	return func(c *agentConfig) error { c.agent.builtins = &builtins; return nil }
+}
+
+// WithPermissionMode sets which tool calls need an approval: "auto" (the default), "ask" or "deny".
+func WithPermissionMode(mode PermissionMode) Option {
+	return func(c *agentConfig) error { c.agent.permissionMode = mode; return nil }
+}
+
+// WithPermissionPolicy decides each tool call by rules. It needs permission mode "auto".
+func WithPermissionPolicy(policy PermissionPolicy) Option {
+	return func(c *agentConfig) error { c.agent.permissionPolicy = &policy; return nil }
+}
+
+// WithAutoCompactThreshold sets the context size, in tokens, past which the session compacts its history.
+func WithAutoCompactThreshold(tokens int) Option {
+	return func(c *agentConfig) error { c.agent.autoCompactThreshold = &tokens; return nil }
+}
+
+// WithDescription describes the agent.
+func WithDescription(description string) Option {
+	return func(c *agentConfig) error { c.agent.description = &description; return nil }
+}
+
+// WithReasoningEffort sets how much the model reasons.
+func WithReasoningEffort(effort ReasoningEffort) Option {
+	return func(c *agentConfig) error { c.agent.reasoningEffort = &effort; return nil }
+}
+
+// WithTemperature sets the model's temperature, between 0 and 2.
+func WithTemperature(temperature float64) Option {
+	return func(c *agentConfig) error { c.agent.temperature = &temperature; return nil }
+}
+
+// WithOutputType makes every turn's final answer match T's JSON Schema (Python output_type=). A subagent never
+// inherits it. Decode the answer with CompletedOutput[T].
+func WithOutputType[T any]() Option {
+	return func(c *agentConfig) error {
+		schema, err := JSONSchemaOf[T]()
+		if err != nil {
+			return sdkErrorf("output_type must be a Pydantic model class, not %T: wrap the shape in a model, such "+
+				"as `class Answer(BaseModel): items: list[str]` (%v)", *new(T), err)
+		}
+		if schema["type"] != "object" {
+			return sdkErrorf("output_type must be a Pydantic model class, not %s: wrap the shape in a model, such "+
+				"as `class Answer(BaseModel): items: list[str]`", typeLabel[T]())
+		}
+		encoded, err := json.Marshal(schema)
+		if err != nil {
+			return err
+		}
+		c.agent.outputSchema = encoded
+		return nil
+	}
+}
+
+// WithOutputSchema makes every turn's final answer match schema, a JSON Schema of an object.
+func WithOutputSchema(schema json.RawMessage) Option {
+	return func(c *agentConfig) error {
+		var decoded map[string]any
+		if err := json.Unmarshal(schema, &decoded); err != nil || decoded["type"] != "object" {
+			return NewSdkError("output_type must be a Pydantic model class: the output schema must be a JSON " +
+				"Schema of an object")
+		}
+		c.agent.outputSchema = slices.Clone(schema)
+		return nil
+	}
+}
+
+func typeLabel[T any]() string {
+	return fmt.Sprintf("%T", *new(T))
+}
+
+// WithSubagents sets the agents the model can start.
+func WithSubagents(subagents ...*Subagent) Option {
+	return func(c *agentConfig) error { c.agent.subagents = slices.Clone(subagents); return nil }
+}
+
+// WithSubagentPolicy bounds the subagents of the agent's tree.
+func WithSubagentPolicy(policy SubagentPolicy) Option {
+	return func(c *agentConfig) error { c.agent.subagentPolicy = &policy; return nil }
+}
+
+// WithToolErrors sets what the model sees when a tool fails: "hide" (the default), "show" or "raise".
+func WithToolErrors(toolErrors ToolErrors) Option {
+	return func(c *agentConfig) error { c.agent.toolErrors = toolErrors; return nil }
+}
+
+// WithTools sets the agent's tools: *FuncTool and *ClientTool values.
+func WithTools(tools ...Tool) Option {
+	return func(c *agentConfig) error { c.agent.tools = slices.Clone(tools); c.toolsSet = true; return nil }
+}
+
+// WithEnvironment sets the agent's sandbox (Python environment=). It defaults to NoSandbox.
+func WithEnvironment(sandbox Sandbox) Option {
+	return func(c *agentConfig) error { c.agent.sandbox = sandbox; c.environmentSet = true; return nil }
+}
+
+// WithConnectors sets the agent's connectors: *Connector values and at most one *AllConnectors.
+func WithConnectors(connectors ...AgentConnector) Option {
+	return func(c *agentConfig) error {
+		c.connectorsArg = slices.Clone(connectors)
+		c.connectorsSet = true
+		return nil
+	}
+}
+
+// WithMCPs sets the agent's MCP servers by key.
+func WithMCPs(mcps map[string]*RemoteMCP) Option {
+	return func(c *agentConfig) error { c.agent.mcps = maps.Clone(mcps); c.mcpsSet = true; return nil }
+}
+
+// WithSkills sets the agent's skills.
+func WithSkills(skills ...AgentSkill) Option {
+	return func(c *agentConfig) error { c.skillsArg = slices.Clone(skills); c.skillsSet = true; return nil }
+}
+
+// WithHooks sets the agent's hooks.
+func WithHooks(hooks ...*Hook) Option {
+	return func(c *agentConfig) error { c.agent.hooks = slices.Clone(hooks); c.hooksSet = true; return nil }
+}
+
+// WithGuardrails sets the agent's guardrails: hooks that run for every tool call.
+func WithGuardrails(guardrails ...*Hook) Option {
+	return func(c *agentConfig) error {
+		c.agent.guardrails = slices.Clone(guardrails)
+		c.guardrailsSet = true
+		return nil
+	}
+}
+
+// WithSecrets declares the agent's secrets by name. Destinations, such as a HeaderBinding, name them.
+func WithSecrets(secrets map[string]MistralSecret) Option {
+	return func(c *agentConfig) error { c.agent.secrets = maps.Clone(secrets); c.secretsSet = true; return nil }
+}
+
+// RedactionPolicy masks secrets and personal data in the agent's traces: it returns the value to record, or false
+// to drop it.
+type RedactionPolicy func(key string, value any) (any, bool)
+
+// WithRedaction sets the agent's redaction policies, applied in order. No policies turn redaction off.
+func WithRedaction(policies ...RedactionPolicy) Option {
+	return func(c *agentConfig) error {
+		for _, policy := range policies {
+			if policy == nil {
+				return NewSdkError("Agent redaction must be a redaction policy, a (key, value) -> value | None " +
+					"function, or a list of them; got NoneType")
+			}
+		}
+		c.agent.redaction = slices.Clone(policies)
+		c.agent.redactionSet = true
+		return nil
+	}
+}
+
+// WithFileUploads lets the session take uploaded files. It needs a MistralSandbox. Experimental.
+func WithFileUploads(enabled bool) Option {
+	return func(c *agentConfig) error { c.agent.fileUploads = enabled; return nil }
+}
+
+// WithMaxIdenticalToolFailures stops the turn after n identical failed tool calls. Experimental.
+func WithMaxIdenticalToolFailures(n int) Option {
+	return func(c *agentConfig) error { c.agent.maxIdenticalToolFailures = &n; return nil }
+}
+
+// WithCompactionCompletion sets the model configuration that compacts the history. Experimental.
+func WithCompactionCompletion(completion CompletionConfig) Option {
+	return func(c *agentConfig) error {
+		if completion == nil {
+			return NewSdkError("Agent compaction_completion takes a completion config, not NoneType")
+		}
+		c.agent.compactionCompletion = completion
+		return nil
+	}
+}
+
+// WithStreamIdleTimeout sets how long, in seconds, a model's stream may stay idle. Experimental.
+func WithStreamIdleTimeout(seconds float64) Option {
+	return func(c *agentConfig) error { c.agent.streamIdleTimeoutSeconds = &seconds; return nil }
+}
+
+// WithProgramTimeout sets how long, in seconds, each run_typescript program may run, at most 14400. Experimental.
+func WithProgramTimeout(seconds float64) Option {
+	return func(c *agentConfig) error { c.agent.programTimeoutSeconds = &seconds; return nil }
+}
+
+// New declares an agent of model, or returns the SdkError Python raises for the same arguments.
+func New(model string, opts ...Option) (*Agent, error) {
+	return build(model, slices.Clone(opts))
+}
+
+func build(model string, opts []Option) (*Agent, error) {
+	agent := &Agent{
+		model:          model,
+		provider:       ProviderMistral,
+		name:           DefaultAgentName,
+		permissionMode: PermissionModeAuto,
+		toolErrors:     DefaultToolErrors,
+		options:        opts,
+	}
+	config := &agentConfig{agent: agent}
+	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
+		if err := opt(config); err != nil {
+			return nil, err
+		}
+	}
+	if err := agent.validate(config); err != nil {
+		return nil, err
+	}
+	return agent, nil
+}
+
+// With returns a copy of the agent with opts applied after its own options (Python model_copy(update=...)).
+func (a *Agent) With(opts ...Option) (*Agent, error) {
+	return build(a.model, append(slices.Clone(a.options), opts...))
+}
+
+// WithModel returns a copy of the agent with another model.
+func (a *Agent) WithModel(model string, opts ...Option) (*Agent, error) {
+	return build(model, append(slices.Clone(a.options), opts...))
+}
+
+func (a *Agent) validate(c *agentConfig) error {
+	label := "Agent " + pyRepr(a.name)
+	if err := a.validateExperimental(); err != nil {
+		return err
+	}
+	if a.bashTimeout != nil {
+		warnExperimental("bash_timeout=")
+		if err := a.bashTimeout.Validate(); err != nil {
+			return err
+		}
+	}
+	if strings.Contains(a.name, ".") {
+		return sdkErrorf("Agent name %s is reserved by the platform: names that contain '.' belong to platform "+
+			"agents. Choose another name.", pyRepr(a.name))
+	}
+	if a.maxIterations != nil && *a.maxIterations <= 0 {
+		return NewSdkError("Agent max_iterations must be greater than 0; omit it for no limit")
+	}
+	if a.autoCompactThreshold != nil && *a.autoCompactThreshold <= 0 {
+		return NewSdkError("Agent auto_compact_threshold must be greater than 0; omit it to use the model's default")
+	}
+	if err := checkTemperature(a.temperature, label); err != nil {
+		return err
+	}
+	if c.keyedSet {
+		if err := checkKeyedInstructions(c.keyed, label); err != nil {
+			return err
+		}
+		for _, key := range c.keyedOrder {
+			a.keyedInstructions = append(a.keyedInstructions, keyedInstruction{key, c.keyed[key]})
+		}
+	}
+	if c.providerArg != nil {
+		if a.completion != nil {
+			return NewSdkError("Pass either provider or completion, not both")
+		}
+		if !c.providerArg.valid() {
+			return sdkErrorf("Agent provider: Input should be 'mistral', 'openai' or 'anthropic'")
+		}
+		a.provider = *c.providerArg
+		a.providerSet = true
+	}
+	if a.completion != nil && a.completion.CompletionModel() != a.model {
+		return sdkErrorf("completion.model %s must match Agent.model %s", pyRepr(a.completion.CompletionModel()),
+			pyRepr(a.model))
+	}
+	if a.firstOutputTimeoutSeconds != nil && *a.firstOutputTimeoutSeconds <= 0 {
+		return NewSdkError("first_output_timeout_seconds: Input should be greater than 0")
+	}
+	if !a.permissionMode.valid() {
+		return sdkErrorf("permission_mode: Input should be 'auto', 'ask' or 'deny'")
+	}
+	if a.permissionPolicy != nil {
+		if err := a.permissionPolicy.Validate(); err != nil {
+			return err
+		}
+	}
+	if err := checkPermissions(a.permissionMode, a.permissionPolicy != nil); err != nil {
+		return err
+	}
+	if a.reasoningEffort != nil && !a.reasoningEffort.valid() {
+		return NewSdkError("reasoning_effort: Input should be 'off', 'none', 'minimal', 'low', 'medium', 'high', " +
+			"'xhigh' or 'max'")
+	}
+	if !a.toolErrors.valid() {
+		return NewSdkError("tool_errors: Input should be 'hide', 'show' or 'raise'")
+	}
+	if a.builtins != nil {
+		if err := a.builtins.Validate(); err != nil {
+			return err
+		}
+	}
+	if a.subagentPolicy != nil {
+		if err := a.subagentPolicy.Validate(); err != nil {
+			return err
+		}
+	}
+	for _, subagent := range a.subagents {
+		if subagent == nil {
+			return NewSdkError("Agent subagents must not hold nil")
+		}
+	}
+	if err := refuseSubagentsWithoutTheirBuiltins(a.name, a.builtins, a.subagents, a.subagentPolicy); err != nil {
+		return err
+	}
+	if len(a.subagents) > 0 && a.permissionPolicy != nil && a.permissionPolicy.AlwaysDenies("agents.spawn") {
+		slog.Warn("This agent declares subagents, but its permission policy denies 'agents.spawn', so the model " +
+			"cannot start them. Put a PermissionRule that allows or asks for 'agents.spawn' before the first rule " +
+			"that matches it, or change that rule; if no rule matches, change the policy default from 'deny'.")
+	}
+	a.hasHarness = a.fileUploads || c.toolsSet || c.environmentSet || c.connectorsSet || c.mcpsSet || c.skillsSet ||
+		c.hooksSet || c.guardrailsSet || c.secretsSet
+	if a.hasHarness {
+		if err := a.validateHarness(c); err != nil {
+			return err
+		}
+	}
+	return a.checkAgent()
+}
+
+func (a *Agent) validateExperimental() error {
+	if a.fileUploads {
+		warnExperimental("file_uploads=")
+	}
+	if a.maxIdenticalToolFailures != nil {
+		if *a.maxIdenticalToolFailures <= 0 {
+			return NewSdkError("Agent max_identical_tool_failures must be greater than 0; omit it for no limit")
+		}
+		warnExperimental("max_identical_tool_failures=")
+	}
+	if a.compactionCompletion != nil {
+		warnExperimental("compaction_completion=")
+	}
+	if a.streamIdleTimeoutSeconds != nil {
+		value := *a.streamIdleTimeoutSeconds
+		if math.IsNaN(value) || math.IsInf(value, 0) || value <= 0 {
+			return NewSdkError("Agent stream_idle_timeout_seconds must be a finite number of seconds greater than 0; " +
+				"omit it for the default")
+		}
+		warnExperimental("stream_idle_timeout_seconds=")
+	}
+	if a.programTimeoutSeconds != nil {
+		value := *a.programTimeoutSeconds
+		if math.IsNaN(value) || !(value > 0 && value <= MaxProgramTimeoutSeconds) {
+			return sdkErrorf("Agent program_timeout_seconds must be a finite number of seconds greater than 0 and at "+
+				"most %d (4 hours); omit it for the default", MaxProgramTimeoutSeconds)
+		}
+		warnExperimental("program_timeout_seconds=")
+	}
+	return nil
+}
+
+// validateHarness checks the capabilities as Python's Harness does.
+func (a *Agent) validateHarness(c *agentConfig) error {
+	if a.sandbox == nil {
+		sandbox, err := NewNoSandbox()
+		if err != nil {
+			return err
+		}
+		a.sandbox = sandbox
+	}
+	readBySandbox := []string{}
+	if mistral, ok := a.sandbox.(*MistralSandbox); ok {
+		readBySandbox = mistral.SecretNames()
+	}
+	for _, name := range sortedKeys(a.secrets) {
+		if err := validateSecretName(name); err != nil {
+			return err
+		}
+		origin := a.secrets[name]
+		if err := origin.Validate(); err != nil {
+			return err
+		}
+		if !origin.WorkerEnv && !slices.Contains(readBySandbox, name) {
+			return sdkErrorf("Secret %s is a MistralSecret without worker_env=True that no agents.HeaderBinding of "+
+				"a MistralSandbox names; set worker_env=True to give it to the worker, or name it in a HeaderBinding",
+				pyRepr(name))
+		}
+	}
+	bound, err := bindSecretOrigins(a.sandbox, a.secrets)
+	if err != nil {
+		return err
+	}
+	a.sandbox = bound
+	if err := checkTools(a.tools); err != nil {
+		return err
+	}
+	for _, guardrail := range a.guardrails {
+		if guardrail == nil {
+			return NewSdkError("Harness guardrails must subclass agents.Hook")
+		}
+		if err := guardrail.validate("Harness guardrail"); err != nil {
+			return err
+		}
+		if guardrail.MatchTools != nil {
+			return sdkErrorf("Harness guardrail %s sets match_tools: a guardrail runs for every tool call, so a wrong "+
+				"ID never lets a call past it. Check the tool in pre_tool_call.", guardrail.label())
+		}
+	}
+	for _, hook := range a.hooks {
+		if hook == nil {
+			return NewSdkError("Harness hooks must subclass agents.Hook")
+		}
+		if err := hook.validate("Harness hook"); err != nil {
+			return err
+		}
+	}
+	connectors, discovery, err := splitConnectors(c.connectorsArg, "Agent")
+	if err != nil {
+		return err
+	}
+	a.connectors, a.connectorDiscovery = connectors, discovery
+	skills, workspace, skillDiscovery, err := splitSkills(c.skillsArg)
+	if err != nil {
+		return err
+	}
+	a.skills, a.workspaceSkills, a.skillDiscovery = skills, workspace, skillDiscovery
+	if a.fileUploads {
+		if _, ok := a.sandbox.(*MistralSandbox); !ok {
+			// Python refuses this when the agent starts a session; the declaration keeps it.
+			slog.Debug("file_uploads needs a MistralSandbox", slog.String("sandbox", sandboxTypeName(a.sandbox)))
+		}
+	}
+	return nil
+}
+
+// checkAgent runs the checks that span the agent's arguments (Python check_agent).
+func (a *Agent) checkAgent() error {
+	if err := checkTemperature(a.temperature, "Agent "+pyRepr(a.name)); err != nil {
+		return err
+	}
+	resolved := a.builtins.resolve()
+	if a.hasHarness {
+		if len(a.mcps) > 0 {
+			programmatic := resolved.programmatic
+			if err := checkMCPSources(a.mcps, &programmatic, ""); err != nil {
+				return err
+			}
+			authored := slices.Clone(a.tools)
+			for _, hook := range append(slices.Clone(a.guardrails), a.hooks...) {
+				authored = append(authored, hook.Tools...)
+			}
+			if err := refuseToolNamespaces(authored, a.mcps, nil); err != nil {
+				return err
+			}
+		}
+		if !resolved.skills && (len(a.skills) > 0 || len(a.workspaceSkills) > 0 || a.skillDiscovery != nil) {
+			return NewSdkError(builtinsMessage("Agent "+pyRepr(a.name), []string{"skills"}, "skills", false))
+		}
+	}
+	hasConnectors := a.hasHarness && (len(a.connectors) > 0 || a.connectorDiscovery != nil)
+	return refuseConnectorsWithoutProgrammaticToolCalling(resolved, hasConnectors, a.subagents)
+}
+
+var instructionsKey = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
+
+// checkKeyedInstructions refuses each key or text a session refuses, as Python's _checked_keyed_instructions.
+func checkKeyedInstructions(instructions map[string]string, owner string) error {
+	var issues []string
+	for _, key := range sortedKeys(instructions) {
+		content := instructions[key]
+		switch {
+		case key == "":
+			issues = append(issues, fmt.Sprintf("%s: key: String should have at least 1 character", pyRepr(key)))
+		case len(key) > 128:
+			issues = append(issues, fmt.Sprintf("%s: key: String should have at most 128 characters", pyRepr(key)))
+		case !instructionsKey.MatchString(key):
+			issues = append(issues, fmt.Sprintf("%s: key: String should match pattern '^[A-Za-z0-9._:-]+$'", pyRepr(key)))
+		case strings.HasPrefix(strings.ToLower(key), "core.") || strings.HasPrefix(strings.ToLower(key), "core:"):
+			issues = append(issues, fmt.Sprintf("%s: key: Value error, instructions keys starting with 'core.' or "+
+				"'core:', in any letter case, are reserved for the harness", pyRepr(key)))
+		}
+		if strings.TrimSpace(content) == "" {
+			issues = append(issues, fmt.Sprintf("%s: content: String should match pattern '\\S'", pyRepr(key)))
+		}
+	}
+	if len(issues) > 0 {
+		return sdkErrorf("%s keyed_instructions: %s", owner, strings.Join(issues, "; "))
+	}
+	return nil
+}
+
+// Model is the model the agent calls.
+func (a *Agent) Model() string { return a.model }
+
+// Instructions are the agent's instructions, or nil.
+func (a *Agent) Instructions() *string { return a.instructions }
+
+// KeyedInstructions are the instructions a root session starts with, by key, and the keys in delivery order.
+func (a *Agent) KeyedInstructions() (map[string]string, []string) {
+	values := make(map[string]string, len(a.keyedInstructions))
+	order := make([]string, len(a.keyedInstructions))
+	for i, instruction := range a.keyedInstructions {
+		values[instruction.key] = instruction.content
+		order[i] = instruction.key
+	}
+	return values, order
+}
+
+// Provider is the built-in provider; it is "mistral" unless set, and meaningless with a Completion.
+func (a *Agent) Provider() LLMProvider { return a.provider }
+
+// Completion is the full provider configuration, or nil.
+func (a *Agent) Completion() CompletionConfig { return a.completion }
+
+// Name is the agent's name.
+func (a *Agent) Name() string { return a.name }
+
+// MaxIterations is the cap on a turn's model calls, or nil.
+func (a *Agent) MaxIterations() *int { return a.maxIterations }
+
+// FirstOutputTimeoutSeconds is nil for the default.
+func (a *Agent) FirstOutputTimeoutSeconds() *float64 { return a.firstOutputTimeoutSeconds }
+
+// BashTimeout is nil for the host's timeouts.
+func (a *Agent) BashTimeout() *BashTimeout { return a.bashTimeout }
+
+// Builtins are the built-in switches the agent sets, or nil for the defaults.
+func (a *Agent) Builtins() *Builtins { return a.builtins }
+
+// PermissionMode is "auto", "ask" or "deny".
+func (a *Agent) PermissionMode() PermissionMode { return a.permissionMode }
+
+// PermissionPolicy is the agent's policy, or nil.
+func (a *Agent) PermissionPolicy() *PermissionPolicy { return a.permissionPolicy }
+
+// AutoCompactThreshold is nil for the model's default.
+func (a *Agent) AutoCompactThreshold() *int { return a.autoCompactThreshold }
+
+// Description is the agent's description, or nil.
+func (a *Agent) Description() *string { return a.description }
+
+// ReasoningEffort is nil for the model's default.
+func (a *Agent) ReasoningEffort() *ReasoningEffort { return a.reasoningEffort }
+
+// Temperature is nil for the model's default.
+func (a *Agent) Temperature() *float64 { return a.temperature }
+
+// OutputSchema is the JSON Schema every turn's final answer must match, or nil.
+func (a *Agent) OutputSchema() json.RawMessage { return slices.Clone(a.outputSchema) }
+
+// Subagents are the agents the model can start.
+func (a *Agent) Subagents() []*Subagent { return slices.Clone(a.subagents) }
+
+// SubagentPolicy is nil for the default policy.
+func (a *Agent) SubagentPolicy() *SubagentPolicy { return a.subagentPolicy }
+
+// ToolErrors is the agent's tool error policy.
+func (a *Agent) ToolErrors() ToolErrors { return a.toolErrors }
+
+// Tools are the agent's tools.
+func (a *Agent) Tools() []Tool { return slices.Clone(a.tools) }
+
+// Environment is the agent's sandbox: NoSandbox unless set.
+func (a *Agent) Environment() Sandbox {
+	if a.sandbox == nil {
+		sandbox, _ := NewNoSandbox()
+		return sandbox
+	}
+	return a.sandbox
+}
+
+// Connectors are the agent's named connectors.
+func (a *Agent) Connectors() []*Connector { return slices.Clone(a.connectors) }
+
+// ConnectorDiscovery is the agent's all_connectors() selection, or nil.
+func (a *Agent) ConnectorDiscovery() *AllConnectors { return a.connectorDiscovery }
+
+// MCPs are the agent's MCP servers by key.
+func (a *Agent) MCPs() map[string]*RemoteMCP { return maps.Clone(a.mcps) }
+
+// Skills are the skills the agent carries: *LocalSkillBundle and *RegistrySkill.
+func (a *Agent) Skills() []AgentSkill { return slices.Clone(a.skills) }
+
+// WorkspaceSkills are the declarations of the skills already in the sandbox.
+func (a *Agent) WorkspaceSkills() []*SandboxWorkspaceSkills { return slices.Clone(a.workspaceSkills) }
+
+// SkillDiscovery is the agent's all_registry_skills() selection, or nil.
+func (a *Agent) SkillDiscovery() *AllRegistrySkills { return a.skillDiscovery }
+
+// Hooks are the agent's hooks.
+func (a *Agent) Hooks() []*Hook { return slices.Clone(a.hooks) }
+
+// Guardrails are the agent's guardrails.
+func (a *Agent) Guardrails() []*Hook { return slices.Clone(a.guardrails) }
+
+// Secrets are the agent's secrets by name.
+func (a *Agent) Secrets() map[string]MistralSecret { return maps.Clone(a.secrets) }
+
+// Redaction are the agent's redaction policies, and false when the agent sets none.
+func (a *Agent) Redaction() ([]RedactionPolicy, bool) {
+	return slices.Clone(a.redaction), a.redactionSet
+}
+
+// FileUploads reports whether the session takes uploaded files.
+func (a *Agent) FileUploads() bool { return a.fileUploads }
+
+// FileUploadsIssue is why the agent cannot take uploaded files, or "".
+func (a *Agent) FileUploadsIssue() string {
+	if !a.fileUploads {
+		return ""
+	}
+	if _, ok := a.sandbox.(*MistralSandbox); ok {
+		return ""
+	}
+	return fmt.Sprintf("Agent(file_uploads=True) needs environment=MistralSandbox(), but the agent's environment is "+
+		"%s: only a MistralSandbox can receive uploaded files", sandboxTypeName(a.Environment()))
+}
+
+// MaxIdenticalToolFailures is nil for no limit.
+func (a *Agent) MaxIdenticalToolFailures() *int { return a.maxIdenticalToolFailures }
+
+// CompactionCompletion is nil for the agent's own model.
+func (a *Agent) CompactionCompletion() CompletionConfig { return a.compactionCompletion }
+
+// StreamIdleTimeoutSeconds is nil for the default.
+func (a *Agent) StreamIdleTimeoutSeconds() *float64 { return a.streamIdleTimeoutSeconds }
+
+// ProgramTimeoutSeconds is nil for the runtime's budget.
+func (a *Agent) ProgramTimeoutSeconds() *float64 { return a.programTimeoutSeconds }
+
+// String names the agent.
+func (a *Agent) String() string {
+	return fmt.Sprintf("Agent(name=%s, model=%s)", pyRepr(a.name), pyRepr(a.model))
+}
