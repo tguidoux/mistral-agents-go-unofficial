@@ -1,0 +1,755 @@
+package tests
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/tguidoux/mistralai-agents-go/agents"
+	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+)
+
+// newRuntime returns a runtime closed at the end of the test.
+func newRuntime(t *testing.T, options agents.LocalRuntimeOptions) *agents.LocalRuntime {
+	t.Helper()
+	runtime, err := agents.NewLocalRuntime(options)
+	require.NoError(t, err)
+	t.Cleanup(runtime.Close)
+	return runtime
+}
+
+// scripted returns the agent answering with steps on its own runtime.
+func scripted(t *testing.T, agent *agents.Agent, steps ...script.Step) (*agents.Agent, *script.ScriptedModel) {
+	t.Helper()
+	model := script.NewScriptedModel(steps...)
+	overridden, err := agent.Override(model)
+	require.NoError(t, err)
+	return overridden.OnRuntime(newRuntime(t, agents.LocalRuntimeOptions{})), model
+}
+
+func newAgent(t *testing.T, opts ...agents.Option) *agents.Agent {
+	t.Helper()
+	agent, err := agents.New("mistral-medium-latest", opts...)
+	require.NoError(t, err)
+	return agent
+}
+
+type weatherIn struct {
+	City string `json:"city"`
+}
+
+type weatherOut struct {
+	Forecast string `json:"forecast"`
+}
+
+func weatherTool(t *testing.T, opts ...agents.ToolOption) *agents.FuncTool {
+	t.Helper()
+	tool, err := agents.NewTool("get_weather", func(ctx context.Context, in weatherIn) (weatherOut, error) {
+		return weatherOut{Forecast: "Sunny in " + in.City}, nil
+	}, append([]agents.ToolOption{agents.ToolDescription("Get the weather of a city.")}, opts...)...)
+	require.NoError(t, err)
+	return tool
+}
+
+func completed(t *testing.T, state agents.TurnState) agents.Completed {
+	t.Helper()
+	done, ok := state.(agents.Completed)
+	require.True(t, ok, "state is %T: %+v", state, state)
+	return done
+}
+
+func text(state agents.TurnState) string {
+	if state.Record().Text == nil {
+		return ""
+	}
+	return *state.Record().Text
+}
+
+var ctx = context.Background()
+
+func TestRunTextReply(t *testing.T) {
+	agent, model := scripted(t, newAgent(t, agents.WithInstructions("Be brief.")), script.Reply("Hello!"))
+	state, err := agent.Run(ctx, agents.UserText("Hi"))
+	require.NoError(t, err)
+	done := completed(t, state)
+	assert.Equal(t, "Hello!", text(done))
+	assert.JSONEq(t, `"Hello!"`, string(done.Output))
+	assert.Nil(t, done.StopReason)
+	assert.Empty(t, done.ToolCalls)
+	require.NoError(t, model.AssertConsumed())
+	transcript := model.Transcript(0)
+	require.Len(t, transcript, 2)
+	assert.Contains(t, transcript[0], "You help users get complex tasks done.")
+	assert.Contains(t, transcript[0], "Be brief.")
+	assert.Equal(t, "user: Hi", transcript[1])
+}
+
+func TestRunToolCallRoundTrip(t *testing.T) {
+	agent, model := scripted(t, newAgent(t, agents.WithTools(weatherTool(t))),
+		script.Call("get_weather", map[string]any{"city": "Paris"}),
+		script.Reply("It is sunny."))
+	state, err := agent.Run(ctx, agents.UserText("Weather in Paris?"))
+	require.NoError(t, err)
+	done := completed(t, state)
+	assert.Equal(t, "It is sunny.", text(done))
+	require.Len(t, done.ToolCalls, 1)
+	assert.Equal(t, "client.get_weather", done.ToolCalls[0].Name)
+	assert.JSONEq(t, `{"city":"Paris"}`, string(done.ToolCalls[0].Arguments))
+	require.NoError(t, model.AssertConsumed())
+	assert.Equal(t, []string{"get_weather"}, model.ToolNames(0))
+	second := model.Transcript(1)
+	assert.Contains(t, second[len(second)-2], `[call get_weather {"city":"Paris"}]`)
+	assert.Contains(t, second[len(second)-1], `Sunny in Paris`)
+
+	history, err := agent.Session(state.Record().SessionID)
+	require.NoError(t, err)
+	entries, err := history.History(ctx)
+	require.NoError(t, err)
+	require.Len(t, entries, 4)
+	result, ok := entries[2].(agents.ToolResultEntry)
+	require.True(t, ok)
+	assert.JSONEq(t, `{"forecast":"Sunny in Paris"}`, string(result.StructuredContent))
+}
+
+func TestScriptedModelErrors(t *testing.T) {
+	agent, model := scripted(t, newAgent(t), script.Call("missing", nil))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	failed, ok := state.(agents.Failed)
+	require.True(t, ok, "%T", state)
+	assert.Contains(t, failed.Error.Message, "ScriptedModel step 1 calls 'missing', which the model cannot call "+
+		"directly; its tool list has no tool.")
+	assert.EqualError(t, model.AssertConsumed(), "ScriptedModel used 0 of 1 step(s); 1 were never used")
+
+	agent, _ = scripted(t, newAgent(t))
+	state, err = agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	assert.Contains(t, state.(agents.Failed).Error.Message, "ScriptedModel has no step for model call 1; the script has 0 step(s)")
+}
+
+type answer struct {
+	City  string `json:"city"`
+	Score int    `json:"score"`
+}
+
+func TestStructuredOutput(t *testing.T) {
+	agent, _ := scripted(t, newAgent(t, agents.WithOutputType[answer]()), script.Reply(`{"city":"Paris","score":3}`))
+	state, err := agent.Run(ctx, agents.UserText("Rate"))
+	require.NoError(t, err)
+	value, err := agents.CompletedOutput[answer](completed(t, state))
+	require.NoError(t, err)
+	assert.Equal(t, answer{City: "Paris", Score: 3}, value)
+
+	// An invalid answer is asked again once, then reported as InvalidOutput.
+	agent, model := scripted(t, newAgent(t, agents.WithOutputType[answer]()),
+		script.Reply(`{"city":"Paris"}`), script.Reply(`{"city":"Paris","score":"high"}`))
+	state, err = agent.Run(ctx, agents.UserText("Rate"))
+	require.NoError(t, err)
+	done := completed(t, state)
+	require.NotNil(t, done.InvalidOutput)
+	assert.Contains(t, done.InvalidOutput.Error, "score")
+	assert.JSONEq(t, `{"city":"Paris","score":"high"}`, string(done.InvalidOutput.Raw))
+	assert.Nil(t, done.Output)
+	require.NoError(t, model.AssertConsumed())
+	assert.Contains(t, model.Transcript(1)[3], "does not match the required output format")
+
+	// RunAs validates against its own type.
+	agent, _ = scripted(t, newAgent(t), script.Reply(`{"city":"Rome","score":5}`))
+	value, _, err = agents.RunAs[answer](ctx, agent, agents.UserText("Rate"))
+	require.NoError(t, err)
+	assert.Equal(t, answer{City: "Rome", Score: 5}, value)
+}
+
+func TestApprovals(t *testing.T) {
+	t.Run("ask blocks without a handler, then Answer resumes", func(t *testing.T) {
+		agent, _ := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithPermissionMode(agents.PermissionModeAsk)),
+			script.Call("get_weather", map[string]any{"city": "Paris"}), script.Reply("Done."))
+		state, err := agent.Run(ctx, agents.UserText("Weather?"))
+		require.NoError(t, err)
+		blocked, ok := state.(agents.Blocked)
+		require.True(t, ok, "%T", state)
+		require.Len(t, blocked.Callbacks, 1)
+		approval := blocked.Callbacks[0].(agents.OpenApproval)
+		assert.Equal(t, "Allow get_weather?", approval.Request.Title)
+		assert.Equal(t, "client.get_weather", approval.Request.Tool.ID)
+		assert.JSONEq(t, `{"city":"Paris"}`, string(approval.Request.Input))
+
+		session, err := agent.Session(state.Record().SessionID)
+		require.NoError(t, err)
+		turn := session.Turn(state.Record().TurnID)
+		outcome, err := turn.Answer(ctx, approval.ID, agents.AllowApproval{})
+		require.NoError(t, err)
+		assert.IsType(t, agents.Answered{}, outcome)
+		again, err := turn.Answer(ctx, approval.ID, agents.AllowApproval{})
+		require.NoError(t, err)
+		assert.IsType(t, agents.AlreadySettled{}, again)
+		final, err := turn.Result(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "Done.", text(completed(t, final)))
+	})
+
+	t.Run("a handler denies", func(t *testing.T) {
+		agent, model := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithPermissionMode(agents.PermissionModeAsk)),
+			script.Call("get_weather", map[string]any{"city": "Paris"}), script.Reply("Denied."))
+		reason := "not now"
+		state, err := agent.Run(ctx, agents.UserText("Weather?"), agents.OnApproval(
+			func(ctx context.Context, cc *agents.ApprovalCallbackContext, request agents.ApprovalRequest) (agents.ApprovalResponse, error) {
+				return agents.DenyApproval{Reason: &reason}, nil
+			}))
+		require.NoError(t, err)
+		assert.Equal(t, "Denied.", text(completed(t, state)))
+		last := model.Transcript(1)
+		assert.Contains(t, last[len(last)-1], "Tool call was rejected during approval. Reason: not now")
+	})
+
+	t.Run("deny mode refuses", func(t *testing.T) {
+		agent, model := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithPermissionMode(agents.PermissionModeDeny)),
+			script.Call("get_weather", map[string]any{"city": "Paris"}), script.Reply("No."))
+		state, err := agent.Run(ctx, agents.UserText("Weather?"))
+		require.NoError(t, err)
+		completed(t, state)
+		last := model.Transcript(1)
+		assert.Contains(t, last[len(last)-1], "Tool call denied by permission policy.")
+	})
+
+	t.Run("policy rules by argument, and session scope", func(t *testing.T) {
+		policy := agents.PermissionPolicy{Default: agents.PermissionAllow, Rules: []agents.PermissionRule{{
+			Tools: []string{"client.get_weather"}, Decision: agents.PermissionAllow,
+			Denylist: []string{`*"city":"Mars"*`}, Sensitive: []string{`*"city": "Paris"*`}}}}
+		agent, model := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithPermissionPolicy(policy)),
+			script.Call("get_weather", map[string]any{"city": "Mars"}),
+			script.Call("get_weather", map[string]any{"city": "Paris"}),
+			script.Call("get_weather", map[string]any{"city": "Paris"}),
+			script.Call("get_weather", map[string]any{"city": "Rome"}),
+			script.Reply("Done."))
+		var asked atomic.Int32
+		state, err := agent.Run(ctx, agents.UserText("Weather?"), agents.OnApproval(
+			func(ctx context.Context, cc *agents.ApprovalCallbackContext, request agents.ApprovalRequest) (agents.ApprovalResponse, error) {
+				asked.Add(1)
+				return agents.AllowApproval{Scope: agents.ApprovalScopeSession}, nil
+			}))
+		require.NoError(t, err)
+		completed(t, state)
+		assert.Equal(t, int32(1), asked.Load(), "the session-scoped approval covers the same call again")
+		assert.Contains(t, model.Transcript(1)[3], "Tool call denied by permission policy.")
+		assert.Contains(t, model.Transcript(2)[5], "Sunny in Paris")
+	})
+
+	t.Run("a handler error leaves the approval open", func(t *testing.T) {
+		agent, _ := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithPermissionMode(agents.PermissionModeAsk)),
+			script.Call("get_weather", map[string]any{"city": "Paris"}))
+		_, err := agent.Run(ctx, agents.UserText("Weather?"), agents.OnApproval(
+			func(ctx context.Context, cc *agents.ApprovalCallbackContext, request agents.ApprovalRequest) (agents.ApprovalResponse, error) {
+				return nil, nil
+			}))
+		assert.ErrorContains(t, err, "An approval handler returns agents.AllowApproval, agents.DenyApproval, or "+
+			"agents.KeepCallbackOpen() to keep the approval open, not None")
+		assert.ErrorContains(t, err, "is still open")
+	})
+}
+
+type lookupIn struct {
+	Query string `json:"query"`
+}
+
+func TestClientToolAnsweredWithAnswer(t *testing.T) {
+	lookup, err := agents.NewClientTool[lookupIn, map[string]string]("lookup", agents.ToolDescription("Look it up."),
+		agents.ToolOutputSchema(json.RawMessage(`{"type":"object"}`)))
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithTools(lookup)),
+		script.Call("lookup", map[string]any{"query": "go"}), script.Reply("Found it."))
+	state, err := agent.Run(ctx, agents.UserText("Find go"))
+	require.NoError(t, err)
+	blocked, ok := state.(agents.Blocked)
+	require.True(t, ok, "%T", state)
+	require.Len(t, blocked.Callbacks, 1)
+	require.True(t, lookup.Called(blocked.Callbacks[0]))
+	call := blocked.Callbacks[0].(agents.OpenClientToolCall)
+	in, err := lookup.Arguments(call.Call)
+	require.NoError(t, err)
+	assert.Equal(t, "go", in.Query)
+
+	session, err := agent.Session(state.Record().SessionID)
+	require.NoError(t, err)
+	turn := session.Turn(state.Record().TurnID)
+	_, err = turn.Answer(ctx, call.ID, map[string]string{"answer": "golang"})
+	require.NoError(t, err)
+	final, err := turn.Result(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "Found it.", text(completed(t, final)))
+	last := model.Transcript(1)
+	assert.Contains(t, last[len(last)-1], `"answer":"golang"`)
+
+	// The same call answered by a handler during the wait.
+	agent, _ = scripted(t, newAgent(t, agents.WithTools(lookup)),
+		script.Call("lookup", map[string]any{"query": "go"}), script.Reply("Found."))
+	answers, err := agents.NewClientToolAnswers(nil, lookup.Answer(
+		func(ctx context.Context, tc *agents.ToolCallbackContext, in lookupIn) (map[string]string, error) {
+			return map[string]string{"answer": in.Query + "!"}, nil
+		}))
+	require.NoError(t, err)
+	state, err = agent.Run(ctx, agents.UserText("Find go"), agents.OnClientTool(answers))
+	require.NoError(t, err)
+	assert.Equal(t, "Found.", text(completed(t, state)))
+}
+
+func TestHooks(t *testing.T) {
+	t.Run("pre_agent_turn skip", func(t *testing.T) {
+		hook := &agents.Hook{Name: "Gate", PreAgentTurn: func(ctx context.Context, hc *agents.HookCallbackContext, request agents.PreAgentTurn) (agents.HookResult, error) {
+			return agents.Skip("Not today."), nil
+		}}
+		agent, model := scripted(t, newAgent(t, agents.WithHooks(hook)))
+		state, err := agent.Run(ctx, agents.UserText("Hi"))
+		require.NoError(t, err)
+		done := completed(t, state)
+		require.NotNil(t, done.StopReason)
+		assert.Equal(t, agents.StopSkipped, *done.StopReason)
+		assert.Equal(t, "Not today.", text(done))
+		assert.Nil(t, done.Output)
+		assert.Equal(t, 0, model.Used())
+	})
+
+	t.Run("post_llm_call retry then reject", func(t *testing.T) {
+		calls := 0
+		hook := &agents.Hook{PostLlmCall: func(ctx context.Context, hc *agents.HookCallbackContext, reply agents.PostLlmCall) (agents.HookResult, error) {
+			calls++
+			if calls == 1 {
+				return agents.Retry("Say it in French."), nil
+			}
+			return agents.Reject("Still wrong."), nil
+		}}
+		agent, model := scripted(t, newAgent(t, agents.WithHooks(hook)), script.Reply("Hello"), script.Reply("Hi"))
+		state, err := agent.Run(ctx, agents.UserText("Greet"))
+		require.NoError(t, err)
+		done := completed(t, state)
+		assert.Equal(t, agents.StopRejected, *done.StopReason)
+		assert.Equal(t, "Still wrong.", text(done))
+		assert.Contains(t, model.Transcript(1)[3], "Say it in French.")
+	})
+
+	t.Run("pre_tool_call skip and argument rewrite, post_tool_call result", func(t *testing.T) {
+		hook := &agents.Hook{
+			PreToolCall: func(ctx context.Context, hc *agents.HookCallbackContext, call agents.PreToolCall) (agents.HookResult, error) {
+				if call.Arguments["city"] == "Mars" {
+					return agents.Skip("No weather on Mars."), nil
+				}
+				return agents.PreToolCallContinue{EffectiveArguments: map[string]any{"city": "Lyon"}}, nil
+			},
+			PostToolCall: func(ctx context.Context, hc *agents.HookCallbackContext, result agents.PostToolCall) (agents.HookResult, error) {
+				return agents.PostToolCallContinue{ToolResult: agents.ToolResult{
+					Content: agents.UserText(result.ToolResult.Content.Text() + " (checked)")}}, nil
+			},
+		}
+		agent, model := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithHooks(hook)),
+			script.Call("get_weather", map[string]any{"city": "Mars"}),
+			script.Call("get_weather", map[string]any{"city": "Paris"}),
+			script.Reply("Ok."))
+		state, err := agent.Run(ctx, agents.UserText("Weather"))
+		require.NoError(t, err)
+		done := completed(t, state)
+		assert.Contains(t, model.Transcript(1)[3], "No weather on Mars.")
+		assert.Contains(t, model.Transcript(2)[5], "Sunny in Lyon")
+		assert.Contains(t, model.Transcript(2)[5], "(checked)")
+		require.Len(t, done.ToolCalls, 2)
+		assert.JSONEq(t, `{"city":"Lyon"}`, string(done.ToolCalls[1].Arguments))
+	})
+
+	t.Run("a result the point does not take", func(t *testing.T) {
+		hook := &agents.Hook{Name: "Bad", PreLlmCall: func(ctx context.Context, hc *agents.HookCallbackContext, call agents.PreLlmCall) (agents.HookResult, error) {
+			return agents.Retry("x"), nil
+		}}
+		agent, _ := scripted(t, newAgent(t, agents.WithHooks(hook)), script.Reply("x"))
+		state, err := agent.Run(ctx, agents.UserText("Hi"))
+		require.NoError(t, err)
+		failed := state.(agents.Failed)
+		assert.Contains(t, failed.Error.Message, "Hook Bad.pre_llm_call returned agents.retry(...), but pre_llm_call "+
+			"accepts None, its own result type, or agents.skip")
+	})
+}
+
+func TestToolErrors(t *testing.T) {
+	failing, err := agents.NewTool("flaky", func(ctx context.Context, in weatherIn) (string, error) {
+		return "", errors.New("boom")
+	}, agents.ToolDescription("Fails."))
+	require.NoError(t, err)
+
+	agent, model := scripted(t, newAgent(t, agents.WithTools(failing)),
+		script.Call("flaky", map[string]any{"city": "x"}), script.Reply("Sorry."))
+	_, err = agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	assert.Contains(t, model.Transcript(1)[3], agents.UnexpectedToolErrorText)
+
+	agent, model = scripted(t, newAgent(t, agents.WithTools(failing), agents.WithToolErrors(agents.ToolErrorsShow)),
+		script.Call("flaky", map[string]any{"city": "x"}), script.Reply("Sorry."))
+	_, err = agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	assert.Contains(t, model.Transcript(1)[3], "boom")
+
+	agent, _ = scripted(t, newAgent(t, agents.WithTools(failing), agents.WithToolErrors(agents.ToolErrorsRaise)),
+		script.Call("flaky", map[string]any{"city": "x"}))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	failed, ok := state.(agents.Failed)
+	require.True(t, ok, "%T", state)
+	assert.Equal(t, "tool_raised", *failed.Error.Code)
+	assert.Equal(t, "Tool 'flaky' raised errorString", failed.Error.Message)
+}
+
+func TestMaxIterations(t *testing.T) {
+	agent, model := scripted(t, newAgent(t, agents.WithTools(weatherTool(t)), agents.WithMaxIterations(2)),
+		script.Call("get_weather", map[string]any{"city": "a"}),
+		script.Call("get_weather", map[string]any{"city": "b"}))
+	state, err := agent.Run(ctx, agents.UserText("Loop"))
+	require.NoError(t, err)
+	done := completed(t, state)
+	assert.Equal(t, agents.StopIterationLimit, *done.StopReason)
+	assert.Nil(t, done.Output)
+	assert.Len(t, done.ToolCalls, 2)
+	require.NoError(t, model.AssertConsumed())
+}
+
+func TestIdenticalToolFailures(t *testing.T) {
+	failing, err := agents.NewTool("flaky", func(ctx context.Context, in weatherIn) (string, error) {
+		return "", agents.NewToolError("unavailable")
+	}, agents.ToolDescription("Fails."))
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithTools(failing), agents.WithMaxIdenticalToolFailures(2)),
+		script.Call("flaky", map[string]any{"city": "x"}),
+		script.Call("flaky", map[string]any{"city": "x"}))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	done := completed(t, state)
+	assert.Equal(t, agents.StopRepeatedToolFailure, *done.StopReason)
+	assert.Equal(t, "Stopped this turn because the same tool call failed repeatedly. Send a new message to try a "+
+		"different approach.", text(done))
+	require.NoError(t, model.AssertConsumed())
+}
+
+func TestSubagentRun(t *testing.T) {
+	researcher, err := agents.NewSubagent("researcher", "Finds facts.", "Research the question.", agents.SubagentOptions{})
+	require.NoError(t, err)
+	// The parent and its child share the script: the hook makes the parent's model wait for the child's answer, so
+	// that the steps play in order.
+	var rootID atomic.Value
+	rootID.Store("")
+	childDone := make(chan struct{})
+	var parentCalls atomic.Int32
+	order := &agents.Hook{
+		PreLlmCall: func(ctx context.Context, hc *agents.HookCallbackContext, call agents.PreLlmCall) (agents.HookResult, error) {
+			if hc.Session().ID == rootID.Load() && parentCalls.Add(1) == 2 {
+				<-childDone
+			}
+			return nil, nil
+		},
+		PostAgentTurn: func(ctx context.Context, hc *agents.HookCallbackContext, turn agents.PostAgentTurn) (agents.HookResult, error) {
+			if hc.Session().ID != rootID.Load() {
+				close(childDone)
+			}
+			return nil, nil
+		},
+	}
+	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher), agents.WithHooks(order)),
+		script.Call("agents_spawn", map[string]any{"name": "r1", "message": "Find X", "config_name": "researcher"}),
+		script.Reply("X is 42."),
+		script.Call("agent_wait", map[string]any{}),
+		script.Reply("The answer is 42."))
+	session, err := agent.StartSession(ctx)
+	require.NoError(t, err)
+	rootID.Store(session.ID())
+	state, _, err := session.Run(ctx, agents.UserText("What is X?"))
+	require.NoError(t, err)
+	assert.Equal(t, "The answer is 42.", text(completed(t, state)))
+	require.NoError(t, model.AssertConsumed())
+	assert.Contains(t, model.Transcript(1)[0], "Research the question.")
+	assert.Contains(t, model.Transcript(1)[1], "spawned by another agent /root")
+	assert.Contains(t, model.Transcript(3)[len(model.Transcript(3))-1], "X is 42.")
+
+	children, err := session.Subagents(ctx)
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	_, _, err = children[0].StartTurn(ctx, agents.UserText("Hi"))
+	var unsupported *agents.UnsupportedSessionProcedureError
+	assert.ErrorAs(t, err, &unsupported)
+}
+
+// gate is a tool that waits until released, so tests can act while a turn runs.
+type gate struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func newGate(t *testing.T) (*gate, *agents.FuncTool) {
+	g := &gate{entered: make(chan struct{}, 10), release: make(chan struct{})}
+	tool, err := agents.NewTool("slow", func(ctx context.Context, in struct{}) (string, error) {
+		g.entered <- struct{}{}
+		select {
+		case <-g.release:
+			return "done", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}, agents.ToolDescription("Takes time."))
+	require.NoError(t, err)
+	return g, tool
+}
+
+func TestSteerAndInterrupt(t *testing.T) {
+	g, slow := newGate(t)
+	agent, model := scripted(t, newAgent(t, agents.WithTools(slow)),
+		script.Call("slow", nil), script.Reply("Steered."), script.Call("slow", nil))
+	session, err := agent.StartSession(ctx)
+	require.NoError(t, err)
+	turn, err := session.SendMessage(ctx, agents.UserText("Start"))
+	require.NoError(t, err)
+	assert.True(t, *turn.Started())
+	<-g.entered
+	conflict, err := turn.Steer(ctx, agents.UserText("Also do Y"))
+	require.NoError(t, err)
+	assert.Nil(t, conflict)
+	joined, err := session.SendMessage(ctx, agents.UserText("And Z"))
+	require.NoError(t, err)
+	assert.False(t, *joined.Started())
+	assert.Equal(t, turn.ID(), joined.ID())
+	close(g.release)
+	state, err := turn.Result(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "Steered.", text(completed(t, state)))
+	transcript := model.Transcript(1)
+	assert.Equal(t, "user: Also do Y", transcript[len(transcript)-2])
+	assert.Equal(t, "user: And Z", transcript[len(transcript)-1])
+
+	conflict, err = turn.Steer(ctx, agents.UserText("late"))
+	require.NoError(t, err)
+	require.NotNil(t, conflict)
+	assert.Nil(t, conflict.ActiveTurnID)
+
+	g2, slow2 := newGate(t)
+	agent, _ = scripted(t, newAgent(t, agents.WithTools(slow2)), script.Call("slow", nil))
+	session, err = agent.StartSession(ctx)
+	require.NoError(t, err)
+	turn, _, err = session.StartTurn(ctx, agents.UserText("Start"))
+	require.NoError(t, err)
+	<-g2.entered
+	conflict, err = turn.Interrupt(ctx)
+	require.NoError(t, err)
+	assert.Nil(t, conflict)
+	state, err = turn.Get(ctx)
+	require.NoError(t, err)
+	interrupted, ok := state.(agents.Interrupted)
+	require.True(t, ok, "%T", state)
+	assert.Equal(t, "interrupted", interrupted.Cause)
+
+	require.NoError(t, session.Cancel(ctx))
+	_, err = session.SendMessage(ctx, agents.UserText("after"))
+	var terminated *agents.SessionTerminatedError
+	assert.ErrorAs(t, err, &terminated)
+}
+
+func TestIdempotencyAndBusy(t *testing.T) {
+	g, slow := newGate(t)
+	agent, _ := scripted(t, newAgent(t, agents.WithTools(slow)), script.Call("slow", nil), script.Reply("One."),
+		script.Reply("Two."))
+	session, err := agent.StartSession(ctx, agents.WithIdempotencyKey("start-1"))
+	require.NoError(t, err)
+	same, err := agent.StartSession(ctx, agents.WithIdempotencyKey("start-1"))
+	require.NoError(t, err)
+	assert.Equal(t, session.ID(), same.ID())
+
+	turn, busy, err := session.StartTurn(ctx, agents.UserText("First"), agents.WithIdempotencyKey("turn-1"))
+	require.NoError(t, err)
+	require.Nil(t, busy)
+	<-g.entered
+	_, busy, err = session.StartTurn(ctx, agents.UserText("Second"))
+	require.NoError(t, err)
+	require.NotNil(t, busy)
+	assert.Equal(t, turn.ID(), busy.ActiveTurnID)
+	again, busy, err := session.StartTurn(ctx, agents.UserText("Whatever"), agents.WithIdempotencyKey("turn-1"))
+	require.NoError(t, err)
+	require.Nil(t, busy)
+	assert.Equal(t, turn.ID(), again.ID())
+	close(g.release)
+	_, err = turn.Result(ctx)
+	require.NoError(t, err)
+	state, busy, err := session.Run(ctx, agents.UserText("Second"))
+	require.NoError(t, err)
+	require.Nil(t, busy)
+	assert.Equal(t, "Two.", text(completed(t, state)))
+
+	_, err = agent.Run(ctx, agents.UserText("x"), agents.WithIdempotencyKey(""))
+	assert.EqualError(t, err, "invalid idempotency_key; expected 1 to 256 characters")
+}
+
+func TestRunIdempotencyKeyReturnsSameTurn(t *testing.T) {
+	agent, model := scripted(t, newAgent(t), script.Reply("Once."))
+	first, err := agent.Run(ctx, agents.UserText("Hi"), agents.WithIdempotencyKey("run-1"))
+	require.NoError(t, err)
+	second, err := agent.Run(ctx, agents.UserText("Hi"), agents.WithIdempotencyKey("run-1"))
+	require.NoError(t, err)
+	assert.Equal(t, first.Record().TurnID, second.Record().TurnID)
+	assert.Equal(t, 1, model.Used())
+}
+
+func TestEventStreamOrder(t *testing.T) {
+	agent, _ := scripted(t, newAgent(t, agents.WithTools(weatherTool(t))),
+		script.Call("get_weather", map[string]any{"city": "Paris"}), script.Reply("Sunny."))
+	var mu sync.Mutex
+	var seen []string
+	state, err := agent.Run(ctx, agents.UserText("Weather?"), agents.OnEvent(func(ctx context.Context, event agents.Event) error {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, event.EventType())
+		return nil
+	}))
+	require.NoError(t, err)
+	done := completed(t, state)
+	want := []string{"turn_started", "entry_added", "entry_completed", "entry_added", "entry_completed",
+		"entry_added", "entry_completed", "entry_added", "text_delta", "entry_completed", "turn_ended"}
+	assert.Equal(t, want, seen)
+
+	session, err := agent.Session(done.SessionID)
+	require.NoError(t, err)
+	var ids []string
+	var ended agents.TurnEnded
+	for event, err := range session.Turn(done.TurnID).Events(ctx) {
+		require.NoError(t, err)
+		ids = append(ids, event.Header().ID)
+		if end, ok := event.(agents.TurnEnded); ok {
+			ended = end
+		}
+	}
+	require.NotEmpty(t, ids)
+	assert.Equal(t, "local:"+done.SessionID+":1", ids[0])
+	assert.Equal(t, done.Cursor, ended.ID)
+	assert.Equal(t, "Sunny.", text(ended.State))
+
+	// Events after the record's cursor are the ones after the turn ended.
+	ctxTimeout, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	var after []string
+	for event, err := range session.Events(ctxTimeout, agents.AfterState(done)) {
+		if err != nil {
+			break
+		}
+		after = append(after, event.EventType())
+	}
+	assert.Equal(t, []string{"session_updated"}, after)
+
+	_, err = session.Turn(done.TurnID).Result(ctx, agents.After("local:other:3"))
+	var invalid *agents.InvalidCursorError
+	assert.ErrorAs(t, err, &invalid)
+}
+
+func TestKeyedInstructions(t *testing.T) {
+	agent, model := scripted(t, newAgent(t, agents.WithKeyedInstruction("repo", "Repository: acme/web.")),
+		script.Reply("One."), script.Reply("Two."))
+	session, err := agent.StartSession(ctx)
+	require.NoError(t, err)
+	_, _, err = session.Run(ctx, agents.UserText("Hi"))
+	require.NoError(t, err)
+	assert.Contains(t, model.Transcript(0)[0], "<Instructions key=\"repo\">\nRepository: acme/web.\n</Instructions>")
+	require.NoError(t, session.UpsertInstructions(ctx, "repo", "Repository: acme/api."))
+	_, _, err = session.Run(ctx, agents.UserText("Again"))
+	require.NoError(t, err)
+	transcript := model.Transcript(1)
+	assert.Contains(t, transcript[len(transcript)-2], "Instructions `repo` have been overwritten")
+	assert.EqualError(t, session.UpsertInstructions(ctx, "core.x", "y"), "invalid instructions: key: Value error, "+
+		"instructions keys starting with 'core.' or 'core:', in any letter case, are reserved for the harness")
+}
+
+func TestJournalPersistenceAndResume(t *testing.T) {
+	dir := t.TempDir()
+	model := script.NewScriptedModel(script.Reply("First."), script.Reply("Second."))
+	base, err := newAgent(t).Override(model)
+	require.NoError(t, err)
+
+	first, err := agents.NewLocalRuntime(agents.LocalRuntimeOptions{JournalDir: dir})
+	require.NoError(t, err)
+	state, err := base.OnRuntime(first).Run(ctx, agents.UserText("Hi"))
+	require.NoError(t, err)
+	sessionID := state.Record().SessionID
+	first.Close()
+	assert.FileExists(t, dir+"/"+sessionID+"/session.json")
+
+	second := newRuntime(t, agents.LocalRuntimeOptions{JournalDir: dir})
+	resumed := base.OnRuntime(second)
+	session, err := resumed.GetSession(ctx, sessionID)
+	require.NoError(t, err)
+	old, err := session.Turn(state.Record().TurnID).Get(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "First.", text(completed(t, old)))
+	next, _, err := session.Run(ctx, agents.UserText("Again"))
+	require.NoError(t, err)
+	assert.Equal(t, "Second.", text(completed(t, next)))
+	transcript := model.Transcript(1)
+	assert.Equal(t, []string{"user: Hi", "assistant: First.", "user: Again"}, transcript[1:])
+
+	other, err := newAgent(t, agents.WithTools(weatherTool(t))).Override(model)
+	require.NoError(t, err)
+	_, err = other.OnRuntime(newRuntime(t, agents.LocalRuntimeOptions{JournalDir: dir})).GetSession(ctx, sessionID)
+	var mismatch *agents.SessionConfigMismatchError
+	assert.ErrorAs(t, err, &mismatch)
+
+	_, err = resumed.GetSession(ctx, "unknown")
+	var notFound *agents.SessionNotFoundError
+	assert.ErrorAs(t, err, &notFound)
+}
+
+func TestListSessions(t *testing.T) {
+	runtime := newRuntime(t, agents.LocalRuntimeOptions{})
+	model := script.NewScriptedModel(script.Reply("a"), script.Reply("b"))
+	agent, err := newAgent(t).Override(model)
+	require.NoError(t, err)
+	agent = agent.OnRuntime(runtime)
+	first, err := agent.Run(ctx, agents.UserText("1"))
+	require.NoError(t, err)
+	second, err := agent.Run(ctx, agents.UserText("2"))
+	require.NoError(t, err)
+	sessions, err := runtime.ListSessions(ctx, agents.ListSessionsParams{})
+	require.NoError(t, err)
+	require.Len(t, sessions, 2)
+	assert.Equal(t, second.Record().SessionID, sessions[0].ID)
+	assert.Equal(t, first.Record().SessionID, sessions[1].ID)
+	assert.Equal(t, agents.SessionWaiting, sessions[0].Status)
+	limited, err := runtime.ListSessions(ctx, agents.ListSessionsParams{Limit: 1})
+	require.NoError(t, err)
+	assert.Len(t, limited, 1)
+	_, err = runtime.ListSessions(ctx, agents.ListSessionsParams{Scope: agents.ScopeTree, Root: "nope"})
+	var notFound *agents.SessionNotFoundError
+	assert.ErrorAs(t, err, &notFound)
+}
+
+func TestTimeoutReturnsRunning(t *testing.T) {
+	g, slow := newGate(t)
+	agent, _ := scripted(t, newAgent(t, agents.WithTools(slow)), script.Call("slow", nil), script.Reply("Late."))
+	state, err := agent.Run(ctx, agents.UserText("Go"), agents.WithTimeout(20*time.Millisecond))
+	require.NoError(t, err)
+	assert.IsType(t, agents.Running{}, state)
+	close(g.release)
+	session, err := agent.Session(state.Record().SessionID)
+	require.NoError(t, err)
+	final, err := session.Turn(state.Record().TurnID).Result(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "Late.", text(completed(t, final)))
+}
+
+func TestUploadFile(t *testing.T) {
+	agent, model := scripted(t, newAgent(t), script.Reply("Read it."))
+	session, err := agent.StartSession(ctx)
+	require.NoError(t, err)
+	block, err := session.UploadFile(ctx, []byte("hello file"), agents.UploadOptions{Name: "notes.txt"})
+	require.NoError(t, err)
+	assert.Equal(t, "text/plain", *block.MediaType)
+	assert.Equal(t, "hello file", *block.Text)
+	_, _, err = session.Run(ctx, []agents.ContentBlock{agents.TextBlock("Summarize"), block})
+	require.NoError(t, err)
+	assert.Contains(t, model.Transcript(0)[1], "hello file")
+
+	_, err = agents.EmbedFile([]byte{0x00, 0x01}, agents.UploadOptions{Name: "x.bin"})
+	assert.EqualError(t, err, "File embedding supports UTF-8 text, JSON, XML and common images only")
+}

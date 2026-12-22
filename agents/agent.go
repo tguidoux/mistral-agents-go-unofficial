@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
 )
 
 // Agent mirrors vibe_agents.sdk.authoring.agent.Agent: the declaration of an agent, which the runtime phase runs.
@@ -64,6 +66,10 @@ type Agent struct {
 	programTimeoutSeconds    *float64
 
 	options []Option
+	// override answers the model calls of an agent that Override returned.
+	override *agentstesting.ScriptedModel
+	// runtime runs the agent's local sessions; nil for DefaultLocalRuntime.
+	runtime *LocalRuntime
 }
 
 type keyedInstruction struct{ key, content string }
@@ -375,12 +381,21 @@ func build(model string, opts []Option) (*Agent, error) {
 
 // With returns a copy of the agent with opts applied after its own options (Python model_copy(update=...)).
 func (a *Agent) With(opts ...Option) (*Agent, error) {
-	return build(a.model, append(slices.Clone(a.options), opts...))
+	return a.rebuilt(build(a.model, append(slices.Clone(a.options), opts...)))
 }
 
 // WithModel returns a copy of the agent with another model.
 func (a *Agent) WithModel(model string, opts ...Option) (*Agent, error) {
-	return build(model, append(slices.Clone(a.options), opts...))
+	return a.rebuilt(build(model, append(slices.Clone(a.options), opts...)))
+}
+
+// rebuilt keeps the copy's override and runtime.
+func (a *Agent) rebuilt(copied *Agent, err error) (*Agent, error) {
+	if err != nil {
+		return nil, err
+	}
+	copied.override, copied.runtime = a.override, a.runtime
+	return copied, nil
 }
 
 func (a *Agent) validate(c *agentConfig) error {

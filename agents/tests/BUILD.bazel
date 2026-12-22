@@ -5,6 +5,7 @@ mag_go_test(
     srcs = [
         "agent_test.go",
         "errors_test.go",
+        "runtime_test.go",
         "sandbox_test.go",
         "tool_test.go",
         "unions_test.go",
@@ -12,6 +13,7 @@ mag_go_test(
     ],
     deps = [
         "//agents:go_default_library",
+        "//agents/testing:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
     ],

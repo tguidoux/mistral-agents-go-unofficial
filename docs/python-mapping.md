@@ -2,8 +2,8 @@
 
 Every public name of `mistralai.agents` (`mistralai/agents/__init__.py`, `__all__`, mistralai-agents 1.2.1) and its
 Go counterpart in package `agents` (`github.com/tguidoux/mistralai-agents-go/agents`), unless another package is
-named. **Runtime phase** marks names that belong to the execution layer (sessions, turns, the client, the local
-runtime). They are declared in the TODO rows below and are not implemented yet.
+named. The **runtime** section lists the execution layer (sessions, turns, the client, the local runtime): local
+sessions run in-process on `internal/harness`; the remote transport for deployed agents is still TODO.
 
 Conventions used throughout (see [porting.md](porting.md)):
 
@@ -21,7 +21,7 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `agents` (module) | package `agents` |
 | `pattern` | `agents/pattern` (TODO, later phase) |
 | `redaction` | `agents/redaction` (TODO, later phase); `agents.RedactionPolicy` + `agents.WithRedaction` for `Agent(redaction=)` |
-| `testing` | `agents/testing` (TODO, runtime phase: `ScriptedModel`) |
+| `testing` | `agents/testing` (import it under another name, such as `script`, next to the standard `testing`) |
 
 ## Agent and settings
 
@@ -62,7 +62,13 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `Agent(stream_idle_timeout_seconds=)` | `agents.WithStreamIdleTimeout` |
 | `Agent(program_timeout_seconds=)` | `agents.WithProgramTimeout` |
 | `Agent(channels=)` | TODO: `agents/experimental` (later phase) |
-| `Agent.run`, `Agent.start_session`, `Agent.session`, `Agent.local_runtime`, `Agent.override`, `Agent.to_workflow`, `Agent.load_from` | TODO (runtime phase) |
+| `Agent.run` | `agent.Run(ctx, content, opts...) (agents.TurnState, error)`; `Agent.run(output_type=T)` is `agents.RunAs[T](ctx, agent, content, opts...)` or `agents.WithOutput(schema)` / `agents.WithOutputOf[T]()` |
+| `Agent.run(on_approval=, on_sign_in=, on_client_tool=, on_event=, idempotency_key=, timeout=)` | `agents.OnApproval`, `agents.OnSignIn`, `agents.OnClientTool` / `agents.OnClientToolFunc`, `agents.OnEvent`, `agents.WithIdempotencyKey`, `agents.WithTimeout` |
+| `Agent.start_session` | `agent.StartSession(ctx, opts...)` (+ `agents.WithHistory(...)`); `session_inputs=`, `agent=` and `channels=` are TODO |
+| `Agent.session` | `agent.Session(id, opts...)` (sends nothing); `agent.GetSession(ctx, id, opts...)` also checks it exists |
+| `Agent.override(model=)` | `agent.Override(*testing.ScriptedModel)` |
+| `Agent.local_runtime` | `agent.OnRuntime(*agents.LocalRuntime)` / `agents.WithRuntime(runtime)` |
+| `Agent.to_workflow`, `Agent.load_from` | TODO (remote phase) |
 | `AgentSettings` | `agents.AgentSettings` |
 | `AgentSettingsPatch` | `agents.AgentSettingsPatch` |
 | `SessionAgentSettingsPatch` | `agents.SessionAgentSettingsPatch` |
@@ -120,7 +126,7 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `ToolCallbackContext` | `*agents.ToolCallbackContext` |
 | `Depends` | `agents.Depends[T]()` with `agents.ToolDepends(...)`; read with `agents.SessionInputValue[T](ctx, ...)` |
 | `SessionInput` | `agents.SessionInput` (interface: `InputID() string`) |
-| `State` | TODO (runtime phase: serialized unified state) |
+| `State` | TODO (serialized unified state, later phase) |
 
 ## Hooks and callbacks
 
@@ -251,17 +257,23 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `sleep` | `agents.Sleep(ctx, d)` |
 | (workflow binding) | `agents.WithDeterminism(ctx, agents.Determinism)` |
 
-## Runtime phase (TODO)
+## Runtime
 
 | Python | Go |
 |--------|----|
-| `Client` | TODO (runtime phase) |
-| `Session` | TODO (runtime phase) |
-| `Turn` | TODO (runtime phase) |
-| `list_sessions` | TODO (runtime phase) |
-| `local_runtime` | TODO (runtime phase) |
-| `LocalRuntime` | TODO (runtime phase) |
-| `testing` (`ScriptedModel`) | TODO (runtime phase, `agents/testing`) |
-| `State` | TODO (runtime phase) |
+| `Client` | `*agents.Client` (`agents.NewClient(agents.ClientOptions{...})`): local listing only; the remote transport is TODO |
+| `Session` | `*agents.Session`: `ID`, `Turn`, `SendMessage`, `StartTurn`, `Run`, `UpsertInstructions`, `DeleteInstructions`, `Events` (`iter.Seq2`), `Cancel`, `Subagents`, `Info`, `History`, `UploadFile` |
+| `Turn` | `*agents.Turn`: `ID`, `Started`, `Get`, `Result`, `Events`, `Steer`, `Answer`, `Interrupt` |
+| `Session.iter_events(after=)`, `Turn.result(after=)` | `agents.After(cursor)` / `agents.AfterState(state)` |
+| `list_sessions` | `agents.ListSessions(ctx, agents.ListSessionsParams{...})` |
+| `local_runtime` | `agents.NewLocalRuntime(agents.LocalRuntimeOptions{...})`, `agents.DefaultLocalRuntime()` |
+| `LocalRuntime` | `*agents.LocalRuntime` (`ListSessions`, `ProgramTimeoutSeconds`, `Close`) |
+| `local_runtime(journal_factory=JsonFileSessionJournal.in_directory(d))` | `LocalRuntimeOptions{JournalDir: d}` (or `Journals:`) |
+| `local_runtime(event_log_directory=)` | `LocalRuntimeOptions{EventLogDir: ...}` |
+| `Session.upload_file` (local embedding) | `session.UploadFile(ctx, source, agents.UploadOptions{...})`, `agents.EmbedFile` |
+| `upload_file` (deployed agents) | TODO (remote phase) |
+| (transport seam) | `agents.Transport` (local implementation; the remote one comes later) |
+| `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `AssertConsumed`, `Transcript`, `ToolNames`) |
+| `State` | TODO (later phase) |
 | `pattern` | TODO (later phase, `agents/pattern`) |
 | `redaction` (module) | TODO (later phase, `agents/redaction`) |

@@ -10,9 +10,10 @@ The reference is the Python sdist of the mirrored version (`agents.Version`). Pa
 | `mistralai.agents.redaction` | `agents/redaction` |
 | `mistralai.agents.testing` (`ScriptedModel`) | `agents/testing` |
 | `vibe_agents.sdk.authoring.*` | `agents` (public) + `internal/authoring` (helpers) |
-| `vibe_agents.sdk.client.*` (Session, Turn, events, records, approvals) | `agents` (public types) + `internal/client` |
-| `vibe_agents.sdk.assembly.*` | `internal/assembly` |
-| `vibe_agents.sdk.transport.local` / `remote` / `socket` | `internal/transport/{local,remote,socket}` |
+| `vibe_agents.sdk.client.*` (Session, Turn, events, records, approvals, waits) | `agents` (`handles.go`, `waits.go`, `run.go`, `local_runtime.go`, `client.go`, `uploads.go`) |
+| `vibe_agents.sdk.assembly.*` | `agents/assembly.go`, `agents/builtin_tools.go` (they read the Agent's unexported fields) |
+| `vibe_agents.sdk.transport.local` | `agents/local_transport.go` behind the `agents.Transport` interface |
+| `vibe_agents.sdk.transport.remote` / `socket` | `internal/transport/{remote,socket}` (later phase, implementing `agents.Transport`) |
 | `mistralai-vibe-harness` (closed wheel: agent loop, session store, capabilities) | `internal/harness` |
 | `vibe_agents.sessions_client`, `agents_client` | `internal/sessionsclient`, `internal/agentsclient` |
 | `vibe_agents.session_workflow` + `sdk.app.worker` (Temporal) | `internal/sessionworkflow`, `internal/app/worker` |
