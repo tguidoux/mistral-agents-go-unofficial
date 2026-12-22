@@ -1,0 +1,205 @@
+package harness
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"iter"
+	"net/http"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+)
+
+// MistralProvider calls Mistral chat completions through internal/mistral (Python MistralCompletionProvider).
+// The client retries a failed call up to 5 times on a rate limit, a server error or a network error, honouring
+// Retry-After, as the Agent docstring describes for the built-in providers.
+type MistralProvider struct {
+	Client *mistral.Client
+	// Model overrides the request's model when set.
+	Model       string
+	MaxTokens   *int
+	Temperature *float64
+	TopP        *float64
+	// ReasoningEffort overrides the request's when set.
+	ReasoningEffort string
+}
+
+// NewMistralProvider returns a provider on client.
+func NewMistralProvider(client *mistral.Client) *MistralProvider {
+	return &MistralProvider{Client: client}
+}
+
+// Complete streams the model's answer.
+func (p *MistralProvider) Complete(ctx context.Context, request *CompletionRequest) iter.Seq2[StreamItem, error] {
+	return func(yield func(StreamItem, error) bool) {
+		req := p.chatRequest(request)
+		started := map[int]string{}
+		finish := ""
+		var usage *Usage
+		for chunk, err := range p.Client.Stream(ctx, req) {
+			if err != nil {
+				yield(nil, mistralFailure(err))
+				return
+			}
+			if chunk.Usage != nil {
+				usage = &Usage{InputTokens: int64(chunk.Usage.PromptTokens),
+					OutputTokens: int64(chunk.Usage.CompletionTokens)}
+			}
+			for _, choice := range chunk.Choices {
+				for _, item := range mistralDeltaItems(choice.Delta, started) {
+					if !yield(item, nil) {
+						return
+					}
+				}
+				if choice.FinishReason != nil && *choice.FinishReason != "" {
+					finish = mistralFinish(*choice.FinishReason)
+				}
+			}
+		}
+		if finish == "" {
+			yield(nil, &CompletionError{Kind: FailureIncomplete, Message: "the model's stream ended without a finish reason",
+				Retryable: true})
+			return
+		}
+		yield(Finished{FinishReason: finish, Usage: usage}, nil)
+	}
+}
+
+func (p *MistralProvider) chatRequest(request *CompletionRequest) mistral.ChatCompletionRequest {
+	model := request.Model
+	if p.Model != "" {
+		model = p.Model
+	}
+	req := mistral.ChatCompletionRequest{Model: model, MaxTokens: p.MaxTokens, TopP: p.TopP,
+		Temperature: request.Temperature}
+	if p.Temperature != nil {
+		req.Temperature = p.Temperature
+	}
+	if p.ReasoningEffort != "" {
+		req.ReasoningEffort = p.ReasoningEffort
+	} else if request.ReasoningEffort != nil && *request.ReasoningEffort != "off" {
+		req.ReasoningEffort = *request.ReasoningEffort
+	}
+	for _, message := range request.Messages {
+		req.Messages = append(req.Messages, mistralMessage(message))
+	}
+	for _, tool := range request.Tools {
+		req.Tools = append(req.Tools, mistral.FunctionTool(tool.Name, tool.Description, tool.Parameters))
+	}
+	if request.OutputType != nil {
+		var schema any
+		_ = json.Unmarshal(StrictSchema(request.OutputType.Schema), &schema)
+		req.ResponseFormat = mistral.JSONSchemaFormat(request.OutputType.Name, schema, true)
+	}
+	return req
+}
+
+func mistralMessage(message Message) mistral.Message {
+	switch message.Role {
+	case RoleAssistant:
+		out := mistral.Message{Role: mistral.RoleAssistant, Content: mistral.TextContent(blocksText(message.Content))}
+		for _, call := range message.ToolCalls {
+			out.ToolCalls = append(out.ToolCalls, mistral.ToolCall{ID: call.ID, Type: "function",
+				Function: mistral.FunctionCall{Name: call.Name, Arguments: call.Arguments}})
+		}
+		return out
+	case RoleTool:
+		return mistral.Message{Role: mistral.RoleTool, Content: mistral.TextContent(blocksText(message.Content)),
+			ToolCallID: message.ToolCallID, Name: message.Name}
+	case RoleSystem:
+		return mistral.SystemMessage(blocksText(message.Content))
+	}
+	var chunks []mistral.ContentChunk
+	for _, block := range message.Content {
+		if url := imageURL(block); url != "" {
+			chunks = append(chunks, &mistral.ImageURLChunk{URL: url})
+			continue
+		}
+		chunks = append(chunks, &mistral.TextChunk{Text: renderBlockText(block)})
+	}
+	if len(chunks) == 0 {
+		chunks = []mistral.ContentChunk{&mistral.TextChunk{Text: ""}}
+	}
+	return mistral.UserChunksMessage(chunks...)
+}
+
+func blocksText(content Content) string {
+	text := ""
+	for _, block := range content {
+		text += renderBlockText(block)
+	}
+	return text
+}
+
+func mistralDeltaItems(delta mistral.DeltaMessage, started map[int]string) []StreamItem {
+	var items []StreamItem
+	if delta.Content.IsChunks() {
+		for _, chunk := range delta.Content.Chunks {
+			switch c := chunk.(type) {
+			case *mistral.TextChunk:
+				if c.Text != "" {
+					items = append(items, ContentDelta{Content: TextContent(c.Text)})
+				}
+			case *mistral.ThinkChunk:
+				for _, part := range c.Thinking {
+					if text, ok := part.(*mistral.TextChunk); ok && text.Text != "" {
+						items = append(items, ReasoningDelta{Text: text.Text})
+					}
+				}
+			}
+		}
+	} else if delta.Content.Text != "" {
+		items = append(items, ContentDelta{Content: TextContent(delta.Content.Text)})
+	}
+	for i, call := range delta.ToolCalls {
+		index := i
+		if call.Index != nil {
+			index = *call.Index
+		}
+		id, ok := started[index]
+		if !ok {
+			id = call.ID
+			if id == "" {
+				id = newID()
+			}
+			started[index] = id
+			items = append(items, ToolCallStarted{CallID: id, Name: call.Function.Name})
+		}
+		if call.Function.Arguments != "" {
+			items = append(items, ToolCallArguments{CallID: id, JSON: call.Function.Arguments})
+		}
+	}
+	return items
+}
+
+func mistralFinish(reason string) string {
+	switch reason {
+	case mistral.FinishReasonStop:
+		return FinishStop
+	case mistral.FinishReasonToolCalls:
+		return FinishToolCall
+	case mistral.FinishReasonLength, mistral.FinishReasonModelLength:
+		return FinishLength
+	}
+	return FinishOther
+}
+
+func mistralFailure(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	var status *mistral.APIStatusError
+	if errors.As(err, &status) {
+		kind := FailureProvider
+		if status.StatusCode == http.StatusBadRequest && containsAny(string(status.Body), "context", "too long", "too many tokens") {
+			kind = FailureContextOverflow
+		}
+		return &CompletionError{Kind: kind, Message: err.Error(), StatusCode: status.StatusCode, Err: err,
+			Retryable: mistral.DefaultRetryStatus(status.StatusCode)}
+	}
+	var timeout *mistral.APITimeoutError
+	if errors.As(err, &timeout) {
+		return &CompletionError{Kind: FailureTimeout, Message: err.Error(), Retryable: true, Err: err}
+	}
+	return &CompletionError{Kind: FailureProvider, Message: err.Error(), Retryable: true, Err: err}
+}

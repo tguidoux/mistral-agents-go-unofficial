@@ -1,0 +1,27 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "completion.go",
+        "config.go",
+        "content.go",
+        "journal.go",
+        "loop.go",
+        "policy.go",
+        "prompts.go",
+        "provider_anthropic.go",
+        "provider_http.go",
+        "provider_mistral.go",
+        "provider_openai.go",
+        "results.go",
+        "runtime.go",
+        "schema.go",
+        "session.go",
+        "subagents.go",
+        "wire.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/harness",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/mistral:go_default_library"],
+)

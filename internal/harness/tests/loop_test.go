@@ -1,0 +1,264 @@
+package harness_test
+
+import (
+	"context"
+	"encoding/json"
+	"iter"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+)
+
+// funcProvider answers each model call with fn.
+type funcProvider struct {
+	mu       sync.Mutex
+	calls    int
+	requests []*harness.CompletionRequest
+	fn       func(ctx context.Context, call int, request *harness.CompletionRequest, yield func(harness.StreamItem, error) bool)
+}
+
+func (p *funcProvider) Complete(ctx context.Context, request *harness.CompletionRequest) iter.Seq2[harness.StreamItem, error] {
+	return func(yield func(harness.StreamItem, error) bool) {
+		p.mu.Lock()
+		p.calls++
+		call := p.calls
+		p.requests = append(p.requests, request)
+		p.mu.Unlock()
+		p.fn(ctx, call, request, yield)
+	}
+}
+
+func reply(yield func(harness.StreamItem, error) bool, text string, inputTokens int64) {
+	if yield(harness.ContentDelta{Content: harness.TextContent(text)}, nil) {
+		yield(harness.Finished{FinishReason: harness.FinishStop, Usage: &harness.Usage{InputTokens: inputTokens}}, nil)
+	}
+}
+
+// waitTurn waits until the turn ended and returns it.
+func waitTurn(t *testing.T, rt *harness.Runtime, sessionID, turnID string) harness.TurnRead {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		changed := rt.Changed()
+		read, err := rt.ReadTurn(sessionID, turnID, nil)
+		require.NoError(t, err)
+		if read.Status == harness.TurnTerminated {
+			return read
+		}
+		select {
+		case <-changed:
+		case <-deadline:
+			t.Fatalf("turn %s did not end", turnID)
+		}
+	}
+}
+
+func config(provider harness.CompletionProvider) *harness.AgentConfig {
+	return &harness.AgentConfig{Name: "a", Model: "m", Provider: provider}
+}
+
+func TestFirstOutputTimeoutRetriesOnce(t *testing.T) {
+	provider := &funcProvider{fn: func(ctx context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			<-ctx.Done()
+			yield(nil, ctx.Err())
+			return
+		}
+		reply(yield, "Late but here.", 0)
+	}}
+	cfg := config(provider)
+	cfg.FirstOutputTimeout = 20 * time.Millisecond
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Equal(t, 2, provider.calls)
+
+	// A second silent call fails the turn with a timeout.
+	provider = &funcProvider{fn: func(ctx context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		<-ctx.Done()
+		yield(nil, ctx.Err())
+	}}
+	cfg = config(provider)
+	cfg.FirstOutputTimeout = 10 * time.Millisecond
+	sessionID, turnID, err = rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	read = waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeFailed, read.Termination.Outcome)
+	assert.Equal(t, harness.CodeCompletionFailed, read.Termination.Error.Code)
+	assert.Equal(t, 2, provider.calls)
+}
+
+func TestStalledStreamIsNotRetriedOnceShown(t *testing.T) {
+	provider := &funcProvider{fn: func(ctx context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if !yield(harness.ContentDelta{Content: harness.TextContent("Part")}, nil) {
+			return
+		}
+		<-ctx.Done()
+		yield(nil, ctx.Err())
+	}}
+	cfg := config(provider)
+	cfg.StreamIdleTimeout = 20 * time.Millisecond
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeFailed, read.Termination.Outcome)
+	assert.Equal(t, 1, provider.calls)
+}
+
+func TestAutoCompaction(t *testing.T) {
+	provider := &funcProvider{fn: func(ctx context.Context, call int, request *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if request.Purpose == harness.PurposeCompaction {
+			reply(yield, "<summary>The user said hi twice.</summary>", 0)
+			return
+		}
+		reply(yield, "ok", 500)
+	}}
+	cfg := config(provider)
+	cfg.AutoCompactThreshold = 100
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	turnID, err = rt.StartTurn(sessionID, nil, harness.TextContent("Hi again"), "", nil)
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+
+	require.Len(t, provider.requests, 3)
+	compaction := provider.requests[1]
+	assert.Equal(t, harness.PurposeCompaction, compaction.Purpose)
+	assert.Contains(t, compaction.Messages[len(compaction.Messages)-1].Content.Text(), "CONTEXT CHECKPOINT COMPACTION")
+	after := provider.requests[2]
+	require.Len(t, after.Messages, 2, "the history before the compaction is replaced by its summary")
+	summary := after.Messages[1].Content.Text()
+	assert.Contains(t, summary, "You are continuing a trajectory after a context compaction.")
+	assert.Contains(t, summary, "<compaction_summary>\nThe user said hi twice.\n</compaction_summary>")
+	assert.Contains(t, summary, "Hi again")
+}
+
+func TestPolicyDecide(t *testing.T) {
+	policy := &harness.Policy{Default: harness.DecisionDeny, Rules: []harness.PolicyRule{
+		{Tools: []string{"client.*"}, Allowlist: []string{`{"path":"/tmp/*"}`}},
+		{Tools: []string{"file_system.bash"}, Decision: harness.DecisionAllow, Denylist: []string{`*rm -rf*`}},
+	}}
+	assert.Equal(t, harness.DecisionAllow, policy.Decide("client.read", json.RawMessage(`{"path": "/tmp/x"}`)))
+	assert.Equal(t, harness.DecisionAsk, policy.Decide("client.read", json.RawMessage(`{"path":"/etc"}`)))
+	assert.Equal(t, harness.DecisionDeny, policy.Decide("file_system.bash", json.RawMessage(`{"command":"rm -rf /"}`)))
+	assert.Equal(t, harness.DecisionAllow, policy.Decide("file_system.bash", json.RawMessage(`{"command":"ls"}`)))
+	assert.Equal(t, harness.DecisionDeny, policy.Decide("mcp.x", nil))
+	var none *harness.Policy
+	assert.Equal(t, harness.DecisionAllow, none.Decide("any", nil))
+}
+
+func TestValidateJSON(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer","minimum":1},` +
+		`"tags":{"type":"array","items":{"type":"string"}}},"required":["n"],"additionalProperties":false}`)
+	assert.NoError(t, harness.ValidateJSON(schema, json.RawMessage(`{"n":2,"tags":["a"]}`)))
+	err := harness.ValidateJSON(schema, json.RawMessage(`{"tags":[1],"x":true}`))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Field required")
+	assert.Error(t, harness.ValidateJSON(schema, json.RawMessage(`{"n":0}`)))
+	assert.Error(t, harness.ValidateJSON(schema, json.RawMessage(`not json`)))
+}
+
+func TestJournalsAndEventLog(t *testing.T) {
+	journals := harness.NewMemoryJournals()
+	provider := &funcProvider{fn: func(ctx context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		reply(yield, "saved", 0)
+	}}
+	logDir := t.TempDir()
+	rt := harness.NewRuntime(harness.RuntimeOptions{Journals: journals.Factory(), EventLogDir: logDir})
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: config(provider), Message: harness.TextContent("Hi"),
+		IdempotencyKey: "k1"})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	rt.Close()
+	assert.Equal(t, []string{sessionID}, journals.IDs())
+
+	log, err := os.ReadFile(filepath.Join(logDir, sessionID, "events.jsonl"))
+	require.NoError(t, err)
+	lines := strings.Split(strings.TrimSpace(string(log)), "\n")
+	assert.Contains(t, lines[0], `"type":"session_start"`)
+	assert.Contains(t, lines[1], `"type":"turn_started"`)
+	assert.Contains(t, lines[1], `"id":"local:`+sessionID+`:1"`)
+
+	reopened := harness.NewRuntime(harness.RuntimeOptions{Journals: journals.Factory()})
+	defer reopened.Close()
+	read, err := reopened.ReadTurn(sessionID, turnID, config(provider))
+	require.NoError(t, err)
+	text, ok := harness.TurnText(read.Termination, read.Entries)
+	assert.True(t, ok)
+	assert.Equal(t, "saved", text)
+	again, first, err := reopened.StartSession(harness.StartParams{Config: config(provider), IdempotencyKey: "k1"})
+	require.NoError(t, err)
+	assert.Equal(t, sessionID, again, "the start key is saved with the session")
+	assert.Equal(t, turnID, first)
+
+	_, err = harness.FileJournalsIn(t.TempDir())("../escape")
+	assert.EqualError(t, err, `Session id "../escape" cannot name a journal directory`)
+	dir := t.TempDir()
+	journal, err := harness.FileJournalsIn(dir)("s1")
+	require.NoError(t, err)
+	require.NoError(t, journal.Save([]byte(`{"a":1}`)))
+	data, err := journal.Load()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"a":1}`, string(data))
+	assert.FileExists(t, filepath.Join(dir, "s1", "session.json"))
+}
+
+func TestParallelToolCalls(t *testing.T) {
+	var mu sync.Mutex
+	running, peak := 0, 0
+	slow := func(ctx context.Context, call harness.ToolInvocation) harness.ToolOutcome {
+		mu.Lock()
+		running++
+		peak = max(peak, running)
+		mu.Unlock()
+		time.Sleep(30 * time.Millisecond)
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return harness.ToolOutcome{Content: harness.TextContent("ok " + string(call.Arguments))}
+	}
+	provider := &funcProvider{fn: func(ctx context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			for _, id := range []string{"a", "b", "c"} {
+				if !yield(harness.ToolCallStarted{CallID: id, Name: "slow"}, nil) ||
+					!yield(harness.ToolCallArguments{CallID: id, JSON: `{"id":"` + id + `"}`}, nil) {
+					return
+				}
+			}
+			yield(harness.Finished{FinishReason: harness.FinishToolCall}, nil)
+			return
+		}
+		reply(yield, "all done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Tools = []*harness.ToolSpec{{ID: "client.slow", ModelName: "slow", InputSchema: json.RawMessage(`{"type":"object"}`), Run: slow}}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, 3, peak, "the calls of one reply run in parallel")
+	var results []string
+	for _, entry := range read.Entries {
+		if entry.Type == harness.EntryToolResult {
+			results = append(results, entry.Content.Text())
+		}
+	}
+	assert.Equal(t, []string{`ok {"id":"a"}`, `ok {"id":"b"}`, `ok {"id":"c"}`}, results, "results keep the calls' order")
+}

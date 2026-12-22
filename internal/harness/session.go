@@ -1,0 +1,226 @@
+package harness
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+)
+
+// session is one session of a Runtime: its history, events, turns and callbacks. Its fields are guarded by the
+// runtime's lock; the loop of its active turn runs outside the lock.
+type session struct {
+	rt        *Runtime
+	id        string
+	parentID  *string
+	rootID    string
+	path      string
+	name      string
+	depth     int
+	cfg       *AgentConfig
+	title     *string
+	status    string
+	createdAt time.Time
+	updatedAt time.Time
+	term      *Termination
+
+	entries []Entry
+	events  []Event
+	seq     int64
+
+	turns      []*turn
+	activeTurn *turn
+	callbacks  map[string]*callback
+	cbOrder    []string
+
+	// instructions are the session's keyed instructions now; base are the ones its system prompt holds.
+	instructions map[string]string
+	instrOrder   []string
+	base         map[string]string
+	baseOrder    []string
+
+	// approved holds the calls an approval allowed for the session: tool ID + canonical arguments.
+	approved map[string]bool
+	// idempotency maps a key to the turn it named.
+	idempotency map[string]string
+	// instructionKeys maps an instructions idempotency key to nothing: the change was applied.
+	instructionKeys map[string]bool
+
+	children []*session
+
+	// compaction: the history before compactedAt is replaced by summary.
+	compactedAt   int
+	summary       string
+	previousUsers []string
+	lastInput     int64
+
+	// notifications are results of children that the model reads at its next call.
+	notifications []notification
+	// started and failed by turns of children, for wait.
+	childResults map[string]string
+	// configName is the subagent configuration a child runs, "" for a generic child.
+	configName string
+}
+
+// notification is a child's result the parent's model reads at its next call.
+type notification struct {
+	path    string
+	content Content
+}
+
+// turn is one turn of a session.
+type turn struct {
+	s              *session
+	id             string
+	status         string
+	term           *Termination
+	startSeq       int64
+	endSeq         int64
+	inputKind      string
+	outputType     *OutputType
+	idempotencyKey string
+	iterations     int
+	failureKey     string
+	failureCount   int
+	startedAt      time.Time
+	endedAt        time.Time
+
+	steer  []Content
+	cancel context.CancelCauseFunc
+	done   chan struct{}
+}
+
+// callback is an open callback and where its answer goes.
+type callback struct {
+	Callback
+	openSeq    int64
+	toolCallID string
+	answer     chan CallbackAnswer
+	settled    bool
+}
+
+func (s *session) info() SessionInfo {
+	info := SessionInfo{ID: s.id, ParentID: s.parentID, RootID: s.rootID, Title: s.title, Status: s.status,
+		CreatedAt: s.createdAt.UTC().Format(time.RFC3339Nano), UpdatedAt: s.updatedAt.UTC().Format(time.RFC3339Nano),
+		Termination: s.term}
+	return info
+}
+
+// emit appends an event; the caller holds the runtime's lock.
+func (s *session) emit(turnID *string, kind string, fields map[string]any) Event {
+	s.seq++
+	event := Event{Seq: s.seq, ID: EventID(s.id, s.seq), SessionID: s.id, TurnID: turnID, Type: kind, Fields: fields}
+	s.events = append(s.events, event)
+	s.updatedAt = s.rt.now()
+	s.rt.logEvent(s, event)
+	s.rt.broadcast()
+	return event
+}
+
+func (s *session) turnByID(id string) *turn {
+	for _, t := range s.turns {
+		if t.id == id {
+			return t
+		}
+	}
+	return nil
+}
+
+func (t *turn) idPtr() *string { id := t.id; return &id }
+
+// addEntry adds a complete entry with its EntryAdded and EntryCompleted events; hidden entries emit nothing.
+func (s *session) addEntry(entry Entry, hidden bool) Entry {
+	s.entries = append(s.entries, entry)
+	if !hidden {
+		s.emit(entry.TurnID, EventEntryAdded, map[string]any{"entry": entry})
+		s.emit(entry.TurnID, EventEntryCompleted, map[string]any{"entry": entry})
+	}
+	return entry
+}
+
+func (s *session) entryIndex(id string) int {
+	return slices.IndexFunc(s.entries, func(e Entry) bool { return e.ID == id })
+}
+
+// visibleEntries are the history the session lists: without the entries only the model reads.
+func (s *session) visibleEntries(turnID string) []Entry {
+	var out []Entry
+	for _, entry := range s.entries {
+		if entry.Kind == hiddenKind {
+			continue
+		}
+		if turnID != "" && (entry.TurnID == nil || *entry.TurnID != turnID) {
+			continue
+		}
+		out = append(out, entry.clone())
+	}
+	return out
+}
+
+// hiddenKind marks a context entry that only the model reads: instructions notes and hook feedback.
+const hiddenKind = "harness"
+
+func (s *session) openCallbacks(turnID string) []Callback {
+	var out []Callback
+	for _, id := range s.cbOrder {
+		cb := s.callbacks[id]
+		if cb == nil || cb.settled || (turnID != "" && cb.TurnID != turnID) {
+			continue
+		}
+		out = append(out, cb.Callback)
+	}
+	return out
+}
+
+// treeCallbacks are the open callbacks of the session's descendants, at any depth.
+func (s *session) treeCallbacks() []Callback {
+	var out []Callback
+	for _, child := range s.children {
+		out = append(out, child.openCallbacks("")...)
+		out = append(out, child.treeCallbacks()...)
+	}
+	return out
+}
+
+func (s *session) lastEventID() string {
+	if s.seq == 0 {
+		return "local:0"
+	}
+	return EventID(s.id, s.seq)
+}
+
+func (s *session) root() *session {
+	if s.parentID == nil {
+		return s
+	}
+	if parent := s.rt.sessions[*s.parentID]; parent != nil {
+		return parent.root()
+	}
+	return s
+}
+
+// runningChildTurns counts the running turns of the session's descendants.
+func (s *session) runningChildTurns() int {
+	count := 0
+	for _, child := range s.children {
+		if child.activeTurn != nil {
+			count++
+		}
+		count += child.runningChildTurns()
+	}
+	return count
+}
+
+func (s *session) childByName(name string) *session {
+	for _, child := range s.children {
+		if child.name == name {
+			return child
+		}
+	}
+	return nil
+}
+
+func rawJSON(value any) json.RawMessage {
+	encoded, _ := json.Marshal(value)
+	return encoded
+}
