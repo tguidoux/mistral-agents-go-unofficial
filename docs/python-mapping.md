@@ -133,7 +133,9 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `ToolCallbackContext` | `*agents.ToolCallbackContext` |
 | `Depends` | `agents.Depends[T]()` with `agents.ToolDepends(...)`; read with `agents.SessionInputValue[T](ctx, ...)` |
 | `SessionInput` | `agents.SessionInput` (interface: `InputID() string`) |
-| `State` | not ported yet (serialized unified state) |
+| `State` | `agents.State` (`NewState`, `DecodeState`, `DecodeSavedState`, `Type`, `StateJSON`, `Keys`, `Value`, `Decode`, `SandboxPolicy`, `Equal`, `JSON`), written byte for byte as Python's `model_dump_json` |
+| `sandbox_policy.SandboxPolicy` | `agents.SandboxPolicy{Network, HeaderBindings, SecretOrigins}` |
+| `assembly.stateful.StateMap`, `StatefulRow.call`, `SavedStateTooLargeError`, `MAX_VALUE_BYTES`, `MAX_TOTAL_BYTES` | `agents.StateMap` (`NewStateMap`, `Get`, `Set`, `Values`, `Call`), `agents.SavedStateTooLargeError`, `agents.MaxSavedValueBytes`, `agents.MaxSavedTotalBytes` |
 
 ## Hooks and callbacks
 
@@ -182,10 +184,10 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `experimental.BlokhusSandbox` | `*agents.BlokhusSandbox` (`agents.NewBlokhusSandbox`), re-exported as `experimental.BlokhusSandbox` |
 | `experimental.BlokhusVolume` | `agents.BlokhusVolume`, re-exported as `experimental.BlokhusVolume` |
 | `experimental.SocketSandbox` | `*agents.SocketSandbox` (`agents.NewSocketSandbox`), re-exported as `experimental.SocketSandbox` |
-| `experimental.CustomSandbox*` (execute/read/write requests) | not ported: `agents.Sandbox` is sealed, so there is no public custom-sandbox seam |
+| `experimental.CustomSandbox` (+ `CustomSandboxExecuteRequest/Result`, `CustomSandboxReadFileRequest/Result`, `CustomSandboxWriteFilesRequest/Result`) | `experimental.CustomSandbox`, `NewCustomSandbox(newProvider, opts)`, `CustomSandboxProvider` (+ optional `Deleter`, `Files`, `SessionHooks`) and the same-named request/result types |
 | `experimental.SandboxPreparationFailedError` | `*agents.SandboxPreparationFailedError` (`agents.NewSandboxPreparationFailedError(message, code)`; `Code` is an `agents.GitProviderFailureCode`) |
-| `experimental.resolve_file_source` | not ported (no public custom-sandbox seam) |
-| `experimental.sandbox_exists` | not ported (no public custom-sandbox seam) |
+| `experimental.resolve_file_source` | `experimental.ResolveFileSource` |
+| `experimental.sandbox_exists` | `experimental.SandboxExists` (+ `ErrSandboxFileNotFound`) |
 
 ### The sandbox runtime (`internal/sandbox`, Python `vibe_agents.sdk.sandbox` and the harness sandbox port)
 
@@ -207,10 +209,12 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `file_names.py`, `paths.py` | `sandbox.NormalizedRelativePath`, `sandbox.NormalizedRoot`, `sandbox.PathsOverlap`, `sandbox.ManagedFilesRoot` |
 | `instance_types.py` | `sandbox.InstanceTypes`, `sandbox.WithRuntimeMemoryLimits` |
 | `refusal.py` | `sandbox.RefusedError`, `sandbox.IsRefusal`, `sandbox.CreateFailureReason` |
-| `metrics.py` `SandboxMetrics` | `sandbox.Metrics` (`RecordSandboxCreate`, `RecordSandboxExec`); the Koyeb readiness, create-phase, delete and API-error metrics are not ported yet |
+| `metrics.py` `SandboxMetrics` | `sandbox.Metrics` (`RecordSandboxCreate`, `RecordSandboxExec`) |
+| `metrics.KoyebSandboxMetrics`, `runtime_metrics.WorkerKoyebSandboxMetrics` | `internal/sandbox/mistral/metrics.go` (`KoyebMetrics`, `OTelKoyebMetrics`, `SetKoyebMetrics`): the 9 instruments of Python |
+| `KoyebSandboxRuntimeSettings()` | `mistral.SettingsFromEnv` (the same variables, older names included) |
 | `assembly/workspace_skills.py` `find_workspace_skills` | `sandbox.FindWorkspaceSkills` |
 | `assembly/sandbox_skills.py` `SandboxSkillFiles` | `sandbox.SkillFiles` (`Provision`, `Rewrite`); the skill catalog (frontmatter parsing) is the skills layer's |
-| `koyeb_service_pools.py` | not ported: the service pool API is not in the koyeb-sdk the Python 1.2.1 ships against |
+| `koyeb_service_pools.py` | `internal/sandbox/mistral/service_pools.go` (`ServicePoolName`, `SyncServicePools`, `ReadClaim`), on koyeb-sdk 1.7.0's API |
 | `koyeb_secrets.py` | the per-process secret cache of `internal/sandbox/mistral` |
 
 ## Approvals and sign-ins
@@ -357,6 +361,30 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `redaction.RegexRedactionPolicy`, `AttributeRedactionPolicy`, `CallbackRedactionPolicy` | same names in `agents/redaction` (`NewRegexRedactionPolicy`, `NewCallbackRedactionPolicy`); `redaction.Policies(...)`, `redaction.WithRedaction(...)` |
 | `redaction.DEFAULT_*`, `EMAIL_PATTERN`, `IPV4_PATTERN`, `CARD_NUMBER_PATTERN` | `redaction.Default*`, `redaction.EmailPattern`, `IPv4Pattern`, `CardNumberPattern` |
 | `run_typescript` (programmatic tool calling) | built in: a tool with the default `agents.ToolAccessProgrammatic` is called from `run_typescript` as `tools.<namespace>.<name>`; `agents.Builtins{ProgrammaticToolCalling: agents.ProgrammaticToolCallingOff()}` turns it off; `agents.WithProgramTimeout(seconds)` and `LocalRuntimeOptions.ProgramTimeoutSeconds` bound each program |
+
+## Harness internals (`internal/harness`, `internal/sources`)
+
+The Python harness (`mistralai-vibe-harness` 0.1.35) is closed; these rows name the Go code that reproduces it.
+`parity/` checks them against the Python package itself (`parity/README.md`).
+
+| Python | Go |
+|--------|----|
+| harness prompts (system prompt, `<Context>` notes, compaction view) | `internal/harness/prompts.go`, `loop.go` (`systemPrompt`, `view`, `withContexts`) |
+| `runtime.completion.request._show_context`, `_wrap_context`, `_escape_context_end_tag` | `loop.go` `view` / `withContexts`, `sources.go` `contextEndTag` |
+| `runtime.completion.providers.stream_normalization.model_tool_call_id` | `harness.ModelToolCallID` |
+| `app_server.session.local_record` transient events | harness `Event.droppedBefore` / `session.dropArgumentDeltas` |
+| `vibe_agents.sdk.client.events.follow` (turn ownership) | `agents/waits.go` `turnEvents` |
+| `vibe_agents.sdk.transport.telemetry.LocalSessionTelemetry` | `agents/session_telemetry.go` |
+| harness `agent_tools.messaging_guidance`, `agents.*` results | `internal/harness/subagents.go`, `prompts.go` |
+| `run_typescript` replayable sandbox (pause and replay, durable time and randomness, budgets, `tools.self.sleep`, `step()`) | `internal/harness/program_runtime.go`, `program_scheduler.go`, `program_calls.go`, `program_engine.go`: the harness's own runtime JS on goja, checked against 35 oracle programs (`internal/harness/tests/testdata/programs`) |
+| the program projection (a program's calls shown as tool entries, `main()`'s value read by the model) | `program_calls.go` `programCallRecord`, `recordRefused`; `programCallKind` entries |
+| `capabilities.plugins.mcp`, `hosts/mcp_http.py` | `internal/sources/mcp.go` (official MCP Go SDK) |
+| `capabilities.plugins.mistral_connectors`, `sdk/assembly/connectors.py` | `internal/sources/connectors.go`, `signin.go` |
+| `capabilities/skills.py`, `sdk/assembly/{sandbox_skills,skill_files,registry_skills,workspace_skills}.py` | `internal/sources/skills.go` |
+| `runtime/session/notices.py` | `internal/sources/notices.go` |
+| `sdk/transport/strict_sources.py` (local) | `internal/sources/strict.go`, `agents/assembly_sources.go` |
+| `SkillProvisioningError` | `agents.SkillProvisioningError` |
+| harness `app_server/subagents/list`, `app_server/catalog/list` | `app.SubagentsListMethod`, `app.CatalogListMethod`, served by `agents app-server` and read by the socket transport's `Subagents` and `ListSessions` (Python's app server answers -32601 for both) |
 
 ## The app layer and the CLI (`internal/app`, `cmd/agents`)
 

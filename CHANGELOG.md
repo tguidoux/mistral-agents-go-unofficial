@@ -3,6 +3,65 @@
 Versions mirror the Python [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) releases.
 The upstream changelog of each version applies; this file lists the Go-specific notes.
 
+## [Unreleased]
+
+Parity work: `parity/` runs the Python package (`mistralai-agents` 1.2.1, harness 0.1.35) and the Go port against
+the same fake Mistral server and compares every request, event, record and error (`parity/README.md`).
+
+### Added
+
+- `parity/`: the differential suite against the Python oracle (`parity/run.sh`), with scenarios for replies,
+  instructions, tools, structured output, tool errors, permissions, hooks, limits, multi-turn, steering,
+  interrupts, compaction, programs and subagents.
+- Local sessions run `RemoteMCP` servers (official MCP Go SDK): direct, programmatic and both model access,
+  `auth_header_env_vars`, `disabled_tools`, timeouts, failure notices and recovery context, as in Python.
+- Local sessions run Mistral connectors (named and `all_connectors()`), with `request_sign_in` and
+  `list_unauthenticated_sources` answered through `OnSignIn`.
+- Local sessions serve `LocalSkillBundle` and `RegistrySkill` as sandbox files with the `skill` tool, and
+  `SandboxWorkspaceSkills`; `SkillProvisioningError` added. `AGENTS_SDK_STRICT_SOURCES` applies to local sessions.
+- `run_typescript` programs are replayable workflows, as in the Python harness: a call waiting for an approval, a
+  client tool or a hook pauses the program, which replays from the start with the recorded results once answered.
+  `Date`, `performance.now()`, `Math.random()`, `crypto.*` and `Promise.race/any` replay the same values;
+  `max_effects`, `max_operations`, the time budget (paused while waiting), `tools.self.sleep({seconds})` and
+  `step()` work as in Python, with the same `ToolError` codes and result text.
+- `agents.State`, `agents.SandboxPolicy`, `agents.StateMap`, `agents.SavedStateTooLargeError`,
+  `MaxSavedValueBytes` and `MaxSavedTotalBytes`, written byte for byte as Python's `model_dump_json`, with
+  Python's 64 KiB / 256 KiB limits.
+- `agents app-server` serves `app_server/subagents/list` and `app_server/catalog/list`, so `Session.Subagents` and
+  `ListSessions` work over the socket; it runs its own local runtime.
+- Experimental: `agents/experimental` adds `CustomSandbox` (a sandbox you implement), `ResolveFileSource` and
+  `SandboxExists`.
+- MistralSandbox claims sandboxes from Koyeb service pools when `AGENTS_SDK_MISTRAL_SANDBOX_POOL_SCOPE` is set
+  (`mistral.SyncServicePools` syncs them), records the Koyeb readiness, create, create-phase, exec, delete and
+  API-error metrics, and refuses a self-hosted sandbox gateway that does not resolve.
+
+### Changed
+
+- The local runtime sends the model what the Python harness sends: its system prompt sections, keyed
+  instructions and context as `<Context>` blocks in the next user message, plain-string content, `metadata`,
+  `parallel_tool_calls`, `stream_options` and `prompt_cache_key`.
+- Events arrive in Python's order (user entry, `TurnStarted`, `SessionUpdated`, then each tool call opened with
+  its arguments delta and completed before its result); there is no `TurnUpdated`, and `on_event` also gets the
+  session events of the turn's span. Tool call ids in the history are the harness's own.
+- The history and events of a `run_typescript` program show the calls it made, not the `run_typescript` call;
+  the model reads the value `main()` returned. A call refused or skipped is recorded with its finished result.
+- `permission_mode="ask"` and permission policies no longer ask before `run_typescript` or
+  `search_tool_functions` themselves: only the calls a program makes are decided, as in Python.
+- An invalid structured output is reported at once, with its raw text, and is not retried. A completed turn
+  without an output type has its text (or `""`) as output, also when it stopped early.
+- Auto-compaction follows Python's trigger, summary request and rebuilt view, and adds a checkpoint entry; the
+  summary is no longer the turn's answer.
+- Subagents are reached as `tools.agents.*` inside `run_typescript`, with a direct `wait` tool; children can start
+  the tree's subagents, and a child's result reaches the parent in Python's words, as a context entry.
+- A local session posts `agents.session_started` to `/v1/datalake/events` when telemetry is on and a token is set,
+  as Python does.
+- MistralSandbox's deployment definition matches koyeb-sdk 1.7.0, and its settings are read from the same
+  variables as Python. Experimental BlokhusSandbox falls back to an empty sandbox on a refused checkpoint or a tag
+  without Docker, refuses failed volume mounts for good, and validates `checkpoint_tag` like Python.
+- The `agents init`/`info` and `LoadApp` tests run under `bazel test` with the hermetic Go SDK (tag
+  `requires-network`).
+- Removed the `github.com/dop251/goja_nodejs` dependency.
+
 ## [1.2.1] - 2026-12-22
 
 ### Added
