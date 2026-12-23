@@ -22,6 +22,7 @@ mag_go_test(
         "sandbox_lifecycle_test.go",
         "session_limits_test.go",
         "start_input_test.go",
+        "start_input_wiring_test.go",
         "turn_driver_test.go",
         "workflow_test.go",
     ],

@@ -66,3 +66,23 @@ func TestHarnessModelAttemptsReachTheRuntimeMetrics(t *testing.T) {
 	assert.Equal(t, "none", attrs["error_type"])
 	assert.Contains(t, names, "agents_platform.agent_runtime.llm_completion.time_to_first_token_seconds")
 }
+
+func TestSessionWorkflowOwnsItsRunMetrics(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	metrics := worker.NewRuntimeMetrics(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), func() bool { return true })
+	agent, _ := scriptedAgent(t, agentstesting.Reply("Hello!"))
+	env := newEnv(t, worker.Options{Agent: agent, IdleTimeoutSeconds: 3600, RuntimeMetrics: metrics})
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow("submit_command", &sessionworkflow.SystemCommand{Type: "system", Action: "stop"})
+	}, time.Second)
+	env.ExecuteWorkflow(testSessionWorkflow, startInput(agent, "hi"))
+	require.NoError(t, env.GetWorkflowError())
+
+	names := metricNames(t, reader)
+	assert.Contains(t, names, "agents_platform.agent_runtime.agent_loop.started", "RunStarted")
+	assert.Contains(t, names, "agents_platform.agent_runtime.session.bootstrap.duration_seconds",
+		"the first Turn measures the Session's bootstrap")
+	require.Contains(t, names, "agents_platform.agent_runtime.agent_turn.duration_seconds", "TurnSeen + TurnFinished")
+	assert.Equal(t, "completed", names["agents_platform.agent_runtime.agent_turn.duration_seconds"][0].(map[string]any)["outcome"])
+	assert.Contains(t, names, "agents_platform.agent_runtime.agent_turn.tool_calls")
+}

@@ -93,14 +93,27 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 	if len(encoded) > ContinuationPayloadLimitBytes {
 		return &OptionsError{Message: "The Session's continuation state is too large to carry to its next run"}
 	}
-	params := serve.params
+	params, err := continueAsNewInput(serve.params, encoded)
+	if err != nil {
+		return err
+	}
+	workflow.GetLogger(ctx).Info("session continues as new", "session_id", params.SessionID, "bytes", len(encoded))
+	return workflow.NewContinueAsNewError(ctx, sessionWorkflow, params)
+}
+
+// continueAsNewInput is the next run's start input, carrying encoded (Python _continue_as_new_input): an encrypted
+// Session's content is wrapped for the codec, and the next run opens it with OpenStartInput.
+func continueAsNewInput(params sessionworkflow.SessionWorkflowStartInput, encoded []byte) (
+	sessionworkflow.SessionWorkflowStartInput, error) {
 	params.ContinuationState = map[string]any{}
 	if err := json.Unmarshal(encoded, &params.ContinuationState); err != nil {
-		return err
+		return params, err
 	}
 	params.InitialCommand = &sessionworkflow.SystemCommand{Type: "system", Action: "resume", Reason: ptr("continue_as_new")}
 	params.InitialTurn = nil
 	params.Channels = nil
-	workflow.GetLogger(ctx).Info("session continues as new", "session_id", params.SessionID, "bytes", len(encoded))
-	return workflow.NewContinueAsNewError(ctx, sessionWorkflow, params)
+	if !params.ContentEncrypted {
+		return params, nil
+	}
+	return SealedContinueAsNewInput(params)
 }

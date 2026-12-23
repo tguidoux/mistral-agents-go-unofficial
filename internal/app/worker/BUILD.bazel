@@ -33,6 +33,7 @@ mag_go_library(
         "workflow.go",
         "workflow_channels.go",
         "workflow_continuation.go",
+        "workflow_metrics.go",
         "workflow_state.go",
         "workflow_turns.go",
         "workflow_updates.go",

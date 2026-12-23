@@ -33,6 +33,7 @@ type activities struct {
 
 // newActivities binds the activities to the worker's options.
 func newActivities(options Options) *activities {
+	processRuntimeMetrics.Store(options.RuntimeMetrics)
 	driver := options.TurnDriver
 	if driver == nil {
 		harnessDriver := NewHarnessTurnDriver()

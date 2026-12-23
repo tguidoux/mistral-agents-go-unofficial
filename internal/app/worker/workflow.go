@@ -39,10 +39,44 @@ const (
 // its start input to its end, answering commands through Updates and the submit_command signal, driving its Turns
 // through activities, enforcing its limits and continuing as new when its history grows.
 func sessionWorkflow(ctx workflow.Context, params sessionworkflow.SessionWorkflowStartInput) (sessionworkflow.SessionWorkflowOutput, error) {
-	state := newSessionState(params)
-	serve := &sessionServe{state: state, params: params}
+	// Before anything reads the start input: an encrypted Session's values reach it sealed (Python
+	// open_start_input in _serve).
+	opened, err := openWorkflowStartInput(ctx, params)
+	if err != nil {
+		failure := classifyFailure(startInputRefused(err))
+		workflow.GetLogger(ctx).Warn("session start input refused", "session_id", params.SessionID, "reason", failure.FinalMessage)
+		return failedOutput(failure, nil), nil
+	}
+	state := newSessionState(opened)
+	serve := &sessionServe{state: state, params: opened}
 	return serve.run(ctx)
 }
+
+// openWorkflowStartInput opens the start input's sealed values with the worker's key (Python open_start_input), and
+// refuses an encrypted Session this worker cannot keep sealed: it has no codec that seals activity payloads nor a
+// publisher that seals events, so the opened content would reach Temporal and the Agents API in clear.
+func openWorkflowStartInput(ctx workflow.Context, params sessionworkflow.SessionWorkflowStartInput) (
+	sessionworkflow.SessionWorkflowStartInput, error) {
+	key, err := WorkerContentKey(nil)
+	if err != nil {
+		return params, err
+	}
+	opened, err := OpenStartInput(params, key, genuineContinuation(ctx))
+	if err != nil {
+		return params, err
+	}
+	if opened.ContentEncrypted {
+		return params, startRefused(errSealedContentUnsupported)
+	}
+	if key != nil {
+		// A worker with the key runs only encrypted Sessions (Python refuse_plain_activity_payloads).
+		return params, startRefused("This worker runs only encrypted Sessions")
+	}
+	return opened, nil
+}
+
+// errSealedContentUnsupported refuses an encrypted Session the Go worker opened but cannot keep sealed.
+const errSealedContentUnsupported = "This worker does not seal what an encrypted Session publishes, so it does not run encrypted Sessions"
 
 // sessionFailure is why a Session failed (Python SessionFailure).
 type sessionFailure struct {
@@ -66,6 +100,8 @@ type sessionServe struct {
 	clock SessionLimitClock
 	// turnErr is the failure of the Turn that just ended, when it failed the Session.
 	turnErr error
+	// metrics are the run's agent-runtime metrics; nil when the worker records none.
+	metrics *WorkflowRuntimeMetrics
 }
 
 // run serves the Session from its start input to its end.
@@ -74,6 +110,7 @@ func (serve *sessionServe) run(ctx workflow.Context) (sessionworkflow.SessionWor
 	logger := workflow.GetLogger(ctx)
 	logger.Info("session workflow started", "session_id", params.SessionID)
 	serve.registerHandlers(ctx)
+	serve.metrics = serve.newRunMetrics(ctx)
 	termination := sessionworkflow.TerminationCompleted
 	var failure *sessionFailure
 	if err := serve.open(ctx); err != nil {
@@ -83,6 +120,7 @@ func (serve *sessionServe) run(ctx workflow.Context) (sessionworkflow.SessionWor
 	} else {
 		switch serve.serveLoop(ctx) {
 		case serveContinuation:
+			serve.metricsContinuationRequested(ctx)
 			return sessionworkflow.SessionWorkflowOutput{}, serve.continueAsNew(ctx)
 		case serveStopped, serveForcedEnd:
 			termination = sessionworkflow.TerminationStopped
@@ -91,6 +129,7 @@ func (serve *sessionServe) run(ctx workflow.Context) (sessionworkflow.SessionWor
 		}
 	}
 	state.phase = phaseTerminal
+	serve.metricsRunEnded(ctx, failure)
 	serve.closeSession(ctx)
 	if failure != nil {
 		return failedOutput(failure, nil), nil
@@ -217,6 +256,7 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 		serve.clock.FreeSinceUnixMs = state.carried.FreeSinceUnixMs
 	}
 	state.phase = phaseAcceptingCommands
+	serve.metricsRunStarted(ctx)
 	serve.publish(ctx, sessionInitializedEntry(params))
 	if params.InitialCommand == nil && params.InitialTurn == nil {
 		serve.publish(ctx, waitingStatusEntry("waiting_for_input"))

@@ -173,6 +173,7 @@ func (serve *sessionServe) driveTurn(ctx workflow.Context, request RunTurnReques
 		StartToCloseTimeout: 10 * time.Minute, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
 	binding.turnRunning = true
 	binding.activeTurn = request.TurnID
+	serve.metricsTurnSeen(ctx, request.TurnID)
 	binding.startFuture = workflow.ExecuteActivity(turnCtx, activityStartTurn, request)
 	binding.turnCommand = command
 	binding.pollAfter = 0
@@ -222,6 +223,9 @@ func (serve *sessionServe) takeTurnPoll(ctx workflow.Context) error {
 	}
 	binding.pollAfter = poll.LastEventSeq
 	binding.turnEvents = append(binding.turnEvents, poll.Events...)
+	for _, event := range poll.Events {
+		serve.metricsToolStarted(ctx, event)
+	}
 	if !poll.Ended {
 		return nil
 	}
@@ -248,6 +252,9 @@ func (e *turnActiveError) Error() string { return sessionworkflow.VerdictTurnAct
 func (serve *sessionServe) finishTurn(ctx workflow.Context, result TurnResult, err error) error {
 	state := serve.state
 	binding := state.binding
+	if err == nil {
+		serve.metricsTurnFinished(ctx, result.TurnID, result.Termination)
+	}
 	binding.turnRunning = false
 	binding.activeTurn = ""
 	binding.startFuture, binding.pollFuture = nil, nil

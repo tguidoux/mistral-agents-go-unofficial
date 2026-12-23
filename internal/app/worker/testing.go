@@ -33,3 +33,9 @@ func PublicFinalMessage(reason string, endCause *string) string {
 func RunWithClientForTest(ctx context.Context, temporalClient client.Client, opts Options) error {
 	return runWithClient(ctx, temporalClient, opts)
 }
+
+// ContinueAsNewInputForTest is the next run's start input the Session Workflow builds when it continues as new.
+func ContinueAsNewInputForTest(params sessionworkflow.SessionWorkflowStartInput, carried []byte) (
+	sessionworkflow.SessionWorkflowStartInput, error) {
+	return continueAsNewInput(params, carried)
+}
