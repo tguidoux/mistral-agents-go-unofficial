@@ -67,6 +67,12 @@ func (c *Channels) ForAgent(agentName string) *Channels {
 	return &Channels{Inbounds: bound, Outbounds: c.Outbounds}
 }
 
+// InstructionsFor is the standing instructions of every inbound as the agent named agentName declares them
+// (agents.ChannelsDeclaration).
+func (c *Channels) InstructionsFor(agentName string) map[string]string {
+	return c.ForAgent(agentName).Instructions()
+}
+
 // Instructions are the standing instructions of every inbound, by key (Python Channels._instructions).
 func (c *Channels) Instructions() map[string]string {
 	instructions := map[string]string{}
@@ -93,6 +99,7 @@ func (c *Channels) ToInput() ([]InboundInput, error) {
 		return nil, nil
 	}
 	inputs := make([]InboundInput, 0, len(c.Inbounds))
+	seen := map[string]bool{}
 	for _, inbound := range c.Inbounds {
 		if _, own := inbound.Session().(ThisSession); own {
 			return nil, agents.NewSdkError(fmt.Sprintf("Agent channels= takes inbounds that start or continue "+
@@ -104,6 +111,11 @@ func (c *Channels) ToInput() ([]InboundInput, error) {
 		if err != nil {
 			return nil, err
 		}
+		if seen[id] {
+			return nil, agents.NewSdkError(fmt.Sprintf("channels declare the inbound ids %s more than once; give "+
+				"each inbound its own id", pyRepr(id)))
+		}
+		seen[id] = true
 		session, err := ruleInput(inbound.Session())
 		if err != nil {
 			return nil, err
@@ -177,3 +189,70 @@ func (c *Channels) ToSessionOutboundForms() ([]ClassOutbound, error) {
 	}
 	return forms, nil
 }
+
+// The agents.ChannelsDeclaration interface, which lets Agent(channels=) take a Channels without importing it.
+
+// InboundInputs compiles the declared inbounds as the registration sends them (agents.ChannelsDeclaration).
+func (c *Channels) InboundInputs() ([]agents.InboundInput, error) {
+	inputs, err := c.ToInput()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agents.InboundInput, 0, len(inputs))
+	for _, input := range inputs {
+		out = append(out, agents.InboundInput(input))
+	}
+	return out, nil
+}
+
+// OutboundForms builds each declared outbound's worker form (agents.ChannelsDeclaration).
+func (c *Channels) OutboundForms() ([]agents.OutboundForm, error) {
+	forms, err := c.ToSessionOutboundForms()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agents.OutboundForm, 0, len(forms))
+	for _, form := range forms {
+		out = append(out, agents.OutboundForm(form))
+	}
+	return out, nil
+}
+
+// InteractiveOutboundIDs is the ids of the declared outbounds whose cards take clicks (agents.ChannelsDeclaration).
+func (c *Channels) InteractiveOutboundIDs() ([]string, error) {
+	var ids []string
+	for _, outbound := range c.Outbounds {
+		if outbound.Interactive() == nil {
+			continue
+		}
+		id, err := SessionOutboundID(outbound)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// InboundForms compiles the inbounds a session starts with (agents.ChannelsDeclaration).
+func (c *Channels) InboundForms() ([]agents.InboundForm, error) {
+	forms, err := c.ToSessionForms()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agents.InboundForm, 0, len(forms))
+	for _, form := range forms {
+		out = append(out, agents.InboundForm(form))
+	}
+	return out, nil
+}
+
+// InboundCount is how many inbounds the agent declares.
+func (c *Channels) InboundCount() int { return len(c.Inbounds) }
+
+// OutboundCount is how many outbounds the agent declares.
+func (c *Channels) OutboundCount() int { return len(c.Outbounds) }
+
+// NewEmpty returns channels with no inbound and no outbound, for an agent whose sessions hold inbounds of their own
+// through a testing hub.
+func NewEmpty() *Channels { return &Channels{} }

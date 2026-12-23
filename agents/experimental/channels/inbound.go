@@ -120,6 +120,8 @@ type InboundBase struct {
 	Webhook Webhook
 	// Match is the jmespath condition on the webhook's events that this inbound takes.
 	Match string
+	// bound is the inbound that embeds the base, set with Bind.
+	bound Inbound
 }
 
 // Type implements Inbound.
@@ -142,8 +144,18 @@ func (b *InboundBase) Receive(InboundContext, InboundEvent) error { return nil }
 // Fields implements Inbound with the base's own fields; an inbound with fields of its own overrides it.
 func (b *InboundBase) Fields() (map[string]json.RawMessage, error) { return fieldsOf(b) }
 
-// ForAgent implements Inbound.
-func (b *InboundBase) ForAgent(string) Inbound { return b }
+// ForAgent implements Inbound: the inbound that embeds the base when it bound itself with Bind, else the base.
+// An inbound whose fields depend on the agent overrides it, as the GitHub built-ins do.
+func (b *InboundBase) ForAgent(string) Inbound {
+	if b.bound != nil {
+		return b.bound
+	}
+	return b
+}
+
+// Bind sets the inbound that embeds the base, which ForAgent then returns instead of the base alone. Call it in the
+// constructor of an inbound that embeds InboundBase.
+func (b *InboundBase) Bind(self Inbound) { b.bound = self }
 
 // Instructions implements Inbound.
 func (b *InboundBase) Instructions() map[string]string { return nil }

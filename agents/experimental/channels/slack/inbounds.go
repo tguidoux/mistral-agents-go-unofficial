@@ -95,6 +95,7 @@ func NewMentions(webhook channels.Webhook, rule channels.SessionRule, id string)
 	m.InboundBase = channels.InboundBase{InboundType: "slack.mentions", Rule: ruleOr(rule, channels.Per(ThreadKey, true)),
 		InboundID: id, Webhook: webhook, Match: MentionsMatch}
 	m.self = m
+	m.InboundBase.Bind(m)
 	return m
 }
 
@@ -142,6 +143,7 @@ func NewDirectMessages(webhook channels.Webhook, rule channels.SessionRule, id s
 	d.InboundBase = channels.InboundBase{InboundType: "slack.direct_messages",
 		Rule: ruleOr(rule, channels.Per(ThreadKey, true)), InboundID: id, Webhook: webhook, Match: DirectMessagesMatch}
 	d.self = d
+	d.InboundBase.Bind(d)
 	return d
 }
 
@@ -191,6 +193,7 @@ func NewMessages(webhook channels.Webhook, rule channels.SessionRule, id string)
 	m.InboundBase = channels.InboundBase{InboundType: "slack.messages",
 		Rule: ruleOr(rule, channels.Per(ThreadKey, false)), InboundID: id, Webhook: webhook, Match: MessagesMatch}
 	m.self = m
+	m.InboundBase.Bind(m)
 	return m
 }
 
@@ -233,6 +236,7 @@ func NewChannelMessages(webhook channels.Webhook, rule channels.SessionRule, id 
 	c.InboundBase = channels.InboundBase{InboundType: "slack.channel_messages",
 		Rule: ruleOr(rule, channels.Per(ThreadKey, true)), InboundID: id, Webhook: webhook, Match: ChannelMessagesMatch}
 	c.self = c
+	c.InboundBase.Bind(c)
 	return c
 }
 
@@ -283,6 +287,7 @@ func NewSlashCommands(webhook channels.Webhook, command string, rule channels.Se
 	s.InboundBase = channels.InboundBase{InboundType: "slack.slash_commands",
 		Rule: ruleOr(rule, channels.NewSessionRule()), InboundID: id, Webhook: webhook, Match: SlashCommandsMatch}
 	s.self = s
+	s.InboundBase.Bind(s)
 	return s, nil
 }
 
@@ -342,6 +347,7 @@ func NewReactions(webhook channels.Webhook, emoji string, rule channels.SessionR
 	r.InboundBase = channels.InboundBase{InboundType: "slack.reactions",
 		Rule: ruleOr(rule, channels.Per(ThreadKey, false)), InboundID: id, Webhook: webhook, Match: ReactionsMatch}
 	r.self = r
+	r.InboundBase.Bind(r)
 	return r, nil
 }
 
@@ -472,32 +478,32 @@ func init() {
 // The rebuild factories: a session's own inbound is stored as its class and fields, and built again from them.
 
 func rebuildMentions(fields map[string]json.RawMessage, _ string) (channels.Inbound, error) {
-	return rebuildBase(fields, func(base channels.InboundBase) *Mentions {
-		return &Mentions{InboundBase: base, self: nil}
-	}, func(m *Mentions) { m.self = m })
+	return rebuildBase(fields, "slack.mentions", func(base channels.InboundBase) *Mentions {
+		return &Mentions{InboundBase: base}
+	}, func(m *Mentions) { m.self = m; m.InboundBase.Bind(m) })
 }
 
 func rebuildDirectMessages(fields map[string]json.RawMessage, _ string) (channels.Inbound, error) {
-	return rebuildBase(fields, func(base channels.InboundBase) *DirectMessages {
+	return rebuildBase(fields, "slack.direct_messages", func(base channels.InboundBase) *DirectMessages {
 		return &DirectMessages{InboundBase: base}
-	}, func(d *DirectMessages) { d.self = d })
+	}, func(d *DirectMessages) { d.self = d; d.InboundBase.Bind(d) })
 }
 
 func rebuildMessages(fields map[string]json.RawMessage, _ string) (channels.Inbound, error) {
-	return rebuildBase(fields, func(base channels.InboundBase) *Messages { return &Messages{InboundBase: base} },
-		func(m *Messages) { m.self = m })
+	return rebuildBase(fields, "slack.messages", func(base channels.InboundBase) *Messages { return &Messages{InboundBase: base} },
+		func(m *Messages) { m.self = m; m.InboundBase.Bind(m) })
 }
 
 func rebuildChannelMessages(fields map[string]json.RawMessage, _ string) (channels.Inbound, error) {
-	return rebuildBase(fields, func(base channels.InboundBase) *ChannelMessages {
+	return rebuildBase(fields, "slack.channel_messages", func(base channels.InboundBase) *ChannelMessages {
 		return &ChannelMessages{InboundBase: base}
-	}, func(c *ChannelMessages) { c.self = c })
+	}, func(c *ChannelMessages) { c.self = c; c.InboundBase.Bind(c) })
 }
 
 func rebuildSlashCommands(fields map[string]json.RawMessage, _ string) (channels.Inbound, error) {
-	s, err := rebuildBase(fields, func(base channels.InboundBase) *SlashCommands {
+	s, err := rebuildBase(fields, "slack.slash_commands", func(base channels.InboundBase) *SlashCommands {
 		return &SlashCommands{InboundBase: base}
-	}, func(s *SlashCommands) { s.self = s })
+	}, func(s *SlashCommands) { s.self = s; s.InboundBase.Bind(s) })
 	if err != nil {
 		return nil, err
 	}
@@ -510,8 +516,8 @@ func rebuildSlashCommands(fields map[string]json.RawMessage, _ string) (channels
 }
 
 func rebuildReactions(fields map[string]json.RawMessage, _ string) (channels.Inbound, error) {
-	r, err := rebuildBase(fields, func(base channels.InboundBase) *Reactions { return &Reactions{InboundBase: base} },
-		func(r *Reactions) { r.self = r })
+	r, err := rebuildBase(fields, "slack.reactions", func(base channels.InboundBase) *Reactions { return &Reactions{InboundBase: base} },
+		func(r *Reactions) { r.self = r; r.InboundBase.Bind(r) })
 	if err != nil {
 		return nil, err
 	}
@@ -524,10 +530,10 @@ func rebuildReactions(fields map[string]json.RawMessage, _ string) (channels.Inb
 }
 
 // rebuildBase reads the base's fields back into a new inbound built by build, whose handler is then itself.
-func rebuildBase[T channels.Inbound](fields map[string]json.RawMessage, build func(channels.InboundBase) T,
-	set func(T)) (T, error) {
+func rebuildBase[T channels.Inbound](fields map[string]json.RawMessage, inboundType string,
+	build func(channels.InboundBase) T, set func(T)) (T, error) {
 	var zero T
-	base := channels.InboundBase{}
+	base := channels.InboundBase{InboundType: inboundType, Match: matchOfType(inboundType)}
 	if raw, ok := fields["webhook"]; ok {
 		var webhook struct {
 			ID string `json:"id"`
@@ -552,6 +558,25 @@ func rebuildBase[T channels.Inbound](fields map[string]json.RawMessage, build fu
 	built := build(base)
 	set(built)
 	return built, nil
+}
+
+// matchOfType is the match of the built-in named by its type.
+func matchOfType(inboundType string) string {
+	switch inboundType {
+	case "slack.mentions":
+		return MentionsMatch
+	case "slack.direct_messages":
+		return DirectMessagesMatch
+	case "slack.messages":
+		return MessagesMatch
+	case "slack.channel_messages":
+		return ChannelMessagesMatch
+	case "slack.slash_commands":
+		return SlashCommandsMatch
+	case "slack.reactions":
+		return ReactionsMatch
+	}
+	return ""
 }
 
 // ruleFromFields reads a session rule as Python's model dumps it.

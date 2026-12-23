@@ -95,6 +95,7 @@ func NewPullRequests(webhook channels.Webhook, rule channels.SessionRule, id str
 	p.InboundBase = channels.InboundBase{InboundType: "github.pull_requests", Rule: ruleOr(rule, channels.Per(PRKey, true)),
 		InboundID: id, Webhook: webhook, Match: pullRequestsMatch}
 	p.self = p
+	p.InboundBase.Bind(p)
 	return p
 }
 
@@ -122,6 +123,7 @@ func (p *PullRequests) ForAgent(agentName string) channels.Inbound {
 	copied := *p
 	copied.githubInbound.agentName = agentName
 	copied.self = &copied
+	copied.InboundBase.Bind(&copied)
 	return &copied
 }
 
@@ -165,6 +167,7 @@ func NewPullRequestComments(webhook channels.Webhook, rule channels.SessionRule,
 	c.InboundBase = channels.InboundBase{InboundType: "github.pull_request_comments",
 		Rule: ruleOr(rule, channels.Per(PRKey, false)), InboundID: id, Webhook: webhook, Match: pullRequestCommentsMatch}
 	c.self = c
+	c.InboundBase.Bind(c)
 	return c
 }
 
@@ -192,6 +195,7 @@ func (c *PullRequestComments) ForAgent(agentName string) channels.Inbound {
 	copied := *c
 	copied.githubInbound.agentName = agentName
 	copied.self = &copied
+	copied.InboundBase.Bind(&copied)
 	return &copied
 }
 
@@ -229,6 +233,7 @@ func NewIssues(webhook channels.Webhook, rule channels.SessionRule, id string) *
 	i.InboundBase = channels.InboundBase{InboundType: "github.issues", Rule: ruleOr(rule, channels.Per(IssueKey, true)),
 		InboundID: id, Webhook: webhook, Match: issuesMatch}
 	i.self = i
+	i.InboundBase.Bind(i)
 	return i
 }
 
@@ -254,6 +259,7 @@ func (i *Issues) ForAgent(agentName string) channels.Inbound {
 	copied := *i
 	copied.githubInbound.agentName = agentName
 	copied.self = &copied
+	copied.InboundBase.Bind(&copied)
 	return &copied
 }
 
@@ -319,6 +325,7 @@ func rebuildPullRequests(fields map[string]json.RawMessage, agentName string) (c
 	p := &PullRequests{githubInbound: githubInbound{agentName: agentName}, now: time.Now}
 	p.InboundBase = base
 	p.self = p
+	p.InboundBase.Bind(p)
 	return p, nil
 }
 
@@ -330,6 +337,7 @@ func rebuildPullRequestComments(fields map[string]json.RawMessage, agentName str
 	c := &PullRequestComments{githubInbound: githubInbound{agentName: agentName}}
 	c.InboundBase = base
 	c.self = c
+	c.InboundBase.Bind(c)
 	return c, nil
 }
 
@@ -341,6 +349,7 @@ func rebuildIssues(fields map[string]json.RawMessage, agentName string) (channel
 	i := &Issues{githubInbound: githubInbound{agentName: agentName}}
 	i.InboundBase = base
 	i.self = i
+	i.InboundBase.Bind(i)
 	return i, nil
 }
 

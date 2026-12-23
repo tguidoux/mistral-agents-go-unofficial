@@ -1,0 +1,17 @@
+agents: the channels= option, and internal/channels: handling, sender scope and the testing hub
+
+Agent(channels=...) (agents.WithChannels) with its validation: the inbounds compile
+as the registration sends them (a session's own rule and a duplicate id are refused),
+the outbounds build their worker forms and are then refused as unsupported, and an
+agent that acts as the session's user cannot declare inbounds or interactive outbounds
+(user_identity). A root session starts with the instructions its inbounds need, under
+keys of their own. start_session(channels=...) (agents.WithSessionChannels) holds the
+session's own inbounds.
+
+internal/channels: RunInboundHandler (the captured session, the handler contract, the
+JSON state), RunHandler with the served agent's retries, Admit and Apply to an
+in-process session, the sender scope behind ctx.session.channels (inbounds and
+outbounds), the per-session set of a session's own inbounds with its dedup ledger, and
+the testing hub that routes fixture events to an in-process agent's sessions.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>

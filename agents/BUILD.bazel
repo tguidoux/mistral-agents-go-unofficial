@@ -9,6 +9,7 @@ mag_go_library(
         "blokhus.go",
         "builtin_tools.go",
         "callbacks.go",
+        "channels.go",
         "client.go",
         "completion.go",
         "connectors.go",

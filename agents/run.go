@@ -129,6 +129,10 @@ func (a *Agent) StartSession(ctx context.Context, opts ...RunOption) (*Session, 
 	if err := a.checkAnswers(config); err != nil {
 		return nil, err
 	}
+	// The session's own inbounds as the start carries them, checked before anything is created.
+	if _, err := SessionChannelsOf(config.sessionChannels); err != nil {
+		return nil, err
+	}
 	transport := a.transport(config)
 	sessionID, _, err := transport.StartSession(ctx, a, StartRequest{IdempotencyKey: key, History: config.history})
 	if err != nil {

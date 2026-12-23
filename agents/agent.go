@@ -64,6 +64,8 @@ type Agent struct {
 	compactionCompletion     CompletionConfig
 	streamIdleTimeoutSeconds *float64
 	programTimeoutSeconds    *float64
+	// declaredChannels is the channels= the agent declares, or nil (agents/channels.go).
+	declaredChannels ChannelsDeclaration
 
 	options []Option
 	// override answers the model calls of an agent that Override returned.
@@ -496,6 +498,9 @@ func (a *Agent) validate(c *agentConfig) error {
 		if err := a.validateHarness(c); err != nil {
 			return err
 		}
+	}
+	if err := a.checkChannels(); err != nil {
+		return err
 	}
 	return a.checkAgent()
 }

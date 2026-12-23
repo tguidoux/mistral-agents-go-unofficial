@@ -32,6 +32,8 @@ type runConfig struct {
 	runtime        *LocalRuntime
 	history        []HistoryImportEntry
 	contextText    *string
+	// sessionChannels is the inbounds the session starts with (agents/channels.go).
+	sessionChannels ChannelsDeclaration
 }
 
 func newRunConfig(opts []RunOption) *runConfig {

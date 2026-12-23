@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "agent_test.go",
+        "channels_test.go",
         "errors_test.go",
         "runtime_test.go",
         "sandbox_runtime_test.go",
@@ -14,6 +15,9 @@ mag_go_test(
     ],
     deps = [
         "//agents:go_default_library",
+        "//agents/experimental/channels:go_default_library",
+        "//agents/experimental/channels/github:go_default_library",
+        "//agents/experimental/channels/slack:go_default_library",
         "//agents/testing:go_default_library",
         "//internal/harness:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",

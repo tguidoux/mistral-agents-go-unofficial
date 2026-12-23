@@ -73,6 +73,8 @@ type FixtureOptions struct {
 	MessageUser string
 	// Webhook is the webhook it came from; zero for any.
 	Webhook channels.Webhook
+	// DedupKey is the provider event's dedup key; a new one by default.
+	DedupKey string
 	// Fields are set on the Slack event (body["event"]), over the ones above; not "type".
 	Fields map[string]any
 }
@@ -148,9 +150,12 @@ func callback(kind string, event map[string]any, n int, opts FixtureOptions, app
 		"authorizations": authorizations, "is_ext_shared_channel": false,
 	}
 	// As Mistral's webhook ingest keys a Slack event: by the app and Slack's event ID.
+	dedupKey := opts.DedupKey
+	if dedupKey == "" {
+		dedupKey = fmt.Sprintf("slack:app:%s:event:%s", opts.app(), eventID)
+	}
 	return channels.WebhookEvent{WebhookID: opts.webhookID(), Provider: "slack", EventType: kind,
-		DedupKey: fmt.Sprintf("slack:app:%s:event:%s", opts.app(), eventID),
-		Body:     channels.FilterableBody(body, kind)}, nil
+		DedupKey: dedupKey, Body: channels.FilterableBody(body, kind)}, nil
 }
 
 // appUserOf is the app's bot user the options name, or the fixture's own unless left out.

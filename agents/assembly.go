@@ -136,6 +136,18 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 		cfg.Instructions = *a.instructions
 	}
 	cfg.KeyedInstructions, cfg.KeyedOrder = a.KeyedInstructions()
+	// A root session starts with the instructions its inbounds need too, such as how to mark what it writes on
+	// GitHub, under keys of their own: a key of the agent's own wins (Python Agent._start_instructions).
+	if a.declaredChannels != nil {
+		{
+			for key, content := range a.declaredChannels.InstructionsFor(a.name) {
+				if _, own := cfg.KeyedInstructions[key]; !own {
+					cfg.KeyedInstructions[key] = content
+					cfg.KeyedOrder = append(cfg.KeyedOrder, key)
+				}
+			}
+		}
+	}
 	if a.maxIterations != nil {
 		cfg.MaxIterations = *a.maxIterations
 	}
