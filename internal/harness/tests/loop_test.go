@@ -2,6 +2,7 @@ package harness_test
 
 import (
 	"context"
+	"fmt"
 	"encoding/json"
 	"iter"
 	"os"
@@ -360,4 +361,64 @@ func TestParallelToolCalls(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{`ok {"id":"a"}`, `ok {"id":"b"}`, `ok {"id":"c"}`}, results, "results keep the calls' order")
+}
+
+// cutOff yields a reply the output token limit cut.
+func cutOff(yield func(harness.StreamItem, error) bool, text string) {
+	if yield(harness.ContentDelta{Content: harness.TextContent(text)}, nil) {
+		yield(harness.Finished{FinishReason: harness.FinishLength, Usage: &harness.Usage{}}, nil)
+	}
+}
+
+// requestText is the text of every message of a model call.
+func requestText(request *harness.CompletionRequest) string {
+	var b strings.Builder
+	for _, message := range request.Messages {
+		b.WriteString(message.Content.Text())
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestOutputLimitAsksForAShorterReplySixTimes(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		cutOff(yield, fmt.Sprintf("cut %d", call))
+	}}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: config(provider), Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	require.NotNil(t, read.Termination.StopReason)
+	assert.Equal(t, harness.StopOutputLimit, *read.Termination.StopReason)
+	assert.Equal(t, "cut 7", read.Termination.Output.Text(), "the last cut-off reply is the output")
+	assert.Equal(t, 7, provider.calls, "the first reply and 6 asks for a shorter one")
+	second := requestText(provider.requests[1])
+	assert.Contains(t, second, "reached the output token limit")
+	assert.NotContains(t, second, "cut 1", "the cut-off reply is discarded")
+}
+
+func TestOutputLimitRetryEndsWithTheShorterReply(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			cutOff(yield, "far too long")
+			return
+		}
+		reply(yield, "short", 0)
+	}}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: config(provider), Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Nil(t, read.Termination.StopReason)
+	assert.Equal(t, "short", read.Termination.Output.Text())
+	assert.Equal(t, 2, provider.calls)
+	history, err := rt.History(sessionID)
+	require.NoError(t, err)
+	for _, entry := range history {
+		assert.NotEqual(t, "far too long", entry.Content.Text(), "the cut-off reply is not in the history")
+	}
 }
