@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "session_limits_test.go",
+        "start_input_test.go",
         "workflow_test.go",
     ],
     deps = [

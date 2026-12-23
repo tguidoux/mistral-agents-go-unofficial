@@ -1480,7 +1480,20 @@ func classifyFailure(err error) *sessionFailure {
 	if errors.As(err, &options) {
 		return &sessionFailure{Code: sessionworkflow.FailureStartInputInvalid, FinalMessage: err.Error()}
 	}
+	// A refused start input travels from the activity as an application error typed with its failure code.
+	var app *temporal.ApplicationError
+	if errors.As(err, &app) && workflowFailureCodes[app.Type()] {
+		return &sessionFailure{Code: app.Type(), FinalMessage: app.Message()}
+	}
 	return &sessionFailure{Code: sessionworkflow.FailureInternalError, FinalMessage: err.Error()}
+}
+
+// workflowFailureCodes are the failure codes a refused start input ends a Session with.
+var workflowFailureCodes = map[string]bool{
+	sessionworkflow.FailureStartInputInvalid:        true,
+	sessionworkflow.FailureModelOverrideUnsupported: true,
+	sessionworkflow.FailureEnvironmentUnsupported:   true,
+	sessionworkflow.FailureChildSessionUnverified:   true,
 }
 
 // failedOutput is the output of a failed Session (Python _failed_output).

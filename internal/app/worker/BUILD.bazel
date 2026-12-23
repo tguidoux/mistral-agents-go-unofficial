@@ -9,6 +9,7 @@ mag_go_library(
         "lifecycle.go",
         "options.go",
         "session_limits.go",
+        "start_input.go",
         "testing.go",
         "turn_driver.go",
         "usage_telemetry.go",

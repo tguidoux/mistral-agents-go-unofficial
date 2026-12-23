@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -62,6 +63,11 @@ type openSessionResult struct {
 func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (openSessionResult, error) {
 	config, err := a.compile(ctx, in.Params)
 	if err != nil {
+		// A refused start input already carries its failure code as the error's type: wrap nothing else.
+		var app *temporal.ApplicationError
+		if errors.As(err, &app) {
+			return openSessionResult{}, err
+		}
 		return openSessionResult{}, nonRetryable(err)
 	}
 	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State,
@@ -95,7 +101,13 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 // through the CompileSharedAgent seam.
 func (a *activities) compile(ctx context.Context, params sessionworkflow.SessionWorkflowStartInput) (*harness.AgentConfig, error) {
 	if a.options.Agent != nil {
-		return CompileAgent(a.options.Agent)
+		// The start input is read against the worker's own agent: a customization it cannot take refuses the
+		// Session, with the refusal's code on the error the Workflow reads.
+		input, err := ReadStartInput(params, a.options.Agent, a.controlPlane() != nil)
+		if err != nil {
+			return nil, startInputRefused(err)
+		}
+		return input.Config, nil
 	}
 	if a.options.CompileSharedAgent == nil {
 		return nil, &OptionsError{Message: "A shared worker needs CompileSharedAgent to build the agent its start input names"}
@@ -331,6 +343,17 @@ func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (js
 // ReleaseSandbox frees the Session's sandbox while the Session stays open (Python the sandbox idle point).
 func (a *activities) ReleaseSandbox(ctx context.Context, sessionID string) error {
 	return a.driver.ReleaseSandbox(ctx, sessionID)
+}
+
+// startInputRefused wraps a refused start input as the error the Workflow reads: its type is the refusal's
+// failure code, so the Workflow fails the Session with it.
+func startInputRefused(err error) error {
+	var refusal *StartInputRefusal
+	if errors.As(err, &refusal) {
+		return temporal.NewApplicationErrorWithOptions(refusal.Message, refusal.Code,
+			temporal.ApplicationErrorOptions{NonRetryable: true})
+	}
+	return nonRetryable(err)
 }
 
 // nonRetryable marks an error no retry can fix.
