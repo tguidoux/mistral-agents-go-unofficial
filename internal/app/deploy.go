@@ -363,6 +363,7 @@ func PlanDeploy(ctx context.Context, path string, options PlanOptions) (*DeployP
 	if err != nil {
 		return nil, err
 	}
+	defer app.Close()
 	agentName := ResolveAgentName(app.Name, options.Name)
 	if options.NonDefault && len(app.Description.Deploy.Connectors) > 0 && hasInbounds(app.Description.Deploy) {
 		return nil, &DeployError{Message: NoDefaultInboundsRefusal}

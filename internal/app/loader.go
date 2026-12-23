@@ -31,10 +31,21 @@ type AgentApp struct {
 	Root string
 	// Description is what the project's binary said about its agent.
 	Description *agents.Description
-	// Binary is the project's built binary, which the CLI runs in its other modes.
+	// Binary is the project's built binary, which the CLI runs in its other modes. Close removes it.
 	Binary string
+	// buildDir is the temporary directory the loader built Binary in, or "".
+	buildDir string
 	// ProjectSkills are the skills the project ships, as the catalog `agents info` and the deploy payload read.
 	ProjectSkills []ProjectSkill
+}
+
+// Close removes the binary the loader built for the app. The app's binary cannot run after it.
+func (a *AgentApp) Close() {
+	if a == nil || a.buildDir == "" {
+		return
+	}
+	_ = os.RemoveAll(a.buildDir)
+	a.buildDir = ""
 }
 
 // ProjectSkill is a skill the project ships.
@@ -64,8 +75,9 @@ func LoadApp(ctx context.Context, root string) (*AgentApp, error) {
 	return (&Loader{}).Load(ctx, root)
 }
 
-// Load builds the project at root and reads what its agent declares.
-func (l *Loader) Load(ctx context.Context, root string) (*AgentApp, error) {
+// Load builds the project at root and reads what its agent declares. The caller closes the app once it no longer
+// runs its binary.
+func (l *Loader) Load(ctx context.Context, root string) (_ *AgentApp, err error) {
 	if info, err := os.Stat(root); err == nil && !info.IsDir() {
 		return nil, projectError("%s is a file. Pass the project folder that holds it instead: %s", root,
 			absPath(filepath.Dir(root)))
@@ -74,20 +86,26 @@ func (l *Loader) Load(ctx context.Context, root string) (*AgentApp, error) {
 		return nil, projectError("No agent found in %s. Put one in main.go: build the agent with "+
 			"`agents.New(model, agents.WithName(...))` and end with `agents.Serve(ctx, agent)`.", absPath(root))
 	}
-	var binary string
+	var binary, buildDir string
 	var description *agents.Description
 	if l.Describe != nil {
-		var err error
 		description, err = l.Describe(ctx, root)
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		built, err := l.build(ctx, root)
+		binary, err = l.build(ctx, root)
 		if err != nil {
 			return nil, err
 		}
-		binary = built
+		if l.BuildCommand == nil {
+			buildDir = filepath.Dir(binary)
+			defer func() {
+				if err != nil {
+					_ = os.RemoveAll(buildDir)
+				}
+			}()
+		}
 		description, err = l.describe(ctx, root, binary)
 		if err != nil {
 			return nil, err
@@ -99,7 +117,7 @@ func (l *Loader) Load(ctx context.Context, root string) (*AgentApp, error) {
 	if agentsclient.IsReservedAgentName(description.Name) {
 		return nil, reservedAgentName(description.Name)
 	}
-	app := &AgentApp{Name: description.Name, Root: root, Description: description, Binary: binary}
+	app := &AgentApp{Name: description.Name, Root: root, Description: description, Binary: binary, buildDir: buildDir}
 	for _, skill := range description.Skills {
 		app.ProjectSkills = append(app.ProjectSkills, ProjectSkill{Name: skill.Name, Description: skill.Description})
 	}

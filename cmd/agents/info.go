@@ -20,6 +20,8 @@ func newInfoCommand() *cobra.Command {
 			if err != nil {
 				return fail(err.Error())
 			}
+			// The project's agent is described; its binary is not run again.
+			loaded.Close()
 			var issues []string
 			issues = append(issues, app.SandboxDependencyIssues(loaded, nil)...)
 			issues = append(issues, app.WorkerSandboxIssues(loaded)...)

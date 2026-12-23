@@ -98,6 +98,8 @@ func loadWorkerApp(cmd *cobra.Command, path, command string) (*app.AgentApp, err
 		}
 		return nil, fail(err.Error())
 	}
+	// The worker serves the agent the project describes; its binary is not run again.
+	loaded.Close()
 	return loaded, nil
 }
 
