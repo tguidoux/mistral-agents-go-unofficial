@@ -126,3 +126,24 @@ func TestHostSandboxFilesStayInTheWorkspace(t *testing.T) {
 	assert.Equal(t, "host secret", string(content))
 	assert.NoFileExists(t, filepath.Join(outside, "new.txt"))
 }
+
+func TestHostSandboxProcessWaitHonoursItsTimeout(t *testing.T) {
+	s := newSandbox(t)
+	id, err := s.StartProcess(context.Background(), "echo started; sleep 30", "", nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.DisposeProcess(context.Background(), id) })
+
+	begin := time.Now()
+	status, err := s.ProcessWait(context.Background(), id, 200*time.Millisecond)
+	require.NoError(t, err)
+	assert.Less(t, time.Since(begin), 5*time.Second)
+	assert.True(t, status.Running)
+	assert.Nil(t, status.ExitCode)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	begin = time.Now()
+	_, err = s.ProcessWait(ctx, id, 0)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(begin), 5*time.Second)
+}

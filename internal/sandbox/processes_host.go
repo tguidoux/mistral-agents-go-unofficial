@@ -161,10 +161,15 @@ func (p *HostProcesses) ProcessWait(ctx context.Context, id string, wait time.Du
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for !entry.settled {
+	// After wait, a process that still runs is reported running, as ProcessOutput does.
+	for !entry.settled && !entry.status.Running {
 		entry.cond.Wait()
 	}
-	return entry.status, nil
+	status := entry.status
+	if status.Running {
+		status.Stdout, status.Stderr, entry.read = liveOutput(entry)
+	}
+	return status, nil
 }
 
 // StopProcess ends the process.
