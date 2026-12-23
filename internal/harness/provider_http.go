@@ -9,13 +9,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
 )
 
 // httpStream is the minimal SSE transport of the OpenAI-compatible and Anthropic providers: one POST, retried up to
-// 5 times on 408, 429, 5xx and network errors before the first event, honouring Retry-After.
+// 5 times on 408, 429, 5xx and network errors before the first event, with the Mistral client's delays: a
+// jittered backoff, or the server's Retry-After up to 60 seconds (a longer one returns the failure at once).
 type httpStream struct {
 	client      *http.Client
 	maxAttempts int
@@ -35,9 +37,9 @@ func (h httpStream) open(ctx context.Context, url string, header http.Header, bo
 	if attempts <= 0 {
 		attempts = 5
 	}
-	backoff := h.backoff
-	if backoff <= 0 {
-		backoff = 500 * time.Millisecond
+	policy := mistral.DefaultRetryPolicy()
+	if h.backoff > 0 {
+		policy.InitialBackoff = h.backoff
 	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
@@ -49,7 +51,7 @@ func (h httpStream) open(ctx context.Context, url string, header http.Header, bo
 		req.Header.Set("Accept", "text/event-stream")
 		resp, err := client.Do(req)
 		var failure *CompletionError
-		delay := backoff << attempt
+		var answered http.Header
 		switch {
 		case err != nil:
 			if ctx.Err() != nil {
@@ -68,11 +70,13 @@ func (h httpStream) open(ctx context.Context, url string, header http.Header, bo
 			}
 			failure = &CompletionError{Kind: kind, StatusCode: resp.StatusCode, Retryable: retryable,
 				Message: fmt.Sprintf("HTTP %d from %s: %s", resp.StatusCode, url, strings.TrimSpace(string(data)))}
-			if after, ok := parseRetryAfter(resp.Header.Get("Retry-After")); ok {
-				delay = after
-			}
+			answered = resp.Header
 		}
 		if !failure.Retryable || attempt+1 >= attempts {
+			return nil, failure
+		}
+		delay, ok := policy.Delay(attempt, answered)
+		if !ok {
 			return nil, failure
 		}
 		timer := time.NewTimer(delay)
@@ -83,19 +87,6 @@ func (h httpStream) open(ctx context.Context, url string, header http.Header, bo
 		case <-timer.C:
 		}
 	}
-}
-
-func parseRetryAfter(value string) (time.Duration, bool) {
-	if value == "" {
-		return 0, false
-	}
-	if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds >= 0 {
-		return time.Duration(seconds * float64(time.Second)), true
-	}
-	if when, err := http.ParseTime(value); err == nil {
-		return time.Until(when), true
-	}
-	return 0, false
 }
 
 // sseEvents yields the data of each server-sent event of body.

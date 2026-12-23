@@ -199,3 +199,21 @@ func TestHTTPProviderRetriesThenFails(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, completion.StatusCode)
 	assert.True(t, completion.Retryable)
 }
+
+// A Retry-After past the cap is not waited out: the failure returns at once (as internal/mistral does).
+func TestHTTPProviderDoesNotWaitOutALongRetryAfter(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	start := time.Now()
+	_, err := collect(t, &harness.AnthropicProvider{BaseURL: server.URL, MaxAttempts: 3}, sampleRequest())
+	completion := harness.AsCompletionError(err)
+	require.NotNil(t, completion)
+	assert.Equal(t, http.StatusTooManyRequests, completion.StatusCode)
+	assert.Equal(t, 1, calls)
+	assert.Less(t, time.Since(start), 5*time.Second)
+}
