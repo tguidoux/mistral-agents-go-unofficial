@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
 )
 
 // Agent mirrors vibe_agents.sdk.authoring.agent.Agent: the declaration of an agent, which the runtime phase runs.
@@ -24,7 +25,7 @@ const DefaultAgentName = "default_agent"
 type Agent struct {
 	model                     string
 	instructions              *string
-	keyedInstructions         []keyedInstruction
+	keyedInstructions         KeyedInstructions
 	provider                  LLMProvider
 	providerSet               bool
 	completion                CompletionConfig
@@ -76,15 +77,89 @@ type Agent struct {
 	remote *RemoteDeployment
 }
 
-type keyedInstruction struct{ key, content string }
+// KeyedInstruction is one keyed instruction: the instructions held under Key.
+type KeyedInstruction struct {
+	Key     string
+	Content string
+}
+
+// KeyedInstructions are instructions by key, in delivery order (Python's dict of keyed_instructions, whose keys
+// keep their order). On the wire they are a JSON object whose keys are written, and read, in that order.
+type KeyedInstructions []KeyedInstruction
+
+// MarshalJSON writes the instructions as one object, its keys in order.
+func (k KeyedInstructions) MarshalJSON() ([]byte, error) {
+	if k == nil {
+		return []byte("null"), nil
+	}
+	pairs := make([]orderedjson.Pair, len(k))
+	for i, instruction := range k {
+		pairs[i] = orderedjson.Pair{Key: instruction.Key, Value: instruction.Content}
+	}
+	return orderedjson.Marshal(pairs)
+}
+
+// UnmarshalJSON reads an object of instructions, its keys in the order of the document. A key that comes again
+// keeps its first place and its last text, as a Python dict does.
+func (k *KeyedInstructions) UnmarshalJSON(data []byte) error {
+	pairs, err := orderedjson.Unmarshal(data)
+	if err != nil {
+		return fmt.Errorf("keyed_instructions: %w", err)
+	}
+	if pairs == nil {
+		*k = nil
+		return nil
+	}
+	instructions := make(KeyedInstructions, len(pairs))
+	for i, pair := range pairs {
+		instructions[i] = KeyedInstruction{Key: pair.Key, Content: pair.Value}
+	}
+	*k = instructions
+	return nil
+}
+
+// Map is the instructions by key.
+func (k KeyedInstructions) Map() map[string]string {
+	values := make(map[string]string, len(k))
+	for _, instruction := range k {
+		values[instruction.Key] = instruction.Content
+	}
+	return values
+}
+
+// Keys are the keys, in delivery order.
+func (k KeyedInstructions) Keys() []string {
+	keys := make([]string, len(k))
+	for i, instruction := range k {
+		keys[i] = instruction.Key
+	}
+	return keys
+}
+
+// deduplicated is k with each key once: in its first place, with its last text.
+func (k KeyedInstructions) deduplicated() KeyedInstructions {
+	if k == nil {
+		return nil
+	}
+	out := make(KeyedInstructions, 0, len(k))
+	index := map[string]int{}
+	for _, instruction := range k {
+		if at, seen := index[instruction.Key]; seen {
+			out[at].Content = instruction.Content
+			continue
+		}
+		index[instruction.Key] = len(out)
+		out = append(out, instruction)
+	}
+	return out
+}
 
 // Option sets an argument of New, the keyword argument of Python's Agent of the same name.
 type Option func(*agentConfig) error
 
 type agentConfig struct {
 	agent           *Agent
-	keyed           map[string]string
-	keyedOrder      []string
+	keyed           KeyedInstructions
 	keyedSet        bool
 	toolsSet        bool
 	environmentSet  bool
@@ -98,6 +173,8 @@ type agentConfig struct {
 	secretsSet      bool
 	providerArg     *LLMProvider
 	outputSchemaErr error
+	// handleName is set while the name is a deployment handle's, which may be a platform agent's.
+	handleName bool
 }
 
 // WithInstructions sets the agent's instructions.
@@ -110,26 +187,19 @@ func WithInstructions(instructions string) Option {
 // "core." or "core:".
 func WithKeyedInstruction(key, content string) Option {
 	return func(c *agentConfig) error {
-		if c.keyed == nil {
-			c.keyed = map[string]string{}
-		}
-		if _, ok := c.keyed[key]; !ok {
-			c.keyedOrder = append(c.keyedOrder, key)
-		}
-		c.keyed[key] = content
+		c.keyed = append(c.keyed, KeyedInstruction{Key: key, Content: content}).deduplicated()
 		c.keyedSet = true
 		return nil
 	}
 }
 
-// WithKeyedInstructions replaces the keyed instructions with instructions, in key order.
-func WithKeyedInstructions(instructions map[string]string) Option {
+// WithKeyedInstructions replaces the keyed instructions with instructions, delivered in their order (Python
+// keyed_instructions=, whose dict keeps its order). A key given twice keeps its first place and its last text.
+func WithKeyedInstructions(instructions KeyedInstructions) Option {
 	return func(c *agentConfig) error {
-		c.keyed = map[string]string{}
-		c.keyedOrder = nil
-		for _, key := range sortedKeys(instructions) {
-			c.keyed[key] = instructions[key]
-			c.keyedOrder = append(c.keyedOrder, key)
+		c.keyed = slices.Clone(instructions).deduplicated()
+		if c.keyed == nil {
+			c.keyed = KeyedInstructions{}
 		}
 		c.keyedSet = true
 		return nil
@@ -149,7 +219,13 @@ func WithCompletion(completion CompletionConfig) Option {
 
 // WithName names the agent. A name with "." is reserved for the platform's agents.
 func WithName(name string) Option {
-	return func(c *agentConfig) error { c.agent.name = name; return nil }
+	return func(c *agentConfig) error { c.agent.name = name; c.handleName = false; return nil }
+}
+
+// deploymentName names a copy of a deployment handle as the handle: the control plane already serves it, so it may
+// name a platform agent (Python allow_reserved_agent_name).
+func deploymentName(name string) Option {
+	return func(c *agentConfig) error { c.agent.name = name; c.handleName = true; return nil }
 }
 
 // WithMaxIterations caps the model calls of a turn; it must be greater than 0.
@@ -169,7 +245,7 @@ func WithBashTimeout(timeout BashTimeout) Option {
 
 // WithBuiltins switches the agent's built-in tools.
 func WithBuiltins(builtins Builtins) Option {
-	return func(c *agentConfig) error { c.agent.builtins = &builtins; return nil }
+	return func(c *agentConfig) error { c.agent.builtins = builtins.clone(); return nil }
 }
 
 // WithPermissionMode sets which tool calls need an approval: "auto" (the default), "ask" or "deny".
@@ -179,7 +255,7 @@ func WithPermissionMode(mode PermissionMode) Option {
 
 // WithPermissionPolicy decides each tool call by rules. It needs permission mode "auto".
 func WithPermissionPolicy(policy PermissionPolicy) Option {
-	return func(c *agentConfig) error { c.agent.permissionPolicy = &policy; return nil }
+	return func(c *agentConfig) error { c.agent.permissionPolicy = policy.clone(); return nil }
 }
 
 // WithAutoCompactThreshold sets the context size, in tokens, past which the session compacts its history.
@@ -206,22 +282,28 @@ func WithTemperature(temperature float64) Option {
 // inherits it. Decode the answer with CompletedOutput[T].
 func WithOutputType[T any]() Option {
 	return func(c *agentConfig) error {
-		schema, err := JSONSchemaOf[T]()
-		if err != nil {
-			return sdkErrorf("output_type must be a Pydantic model class, not %T: wrap the shape in a model, such "+
-				"as `class Answer(BaseModel): items: list[str]` (%v)", *new(T), err)
-		}
-		if schema["type"] != "object" {
-			return sdkErrorf("output_type must be a Pydantic model class, not %s: wrap the shape in a model, such "+
-				"as `class Answer(BaseModel): items: list[str]`", typeLabel[T]())
-		}
-		encoded, err := json.Marshal(schema)
+		encoded, err := outputSchemaOf[T]()
 		if err != nil {
 			return err
 		}
 		c.agent.outputSchema = encoded
 		return nil
 	}
+}
+
+// outputSchemaOf is T's JSON Schema as an output type, or the SdkError Python's checked_output_type raises for a
+// type that is not a model (an object).
+func outputSchemaOf[T any]() (json.RawMessage, error) {
+	schema, err := JSONSchemaOf[T]()
+	if err != nil {
+		return nil, sdkErrorf("output_type must be a Pydantic model class, not %T: wrap the shape in a model, such "+
+			"as `class Answer(BaseModel): items: list[str]` (%v)", *new(T), err)
+	}
+	if schema["type"] != "object" {
+		return nil, sdkErrorf("output_type must be a Pydantic model class, not %s: wrap the shape in a model, such "+
+			"as `class Answer(BaseModel): items: list[str]`", typeLabel[T]())
+	}
+	return json.Marshal(schema)
 }
 
 // WithOutputSchema makes every turn's final answer match schema, a JSON Schema of an object.
@@ -246,9 +328,13 @@ func WithSubagents(subagents ...*Subagent) Option {
 	return func(c *agentConfig) error { c.agent.subagents = slices.Clone(subagents); return nil }
 }
 
-// WithSubagentPolicy bounds the subagents of the agent's tree.
+// WithSubagentPolicy bounds the subagents of the agent's tree. A field left at its zero value takes its default.
 func WithSubagentPolicy(policy SubagentPolicy) Option {
-	return func(c *agentConfig) error { c.agent.subagentPolicy = &policy; return nil }
+	return func(c *agentConfig) error {
+		policy = policy.withDefaults()
+		c.agent.subagentPolicy = policy.clone()
+		return nil
+	}
 }
 
 // WithToolErrors sets what the model sees when a tool fails: "hide" (the default), "show" or "raise".
@@ -383,22 +469,38 @@ func build(model string, opts []Option) (*Agent, error) {
 	return agent, nil
 }
 
-// With returns a copy of the agent with opts applied after its own options (Python model_copy(update=...)).
+// With returns a copy of the agent with opts applied after its own options (Python model_copy(update=...)). A copy
+// of a deployment handle (LoadFrom) is a handle to the same deployment.
 func (a *Agent) With(opts ...Option) (*Agent, error) {
-	return a.rebuilt(build(a.model, append(slices.Clone(a.options), opts...)))
+	return a.rebuilt(build(a.model, a.copiedOptions(opts)))
 }
 
 // WithModel returns a copy of the agent with another model.
 func (a *Agent) WithModel(model string, opts ...Option) (*Agent, error) {
-	return a.rebuilt(build(model, append(slices.Clone(a.options), opts...)))
+	return a.rebuilt(build(model, a.copiedOptions(opts)))
 }
 
-// rebuilt keeps the copy's override and runtime.
+// copiedOptions are the options of a copy: the agent's own, then opts. A deployment handle's name, which LoadFrom
+// sets outside the options, comes first so that opts may change it.
+func (a *Agent) copiedOptions(opts []Option) []Option {
+	var copied []Option
+	if a.remote != nil {
+		copied = append(copied, deploymentName(a.name))
+	}
+	copied = append(copied, a.options...)
+	return append(copied, opts...)
+}
+
+// rebuilt keeps the copy's override, runtime and deployment.
 func (a *Agent) rebuilt(copied *Agent, err error) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	copied.override, copied.runtime = a.override, a.runtime
+	copied.override, copied.runtime, copied.remote = a.override, a.runtime, a.remote
+	if a.remote != nil {
+		// The handle's own options stay as LoadFrom left them: its name is not one of them.
+		copied.options = copied.options[1:]
+	}
 	return copied, nil
 }
 
@@ -413,7 +515,7 @@ func (a *Agent) validate(c *agentConfig) error {
 			return err
 		}
 	}
-	if strings.Contains(a.name, ".") {
+	if strings.Contains(a.name, ".") && !c.handleName {
 		return sdkErrorf("Agent name %s is reserved by the platform: names that contain '.' belong to platform "+
 			"agents. Choose another name.", pyRepr(a.name))
 	}
@@ -430,9 +532,7 @@ func (a *Agent) validate(c *agentConfig) error {
 		if err := checkKeyedInstructions(c.keyed, label); err != nil {
 			return err
 		}
-		for _, key := range c.keyedOrder {
-			a.keyedInstructions = append(a.keyedInstructions, keyedInstruction{key, c.keyed[key]})
-		}
+		a.keyedInstructions = c.keyed
 	}
 	if c.providerArg != nil {
 		if a.completion != nil {
@@ -641,11 +741,12 @@ func (a *Agent) checkAgent() error {
 
 var instructionsKey = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
 
-// checkKeyedInstructions refuses each key or text a session refuses, as Python's _checked_keyed_instructions.
-func checkKeyedInstructions(instructions map[string]string, owner string) error {
+// checkKeyedInstructions refuses each key or text a session refuses, in order, as Python's
+// _checked_keyed_instructions.
+func checkKeyedInstructions(instructions KeyedInstructions, owner string) error {
 	var issues []string
-	for _, key := range sortedKeys(instructions) {
-		content := instructions[key]
+	for _, instruction := range instructions {
+		key, content := instruction.Key, instruction.Content
 		switch {
 		case key == "":
 			issues = append(issues, fmt.Sprintf("%s: key: String should have at least 1 character", pyRepr(key)))
@@ -667,21 +768,31 @@ func checkKeyedInstructions(instructions map[string]string, owner string) error 
 	return nil
 }
 
+// The getters return copies: changing what they return never changes the agent.
+
+// clonePointer is a copy of *p, or nil.
+func clonePointer[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	copied := *p
+	return &copied
+}
+
 // Model is the model the agent calls.
 func (a *Agent) Model() string { return a.model }
 
 // Instructions are the agent's instructions, or nil.
-func (a *Agent) Instructions() *string { return a.instructions }
+func (a *Agent) Instructions() *string { return clonePointer(a.instructions) }
 
 // KeyedInstructions are the instructions a root session starts with, by key, and the keys in delivery order.
 func (a *Agent) KeyedInstructions() (map[string]string, []string) {
-	values := make(map[string]string, len(a.keyedInstructions))
-	order := make([]string, len(a.keyedInstructions))
-	for i, instruction := range a.keyedInstructions {
-		values[instruction.key] = instruction.content
-		order[i] = instruction.key
-	}
-	return values, order
+	return a.keyedInstructions.Map(), a.keyedInstructions.Keys()
+}
+
+// OrderedKeyedInstructions are the instructions a root session starts with, in delivery order.
+func (a *Agent) OrderedKeyedInstructions() KeyedInstructions {
+	return slices.Clone(a.keyedInstructions)
 }
 
 // Provider is the built-in provider; it is "mistral" unless set, and meaningless with a Completion.
@@ -694,34 +805,36 @@ func (a *Agent) Completion() CompletionConfig { return a.completion }
 func (a *Agent) Name() string { return a.name }
 
 // MaxIterations is the cap on a turn's model calls, or nil.
-func (a *Agent) MaxIterations() *int { return a.maxIterations }
+func (a *Agent) MaxIterations() *int { return clonePointer(a.maxIterations) }
 
 // FirstOutputTimeoutSeconds is nil for the default.
-func (a *Agent) FirstOutputTimeoutSeconds() *float64 { return a.firstOutputTimeoutSeconds }
+func (a *Agent) FirstOutputTimeoutSeconds() *float64 {
+	return clonePointer(a.firstOutputTimeoutSeconds)
+}
 
 // BashTimeout is nil for the host's timeouts.
-func (a *Agent) BashTimeout() *BashTimeout { return a.bashTimeout }
+func (a *Agent) BashTimeout() *BashTimeout { return clonePointer(a.bashTimeout) }
 
 // Builtins are the built-in switches the agent sets, or nil for the defaults.
-func (a *Agent) Builtins() *Builtins { return a.builtins }
+func (a *Agent) Builtins() *Builtins { return a.builtins.clone() }
 
 // PermissionMode is "auto", "ask" or "deny".
 func (a *Agent) PermissionMode() PermissionMode { return a.permissionMode }
 
 // PermissionPolicy is the agent's policy, or nil.
-func (a *Agent) PermissionPolicy() *PermissionPolicy { return a.permissionPolicy }
+func (a *Agent) PermissionPolicy() *PermissionPolicy { return a.permissionPolicy.clone() }
 
 // AutoCompactThreshold is nil for the model's default.
-func (a *Agent) AutoCompactThreshold() *int { return a.autoCompactThreshold }
+func (a *Agent) AutoCompactThreshold() *int { return clonePointer(a.autoCompactThreshold) }
 
 // Description is the agent's description, or nil.
-func (a *Agent) Description() *string { return a.description }
+func (a *Agent) Description() *string { return clonePointer(a.description) }
 
 // ReasoningEffort is nil for the model's default.
-func (a *Agent) ReasoningEffort() *ReasoningEffort { return a.reasoningEffort }
+func (a *Agent) ReasoningEffort() *ReasoningEffort { return clonePointer(a.reasoningEffort) }
 
 // Temperature is nil for the model's default.
-func (a *Agent) Temperature() *float64 { return a.temperature }
+func (a *Agent) Temperature() *float64 { return clonePointer(a.temperature) }
 
 // OutputSchema is the JSON Schema every turn's final answer must match, or nil.
 func (a *Agent) OutputSchema() json.RawMessage { return slices.Clone(a.outputSchema) }
@@ -730,7 +843,7 @@ func (a *Agent) OutputSchema() json.RawMessage { return slices.Clone(a.outputSch
 func (a *Agent) Subagents() []*Subagent { return slices.Clone(a.subagents) }
 
 // SubagentPolicy is nil for the default policy.
-func (a *Agent) SubagentPolicy() *SubagentPolicy { return a.subagentPolicy }
+func (a *Agent) SubagentPolicy() *SubagentPolicy { return a.subagentPolicy.clone() }
 
 // ToolErrors is the agent's tool error policy.
 func (a *Agent) ToolErrors() ToolErrors { return a.toolErrors }
@@ -751,7 +864,7 @@ func (a *Agent) Environment() Sandbox {
 func (a *Agent) Connectors() []*Connector { return slices.Clone(a.connectors) }
 
 // ConnectorDiscovery is the agent's all_connectors() selection, or nil.
-func (a *Agent) ConnectorDiscovery() *AllConnectors { return a.connectorDiscovery }
+func (a *Agent) ConnectorDiscovery() *AllConnectors { return a.connectorDiscovery.clone() }
 
 // MCPs are the agent's MCP servers by key.
 func (a *Agent) MCPs() map[string]*RemoteMCP { return maps.Clone(a.mcps) }
@@ -795,16 +908,16 @@ func (a *Agent) FileUploadsIssue() string {
 }
 
 // MaxIdenticalToolFailures is nil for no limit.
-func (a *Agent) MaxIdenticalToolFailures() *int { return a.maxIdenticalToolFailures }
+func (a *Agent) MaxIdenticalToolFailures() *int { return clonePointer(a.maxIdenticalToolFailures) }
 
 // CompactionCompletion is nil for the agent's own model.
 func (a *Agent) CompactionCompletion() CompletionConfig { return a.compactionCompletion }
 
 // StreamIdleTimeoutSeconds is nil for the default.
-func (a *Agent) StreamIdleTimeoutSeconds() *float64 { return a.streamIdleTimeoutSeconds }
+func (a *Agent) StreamIdleTimeoutSeconds() *float64 { return clonePointer(a.streamIdleTimeoutSeconds) }
 
 // ProgramTimeoutSeconds is nil for the runtime's budget.
-func (a *Agent) ProgramTimeoutSeconds() *float64 { return a.programTimeoutSeconds }
+func (a *Agent) ProgramTimeoutSeconds() *float64 { return clonePointer(a.programTimeoutSeconds) }
 
 // String names the agent.
 func (a *Agent) String() string {

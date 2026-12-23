@@ -131,7 +131,7 @@ func compileSharedAgent(ctx context.Context, settings map[string]any) (*harness.
 	if err != nil {
 		return nil, &worker.OptionsError{Message: "The start input's agent cannot run on the shared worker: " + err.Error()}
 	}
-	return agent.CompileHarness()
+	return worker.CompileAgent(agent)
 }
 
 func optionalString(value string) *string {

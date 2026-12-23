@@ -13,6 +13,7 @@ mag_go_test(
     deps = [
         "//agents:go_default_library",
         "//agents/testing:go_default_library",
+        "//internal/agentsinternal:go_default_library",
         "//internal/app/worker:go_default_library",
         "//internal/harness:go_default_library",
         "//internal/sessionworkflow:go_default_library",

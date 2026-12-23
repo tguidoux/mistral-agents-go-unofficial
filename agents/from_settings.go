@@ -2,7 +2,6 @@ package agents
 
 import (
 	"fmt"
-	"maps"
 )
 
 // NewFromSettings builds the agent that settings describe: the same JSON that AgentSettings marshals to, which
@@ -26,7 +25,7 @@ func NewFromSettings(settings AgentSettings) (*Agent, error) {
 		opts = append(opts, WithInstructions(*settings.Instructions))
 	}
 	if len(settings.KeyedInstructions) > 0 {
-		opts = append(opts, WithKeyedInstructions(maps.Clone(settings.KeyedInstructions)))
+		opts = append(opts, WithKeyedInstructions(settings.KeyedInstructions))
 	}
 	if settings.Description != nil {
 		opts = append(opts, WithDescription(*settings.Description))

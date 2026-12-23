@@ -117,19 +117,19 @@ func NewSubagent(name, description, instructions string, options SubagentOptions
 		name:                      name,
 		description:               description,
 		instructions:              instructions,
-		model:                     options.Model,
-		provider:                  options.Provider,
+		model:                     clonePointer(options.Model),
+		provider:                  clonePointer(options.Provider),
 		completion:                options.Completion,
-		reasoningEffort:           options.ReasoningEffort,
-		temperature:               options.Temperature,
-		maxIterations:             options.MaxIterations,
-		firstOutputTimeoutSeconds: options.FirstOutputTimeoutSeconds,
-		autoCompactThreshold:      options.AutoCompactThreshold,
+		reasoningEffort:           clonePointer(options.ReasoningEffort),
+		temperature:               clonePointer(options.Temperature),
+		maxIterations:             clonePointer(options.MaxIterations),
+		firstOutputTimeoutSeconds: clonePointer(options.FirstOutputTimeoutSeconds),
+		autoCompactThreshold:      clonePointer(options.AutoCompactThreshold),
 		tools:                     slices.Clone(options.Tools),
 		toolsSet:                  options.Tools != nil,
 		hooks:                     slices.Clone(options.Hooks),
 		hooksSet:                  options.Hooks != nil,
-		builtins:                  options.Builtins,
+		builtins:                  options.Builtins.clone(),
 		sandboxAccess:             options.SandboxAccess,
 	}
 	if options.Connectors != nil {
@@ -195,28 +195,30 @@ func (s *Subagent) Description() string { return s.description }
 func (s *Subagent) Instructions() string { return s.instructions }
 
 // Model is the subagent's model, or nil to inherit.
-func (s *Subagent) Model() *string { return s.model }
+func (s *Subagent) Model() *string { return clonePointer(s.model) }
 
 // Provider is the subagent's provider, or nil to inherit.
-func (s *Subagent) Provider() *LLMProvider { return s.provider }
+func (s *Subagent) Provider() *LLMProvider { return clonePointer(s.provider) }
 
 // Completion is the subagent's completion config, or nil to inherit.
 func (s *Subagent) Completion() CompletionConfig { return s.completion }
 
 // ReasoningEffort is nil to inherit.
-func (s *Subagent) ReasoningEffort() *ReasoningEffort { return s.reasoningEffort }
+func (s *Subagent) ReasoningEffort() *ReasoningEffort { return clonePointer(s.reasoningEffort) }
 
 // Temperature is nil to inherit.
-func (s *Subagent) Temperature() *float64 { return s.temperature }
+func (s *Subagent) Temperature() *float64 { return clonePointer(s.temperature) }
 
 // MaxIterations is nil to inherit.
-func (s *Subagent) MaxIterations() *int { return s.maxIterations }
+func (s *Subagent) MaxIterations() *int { return clonePointer(s.maxIterations) }
 
 // FirstOutputTimeoutSeconds is nil to inherit.
-func (s *Subagent) FirstOutputTimeoutSeconds() *float64 { return s.firstOutputTimeoutSeconds }
+func (s *Subagent) FirstOutputTimeoutSeconds() *float64 {
+	return clonePointer(s.firstOutputTimeoutSeconds)
+}
 
 // AutoCompactThreshold is nil to inherit.
-func (s *Subagent) AutoCompactThreshold() *int { return s.autoCompactThreshold }
+func (s *Subagent) AutoCompactThreshold() *int { return clonePointer(s.autoCompactThreshold) }
 
 // Tools are the subagent's tools, and false to inherit.
 func (s *Subagent) Tools() ([]Tool, bool) { return slices.Clone(s.tools), s.toolsSet }
@@ -243,7 +245,7 @@ func (s *Subagent) Connectors() ([]*Connector, bool) {
 }
 
 // ConnectorDiscovery is the subagent's all_connectors() selection, or nil.
-func (s *Subagent) ConnectorDiscovery() *AllConnectors { return s.connectorDiscovery }
+func (s *Subagent) ConnectorDiscovery() *AllConnectors { return s.connectorDiscovery.clone() }
 
 // Skills are the subagent's skills, and false to inherit.
 func (s *Subagent) Skills() ([]AgentSkill, bool) { return slices.Clone(s.skills), s.skillsSet }
@@ -252,7 +254,7 @@ func (s *Subagent) Skills() ([]AgentSkill, bool) { return slices.Clone(s.skills)
 func (s *Subagent) Subagents() ([]*Subagent, bool) { return slices.Clone(s.subagents), s.subagentsSet }
 
 // Builtins are the switches the subagent overrides, or nil to inherit.
-func (s *Subagent) Builtins() *Builtins { return s.builtins }
+func (s *Subagent) Builtins() *Builtins { return s.builtins.clone() }
 
 // SandboxAccess is the subagent's access to the root's sandbox, or "" to inherit.
 func (s *Subagent) SandboxAccess() SandboxAccess { return s.sandboxAccess }
@@ -274,13 +276,14 @@ type IdleStarts struct {
 	HoldAfterStop bool `json:"hold_after_stop"`
 }
 
-// SubagentPolicy bounds the subagents of a tree.
+// SubagentPolicy bounds the subagents of a tree. WithSubagentPolicy gives a field left at its zero value its
+// default, so SubagentPolicy{MaxDepth: 3} changes only the depth.
 type SubagentPolicy struct {
-	// ConcurrentChildTurnLimit defaults to 10.
+	// ConcurrentChildTurnLimit defaults to 10 (0 takes the default).
 	ConcurrentChildTurnLimit int `json:"concurrent_child_turn_limit"`
-	// MaxDepth defaults to 2.
+	// MaxDepth defaults to 2 (0 takes the default).
 	MaxDepth int `json:"max_depth"`
-	// IdleMessageStarts defaults to "direct_children".
+	// IdleMessageStarts defaults to "direct_children" ("" takes the default).
 	IdleMessageStarts      IdleMessageStarts `json:"idle_message_starts"`
 	ExperimentalIdleStarts *IdleStarts       `json:"experimental_idle_starts,omitempty"`
 }
@@ -290,7 +293,33 @@ func DefaultSubagentPolicy() SubagentPolicy {
 	return SubagentPolicy{ConcurrentChildTurnLimit: 10, MaxDepth: 2, IdleMessageStarts: IdleStartsDirectChildren}
 }
 
-// Validate checks the policy as Python's SubagentPolicy model does.
+// withDefaults is p with each field left at its zero value set to its default.
+func (p SubagentPolicy) withDefaults() SubagentPolicy {
+	defaults := DefaultSubagentPolicy()
+	if p.ConcurrentChildTurnLimit == 0 {
+		p.ConcurrentChildTurnLimit = defaults.ConcurrentChildTurnLimit
+	}
+	if p.MaxDepth == 0 {
+		p.MaxDepth = defaults.MaxDepth
+	}
+	if p.IdleMessageStarts == "" {
+		p.IdleMessageStarts = defaults.IdleMessageStarts
+	}
+	return p
+}
+
+// clone is a copy of p, or nil.
+func (p *SubagentPolicy) clone() *SubagentPolicy {
+	if p == nil {
+		return nil
+	}
+	copied := *p
+	copied.ExperimentalIdleStarts = clonePointer(p.ExperimentalIdleStarts)
+	return &copied
+}
+
+// Validate checks the policy as Python's SubagentPolicy model does. A field left at its zero value is invalid
+// here: WithSubagentPolicy gives it its default first.
 func (p SubagentPolicy) Validate() error {
 	if p.ConcurrentChildTurnLimit < 1 {
 		return NewSdkError("SubagentPolicy concurrent_child_turn_limit: Input should be greater than or equal to 1")

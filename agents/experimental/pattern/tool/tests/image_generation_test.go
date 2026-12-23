@@ -46,10 +46,8 @@ func newImageService(t *testing.T) *imageService {
 
 func imageClient(t *testing.T, service *imageService) experimentalTool.ImageToolOption {
 	t.Helper()
-	client, err := mistral.New(mistral.WithAPIKey("k"), mistral.WithServerURL(service.server.URL),
-		mistral.WithMaxAttempts(1))
-	require.NoError(t, err)
-	return experimentalTool.ImageToolClient(client)
+	return experimentalTool.ImageToolClient(experimentalTool.ClientOptions{APIKey: "k",
+		ServerURL: service.server.URL, MaxAttempts: 1})
 }
 
 func TestGenerateImageReturnsImageBlock(t *testing.T) {
@@ -141,9 +139,8 @@ func TestImageToolsRefuseUnreachableService(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	client, err := mistral.New(mistral.WithAPIKey("k"), mistral.WithServerURL(server.URL), mistral.WithMaxAttempts(1))
-	require.NoError(t, err)
-	tool, err := experimentalTool.GenerateImage(experimentalTool.ImageToolClient(client))
+	tool, err := experimentalTool.GenerateImage(experimentalTool.ImageToolClient(experimentalTool.ClientOptions{
+		APIKey: "k", ServerURL: server.URL, MaxAttempts: 1}))
 	require.NoError(t, err)
 	_, err = tool.Call(context.Background(), nil, json.RawMessage(`{"prompt":"x"}`))
 	var toolError *agents.ToolError

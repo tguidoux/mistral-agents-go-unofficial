@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
 )
@@ -163,7 +164,7 @@ type RunTurnRequest struct {
 // CompileAgent compiles an authored agent into the configuration the harness runs (Python assemble). It is the
 // additive seam the worker uses to run an agents.Agent in its activities.
 func CompileAgent(agent *agents.Agent) (*harness.AgentConfig, error) {
-	return agent.CompileHarness()
+	return agentsinternal.CompileHarness(agent)
 }
 
 // HarnessTurnDriver drives Turns with the in-process harness runtime (Python's local host, used by the worker
@@ -431,7 +432,7 @@ func (d *HarnessTurnDriver) Close(ctx context.Context, sessionID string) error {
 // CompileHarness compiles an authored agent into the configuration the harness runs. It is the additive seam the
 // worker needs; agents.assemble does the work.
 func CompileHarness(agent *agents.Agent) (*harness.AgentConfig, error) {
-	return agent.CompileHarness()
+	return agentsinternal.CompileHarness(agent)
 }
 
 var _ TurnDriver = (*HarnessTurnDriver)(nil)

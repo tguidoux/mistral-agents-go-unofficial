@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = [
+        "client.go",
         "file_analysis.go",
         "image_generation.go",
         "sandbox_files.go",

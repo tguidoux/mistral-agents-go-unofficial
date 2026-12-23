@@ -2,7 +2,11 @@
 // models of api_models, the client, its error, the must-understand contract and the registration operation.
 package agentsclient
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
+)
 
 // SessionInputSchemas maps a session input ID to the JSON Schema of the value a caller must supply.
 type SessionInputSchemas map[string]map[string]any
@@ -22,10 +26,27 @@ type HarnessConfigInput struct {
 	Builtins                  map[string]any    `json:"builtins,omitempty"`
 	Provider                  *string           `json:"provider,omitempty"`
 	ToolErrors                *string           `json:"tool_errors,omitempty"`
-	KeyedInstructions         map[string]string `json:"keyed_instructions,omitempty"`
+	KeyedInstructions         KeyedInstructions `json:"keyed_instructions,omitempty"`
 	MaxIdenticalToolFailures  *int              `json:"max_identical_tool_failures,omitempty"`
 	StreamIdleTimeoutSeconds  *float64          `json:"stream_idle_timeout_seconds,omitempty"`
 	ProgramTimeoutSeconds     *float64          `json:"program_timeout_seconds,omitempty"`
+}
+
+// KeyedInstructions are instructions by key, in delivery order: a JSON object whose keys are written, and read, in
+// that order (Python's dict).
+type KeyedInstructions []orderedjson.Pair
+
+// MarshalJSON writes the object, its keys in order.
+func (k KeyedInstructions) MarshalJSON() ([]byte, error) { return orderedjson.Marshal(k) }
+
+// UnmarshalJSON reads the object, its keys in the order of the document.
+func (k *KeyedInstructions) UnmarshalJSON(data []byte) error {
+	pairs, err := orderedjson.Unmarshal(data)
+	if err != nil {
+		return err
+	}
+	*k = pairs
+	return nil
 }
 
 // MustUnderstandPaths are the fields a control plane must apply (Python MustUnderstand()).

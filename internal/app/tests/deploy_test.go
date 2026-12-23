@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -187,4 +188,21 @@ func TestWorkerOutputIsReadFromTheDeploymentsAPI(t *testing.T) {
 	t.Cleanup(logs.Close)
 	assert.Equal(t, []string{"panic: boom"}, app.FetchWorkerOutput(context.Background(), "dep-1", "key", logs.URL))
 	assert.Nil(t, app.FetchWorkerOutput(context.Background(), "dep-1", "key", "http://127.0.0.1:1"))
+}
+
+func TestHarnessConfigInputCarriesToolErrorsAndKeyedOrder(t *testing.T) {
+	agent, err := agents.New("mistral-large-latest", agents.WithToolErrors(agents.ToolErrorsShow),
+		agents.WithKeyedInstruction("zeta", "first"), agents.WithKeyedInstruction("alpha", "second"))
+	require.NoError(t, err)
+	encoded, err := json.Marshal(app.HarnessConfigInput(agents.DeployConfigurationOf(agent).HarnessConfig))
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"tool_errors":"show"`)
+	assert.Contains(t, string(encoded), `"keyed_instructions":{"zeta":"first","alpha":"second"}`)
+
+	plain, err := agents.New("mistral-large-latest")
+	require.NoError(t, err)
+	encoded, err = json.Marshal(app.HarnessConfigInput(agents.DeployConfigurationOf(plain).HarnessConfig))
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "tool_errors")
+	assert.NotContains(t, string(encoded), "keyed_instructions")
 }

@@ -5,5 +5,8 @@ mag_go_library(
     srcs = ["testing.go"],
     importpath = "github.com/tguidoux/mistralai-agents-go/agents/testing",
     visibility = ["//visibility:public"],
-    deps = ["//internal/harness:go_default_library"],
+    deps = [
+        "//internal/agentsinternal:go_default_library",
+        "//internal/harness:go_default_library",
+    ],
 )

@@ -31,7 +31,7 @@ Conventions used throughout (see [porting.md](porting.md)):
 |--------|----|
 | `Agent` | `*agents.Agent`, built with `agents.New(model, opts...)`; copy with `agent.With(opts...)` / `agent.WithModel(...)` |
 | `Agent(instructions=)` | `agents.WithInstructions` |
-| `Agent(keyed_instructions=)` | `agents.WithKeyedInstruction(key, content)` / `agents.WithKeyedInstructions(map)` |
+| `Agent(keyed_instructions=)` | `agents.WithKeyedInstruction(key, content)` / `agents.WithKeyedInstructions(agents.KeyedInstructions{...})` (ordered, as the Python dict) |
 | `Agent(provider=)` | `agents.WithProvider(agents.ProviderMistral \| ProviderOpenAI \| ProviderAnthropic)` |
 | `Agent(completion=)` | `agents.WithCompletion(agents.CompletionConfig)`; `agents.ProviderCompletionConfig` for a wire config |
 | `Agent(name=)` | `agents.WithName` |
@@ -47,7 +47,7 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `Agent(temperature=)` | `agents.WithTemperature` |
 | `Agent(output_type=)` | `agents.WithOutputType[T]()` / `agents.WithOutputSchema(json)`; decode with `agents.CompletedOutput[T]` |
 | `Agent(subagents=)` | `agents.WithSubagents` |
-| `Agent(subagent_policy=)` | `agents.WithSubagentPolicy` |
+| `Agent(subagent_policy=)` | `agents.WithSubagentPolicy` (zero fields take their defaults) |
 | `Agent(tool_errors=)` | `agents.WithToolErrors(agents.ToolErrorsHide \| Show \| Raise)` |
 | `Agent(tools=)` | `agents.WithTools(...agents.Tool)` |
 | `Agent(environment=)` | `agents.WithEnvironment(agents.Sandbox)` |
@@ -68,15 +68,18 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `Agent.run(on_approval=, on_sign_in=, on_client_tool=, on_event=, idempotency_key=, timeout=)` | `agents.OnApproval`, `agents.OnSignIn`, `agents.OnClientTool` / `agents.OnClientToolFunc`, `agents.OnEvent`, `agents.WithIdempotencyKey`, `agents.WithTimeout` |
 | `Agent.start_session` | `agent.StartSession(ctx, opts...)` (+ `agents.WithHistory(...)`); `channels=` is `agents.WithSessionChannels(declared)` (checked; a local session holds them through a testing hub); `session_inputs=` and `agent=` are TODO |
 | `Agent.session` | `agent.Session(id, opts...)` (sends nothing); `agent.GetSession(ctx, id, opts...)` also checks it exists |
-| `Agent.override(model=)` | `agent.Override(*testing.ScriptedModel)` |
+| `Agent.override(model=)` | `agent.Override(*testing.ScriptedModel)` (`SdkError` on a deployment handle) |
+| `Agent.model_copy(update=)` | `agent.With(opts...)` / `agent.WithModel(model, opts...)` (a handle stays a handle to its deployment) |
 | `Agent.local_runtime` | `agent.OnRuntime(*agents.LocalRuntime)` / `agents.WithRuntime(runtime)` |
 | `Agent.load_from(agent_name=, agent_id=, server_url=, api_key=, client=)` | `agents.LoadFrom(agents.LoadFromOptions{...})` (import `agents/remote` to register the transport); `agent.Remote()` is the deployment |
-| `Agent.load_session(session_id, server_url=, api_key=, client=)` | `agents.LoadSession(ctx, sessionID, serverURL, apiKey, client, opts...)` |
+| `Agent.load_session(session_id, server_url=, api_key=, client=)` (deprecated) | `agents.LoadSession(ctx, sessionID, serverURL, apiKey, client, opts...)` (`Deprecated:`; use `LoadFrom(...).Session(id)`) |
 | `remote_transport.upload_file(deployment, source, name=, media_type=)` | `agent.UploadFile(ctx, source, agents.UploadOptions{...})` on a loaded agent |
-| `AgentSettings` | `agents.AgentSettings` |
+| `AgentSettings` | `agents.AgentSettings` (unknown fields refused, as `extra="forbid"`) |
 | `AgentSettingsPatch` | `agents.AgentSettingsPatch` |
 | `SessionAgentSettingsPatch` | `agents.SessionAgentSettingsPatch` |
 | `SessionAgentCustomization` | `agents.SessionAgentCustomization` |
+| `session_refused_settings(data)` | `agents.SessionRefusedSettings(json)` |
+| `keyed_instructions: dict[str, str]` (ordered) | `agents.KeyedInstructions` (`[]agents.KeyedInstruction`, JSON keys in order) |
 | `SandboxSettings` | `agents.SandboxSettings` (interface) + `agents.DecodeSandboxSettings` |
 | `SandboxSettingsPatch` | `agents.SandboxSettingsPatch` |
 | `SessionSandboxSettingsPatch` | `agents.SessionSandboxSettingsPatch` |
@@ -316,7 +319,7 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `list_sessions(host="deployed", client=)` | `agents.ListSessionsOn(ctx, params, "deployed", client)` (`"local"` for the local runtime) |
 | `local_runtime` | `agents.NewLocalRuntime(agents.LocalRuntimeOptions{...})`, `agents.DefaultLocalRuntime()` |
 | `LocalRuntime` | `*agents.LocalRuntime` (`ListSessions`, `ProgramTimeoutSeconds`, `Close`) |
-| `local_runtime(journal_factory=JsonFileSessionJournal.in_directory(d))` | `LocalRuntimeOptions{JournalDir: d}` (or `Journals:`) |
+| `local_runtime(journal_factory=JsonFileSessionJournal.in_directory(d))` | `LocalRuntimeOptions{JournalDir: d}` (or `Journals:` an `agents.JournalFactory` of `agents.Journal`) |
 | `local_runtime(event_log_directory=)` | `LocalRuntimeOptions{EventLogDir: ...}` |
 | `Session.upload_file` (local embedding) | `session.UploadFile(ctx, source, agents.UploadOptions{...})`, `agents.EmbedFile` |
 | `upload_file` (deployed agents) | `agent.UploadFile(ctx, source, agents.UploadOptions{...})` on a loaded agent; `internal/transport/remote.Transport.UploadFile` |
@@ -337,7 +340,7 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | (outbound runtime: the session workflow's outbound activities) | `internal/channels.OutboundSet` (`Dispatch`, `Answer`, `SetCallbackOutcome`, `Notices`); the outbounds `slack.NewThread` and `github.NewComments` post over `SlackAPI` / `GitHubAPI` (fakeable; `HTTPSlackAPI` / `HTTPGitHubAPI` over net/http) |
 | (agents serve webhook endpoint; Python has none, Triggers owns it) | `internal/channels.WebhookHandler` (`Hub`, `Verifiers`, `Providers`), `SlackSignatureVerifier`, `GitHubSignatureVerifier`, `TriggersHeaders` |
 | `experimental.session_protocol.attach(session)` | `experimental.Attach(session)` (`agents/experimental`): `Info`, `ReadSession`, `ListHistory`, `ListTurns`, `Rename`, `Archive`, `AnswerCallback`, `AnswerApproval`, `UploadFile`, `Events`, `LastEventID`, `Close` |
-| `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `AssertConsumed`, `Transcript`, `ToolNames`) |
+| `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `testing.ReplyWithUsage(text, testing.Usage{...})`, `AssertConsumed`, `Transcript`, `ToolNames`) |
 | `State` | TODO (later phase) |
 | `pattern` | TODO (later phase, `agents/pattern`) |
 | `mistralai.agents.experimental` (sandboxes) | `agents/experimental` (`BlokhusSandbox`, `BlokhusVolume`, `SocketSandbox`); the other experimental names come with their phase |
@@ -347,8 +350,8 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `pattern.connector.WebSearch` | `patternConnector.WebSearch()` |
 | `pattern.sandbox_hook.GitIdentity(name=, email=)` | `patternSandboxHook.NewGitIdentity(name, email)` |
 | `pattern.hook.StructuredOutputHook[T]` | `patternHook.NewStructuredOutputHook[T](opts)`; give `hook.Hook` to `agents.WithHooks` |
-| `experimental.pattern.tool.generate_image`, `edit_image` | `experimentalTool.GenerateImage(opts...)`, `EditImage(opts...)` (+ `ImageToolClient`, Go only) |
-| `experimental.pattern.tool.analyze_image`, `ocr_document` | `experimentalTool.AnalyzeImage(opts...)`, `OCRDocument(opts...)` |
+| `experimental.pattern.tool.generate_image`, `edit_image` | `experimentalTool.GenerateImage(opts...)`, `EditImage(opts...)` (+ `ImageToolClient(experimentalTool.ClientOptions{...})`, Go only) |
+| `experimental.pattern.tool.analyze_image`, `ocr_document` | `experimentalTool.AnalyzeImage(opts...)`, `OCRDocument(opts...)` (+ `FileAnalysisClient(experimentalTool.ClientOptions{...})`, Go only) |
 | `experimental.pattern.tool.analyze_image_tool(model, with_ocr_document=)`, `ocr_document_tool(model)` | `experimentalTool.AnalyzeImageTool(model, withOCRDocument, opts...)`, `OCRDocumentTool(model, opts...)` |
 | `experimental.pattern.connector.UnifiedSearch` | `experimentalConnector.UnifiedSearch()` |
 | `redaction.RegexRedactionPolicy`, `AttributeRedactionPolicy`, `CallbackRedactionPolicy` | same names in `agents/redaction` (`NewRegexRedactionPolicy`, `NewCallbackRedactionPolicy`); `redaction.Policies(...)`, `redaction.WithRedaction(...)` |

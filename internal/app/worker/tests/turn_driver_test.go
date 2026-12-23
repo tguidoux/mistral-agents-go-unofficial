@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 )
@@ -25,7 +26,7 @@ func (s *countingSandbox) Stop(context.Context) error {
 // sandbox stops and the runtime no longer holds it.
 func TestHarnessTurnDriverCloseForgetsTheSessionAndStopsItsSandbox(t *testing.T) {
 	sandbox := &countingSandbox{}
-	cfg := &harness.AgentConfig{Name: "a", Model: "m", Provider: agentstesting.NewScriptedModel(), Sandbox: sandbox}
+	cfg := &harness.AgentConfig{Name: "a", Model: "m", Provider: agentsinternal.ScriptedProvider(agentstesting.NewScriptedModel()), Sandbox: sandbox}
 	driver := worker.NewHarnessTurnDriver()
 	ctx := context.Background()
 	opened, err := driver.Open(ctx, worker.OpenRequest{SessionID: "s", Config: cfg})

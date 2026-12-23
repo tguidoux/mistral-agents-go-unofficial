@@ -27,12 +27,31 @@ type LocalRuntimeOptions struct {
 	// the same directory continues it with agent.Session(id). Experimental.
 	JournalDir string
 	// Journals saves each root session where it says, instead of JournalDir. Experimental.
-	Journals harness.JournalFactory
+	Journals JournalFactory
 	// EventLogDir appends each event of every session as one JSON line to <EventLogDir>/<session id>/events.jsonl.
 	// Experimental.
 	EventLogDir string
 	// ApprovalTimeoutSeconds bounds how long an open approval or client tool call waits; 0 for an hour.
 	ApprovalTimeoutSeconds float64
+}
+
+// Journal saves one root session tree, so that a later runtime continues it (Python SessionJournal). Experimental.
+type Journal interface {
+	// Load returns the saved state, or nil when nothing is saved.
+	Load() ([]byte, error)
+	// Save replaces the saved state.
+	Save(state []byte) error
+}
+
+// JournalFactory returns the journal of a root session, by its ID. Experimental.
+type JournalFactory func(sessionID string) (Journal, error)
+
+// harnessJournals adapts f to the runtime's journals; a Journal is the runtime's own interface.
+func (f JournalFactory) harnessJournals() harness.JournalFactory {
+	if f == nil {
+		return nil
+	}
+	return func(sessionID string) (harness.Journal, error) { return f(sessionID) }
 }
 
 // The program time budget limits (Python local._program_policy).
@@ -78,7 +97,7 @@ func (r *LocalRuntime) harness() *harness.Runtime {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.runtime == nil {
-		journals := r.options.Journals
+		journals := r.options.Journals.harnessJournals()
 		if journals == nil && r.options.JournalDir != "" {
 			journals = harness.FileJournalsIn(r.options.JournalDir)
 		}

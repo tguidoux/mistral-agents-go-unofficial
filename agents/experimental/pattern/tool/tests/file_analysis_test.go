@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	experimentalTool "github.com/tguidoux/mistralai-agents-go/agents/experimental/pattern/tool"
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
 )
 
 // pngBytes is a small PNG: enough of a signature for the media type sniff.
@@ -92,11 +91,9 @@ func newMistralService(t *testing.T) *mistralService {
 	return service
 }
 
-func (s *mistralService) client(t *testing.T) *mistral.Client {
+func (s *mistralService) client(t *testing.T) experimentalTool.ClientOptions {
 	t.Helper()
-	client, err := mistral.New(mistral.WithAPIKey("k"), mistral.WithServerURL(s.server.URL), mistral.WithMaxAttempts(1))
-	require.NoError(t, err)
-	return client
+	return experimentalTool.ClientOptions{APIKey: "k", ServerURL: s.server.URL, MaxAttempts: 1}
 }
 
 func TestAnalyzeImageAnswersQuestion(t *testing.T) {
