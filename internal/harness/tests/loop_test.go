@@ -320,17 +320,18 @@ func TestEventLogKeepsItsFileOpen(t *testing.T) {
 }
 
 func TestParallelToolCalls(t *testing.T) {
-	var mu sync.Mutex
-	running, peak := 0, 0
+	// A barrier: each call waits until all three started, so calls that ran one after the other never finish.
+	var started atomic.Int32
+	allStarted := make(chan struct{})
 	slow := func(ctx context.Context, call harness.ToolInvocation) harness.ToolOutcome {
-		mu.Lock()
-		running++
-		peak = max(peak, running)
-		mu.Unlock()
-		time.Sleep(30 * time.Millisecond)
-		mu.Lock()
-		running--
-		mu.Unlock()
+		if started.Add(1) == 3 {
+			close(allStarted)
+		}
+		select {
+		case <-allStarted:
+		case <-time.After(5 * time.Second):
+			return harness.ErrorOutcome(harness.CodeToolFailed, "the other calls did not start")
+		}
 		return harness.ToolOutcome{Content: harness.TextContent("ok " + string(call.Arguments))}
 	}
 	provider := &funcProvider{fn: func(ctx context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
@@ -353,7 +354,7 @@ func TestParallelToolCalls(t *testing.T) {
 	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
 	require.NoError(t, err)
 	read := waitTurn(t, rt, sessionID, turnID)
-	assert.Equal(t, 3, peak, "the calls of one reply run in parallel")
+	assert.Equal(t, int32(3), started.Load())
 	var results []string
 	for _, entry := range read.Entries {
 		if entry.Type == harness.EntryToolResult {
