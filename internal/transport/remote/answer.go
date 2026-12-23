@@ -27,6 +27,15 @@ func (t *Transport) Answer(ctx context.Context, sessionID, callbackID string, an
 	if err != nil {
 		return nil, err
 	}
+	if t.deployment.ContentKey != nil {
+		// An encrypted Session takes a sealed answer (Python EncryptedCallbackResult).
+		sealed, err := t.deployment.ContentKey.Seal(json.RawMessage(result))
+		if err != nil {
+			return nil, err
+		}
+		sealedBytes, _ := json.Marshal(sealed)
+		result, _ = json.Marshal(map[string]any{"callback_id": callbackID, "encrypted": json.RawMessage(sealedBytes)})
+	}
 	deadline := time.Now().Add(time.Duration(OutcomeTimeoutSeconds * float64(time.Second)))
 	route := sessionsclient.RouteCallbackResult
 	if !t.routeUnserved(sessionID, route) {
@@ -155,6 +164,11 @@ func (t *Transport) Callback(ctx context.Context, sessionID, callbackID string) 
 			return nil, false, nil
 		}
 		return nil, false, publicError(err)
+	}
+	if t.deployment.ContentKey != nil {
+		if tree, err = OpenedCallbacksTree(t.deployment.ContentKey, tree); err != nil {
+			return nil, false, err
+		}
 	}
 	for _, item := range tree.Callbacks {
 		var callback map[string]any

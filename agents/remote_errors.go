@@ -1,7 +1,5 @@
 package agents
 
-import "fmt"
-
 // The errors of the remote transport (Python remote.py and sdk.authoring.errors): the conflicts of a transport
 // bound to one session, a start that ended before it was ready, and a stream that could not be reconnected.
 
@@ -98,7 +96,8 @@ func NewRemoteSessionTurnConflictError(message, expectedTurnID string) *RemoteSe
 
 func (e *RemoteSessionTurnConflictError) Unwrap() error { return &e.RemoteSessionConflictError }
 
-// remoteTurnActiveMessage is the message of a start refused because a turn runs.
-func remoteTurnActiveMessage(activeTurnID string) string {
-	return fmt.Sprintf("A Turn is already running: %s", activeTurnID)
+// NewSessionDecryptionError returns a SessionDecryptionError: a sealed value that does not open with the
+// client's key.
+func NewSessionDecryptionError(message string) *SessionDecryptionError {
+	return &SessionDecryptionError{AgentsError{Message: message}}
 }

@@ -30,6 +30,9 @@ type Deployment struct {
 	StartupTimeoutSeconds float64
 	// ReconnectBudgetSeconds bounds how long a dropped event stream is reconnected; 0 for 60.
 	ReconnectBudgetSeconds float64
+	// ContentKey is the key of encrypted Sessions: every Session started through this deployment is encrypted,
+	// and what it sends is sealed and what it reads is opened with it. Experimental; nil for plain Sessions.
+	ContentKey *ContentKey
 
 	mu                       sync.Mutex
 	unservedRoutes           map[unservedRoute]bool
@@ -162,6 +165,13 @@ func (t *Transport) readBoundSession(ctx context.Context) (*sessionsclient.Agent
 			return nil, agents.NewSessionNotFoundError(t.sessionID, vibehttp.DetailMessage(apiErr.Detail))
 		}
 		return nil, publicError(err)
+	}
+	if t.deployment.ContentKey != nil && !product.ContentEncrypted {
+		// A client with the key talks only to encrypted Sessions, so nothing it sends goes out in clear. The
+		// same error as the Agents API's refusal of this mistake.
+		return nil, &agents.SessionEncryptionMismatchError{AgentsError: agents.AgentsError{Message: fmt.Sprintf(
+			"The Session %s is not encrypted: a client with an encryption key takes only encrypted Sessions",
+			t.sessionID)}}
 	}
 	t.mu.Lock()
 	encrypted := product.ContentEncrypted

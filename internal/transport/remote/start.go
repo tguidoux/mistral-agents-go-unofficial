@@ -50,6 +50,30 @@ func (t *Transport) StartSession(ctx context.Context, agent *agents.Agent, reque
 	}
 	body := sessionsclient.StartAgentSessionRequest{IDempotencyKey: request.IdempotencyKey, AgentName: &deploymentName,
 		InitialTurn: initialTurn}
+	if key := t.deployment.ContentKey; key != nil {
+		// The start's content is sealed when this handle has the key of encrypted Sessions (Python _sealed_start).
+		if !t.controllerLists(ctx, "encrypted_sessions") {
+			return "", "", agents.NewSdkError("This Agents API does not run encrypted Sessions: start the Session " +
+				"without an encryption key, or upgrade the Agents API")
+		}
+		body.ContentEncrypted = true
+		if initialTurn != nil {
+			blocks, err := SealedBlocks(key, request.Message)
+			if err != nil {
+				return "", "", err
+			}
+			sealedBlocks, _ := json.Marshal(blocks)
+			sealedTurn := map[string]any{"message": json.RawMessage(sealedBlocks)}
+			if schema, ok := initialTurn["output_type"]; ok {
+				sealed, err := key.Seal(schema)
+				if err != nil {
+					return "", "", err
+				}
+				sealedTurn["output_type"] = sealed
+			}
+			body.InitialTurn = sealedTurn
+		}
+	}
 	if startAgentID != "" {
 		body.AgentID = &startAgentID
 	}
@@ -289,4 +313,26 @@ func endedStartRefusal(product *sessionsclient.AgentSessionResponse) error {
 		return agents.NewSessionMessageRejectedError(protocolError.Message, protocolError.Code, "")
 	}
 	return nil
+}
+
+// controllerLists reports whether the control plane lists feature, read once and remembered on the
+// deployment (Python _controller_lists).
+func (t *Transport) controllerLists(ctx context.Context, feature string) bool {
+	t.deployment.mu.Lock()
+	listed := t.deployment.listedControllerFeatures[feature]
+	t.deployment.mu.Unlock()
+	if listed {
+		return true
+	}
+	info, err := t.sessions.GetControllerInfo(ctx)
+	if err != nil || info == nil {
+		return false
+	}
+	t.deployment.mu.Lock()
+	for _, name := range info.Features {
+		t.deployment.listedControllerFeatures[name] = true
+	}
+	listed = t.deployment.listedControllerFeatures[feature]
+	t.deployment.mu.Unlock()
+	return listed
 }

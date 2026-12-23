@@ -49,8 +49,12 @@ func (t *Transport) advanceProjection(ctx context.Context, projection *projectio
 		if err != nil {
 			return publicError(err)
 		}
-		for _, observed := range page.Events {
-			projection.Apply(&observed)
+		for i := range page.Events {
+			observed, err := t.openedFrame(page.Events[i])
+			if err != nil {
+				return err
+			}
+			projection.Apply(observed)
 			projection.takePending()
 		}
 		if page.NextCursor == nil {
@@ -175,4 +179,18 @@ func (t *Transport) ListSessions(ctx context.Context, params agents.ListSessions
 		}
 		cursor = *page.NextCursor
 	}
+}
+
+// openedFrame is one retained frame with its sealed parts opened, when this handle has the key of encrypted
+// Sessions (Python _opened).
+func (t *Transport) openedFrame(observed sessionsclient.ObservedControllerEventResponse) (*sessionsclient.ObservedControllerEventResponse, error) {
+	if t.deployment.ContentKey == nil || observed.Event == nil {
+		return &observed, nil
+	}
+	opened, err := OpenedFrame(t.deployment.ContentKey, observed.Event)
+	if err != nil {
+		return nil, err
+	}
+	observed.Event = opened
+	return &observed, nil
 }

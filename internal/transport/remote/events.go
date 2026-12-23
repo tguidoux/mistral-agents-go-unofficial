@@ -59,8 +59,12 @@ func (t *Transport) ReadEvents(ctx context.Context, sessionID, after string) ([]
 		}
 		return nil, false, publicError(err)
 	}
-	for _, observed := range page.Events {
-		items := projection.Apply(&observed)
+	for i := range page.Events {
+		observed, err := t.openedFrame(page.Events[i])
+		if err != nil {
+			return nil, false, err
+		}
+		items := projection.Apply(observed)
 		items = append(items, projection.takePending()...)
 		for index, item := range items {
 			out = append(out, relayedEvent(sessionID, item, observed.Sequence, index, len(items)))
@@ -86,9 +90,13 @@ func (t *Transport) resumeInsideFrame(ctx context.Context, cursor string, subeve
 		}
 		return nil, publicError(err)
 	}
-	for _, observed := range page.Events {
+	for i := range page.Events {
+		observed, err := t.openedFrame(page.Events[i])
+		if err != nil {
+			return nil, err
+		}
 		if observed.Sequence == cursor {
-			items := projection.Apply(&observed)
+			items := projection.Apply(observed)
 			items = append(items, projection.takePending()...)
 			if subeventIndex >= len(items)-1 {
 				// The last event of a frame carries no sub-index: a cursor inside it names nothing after it.
@@ -100,7 +108,7 @@ func (t *Transport) resumeInsideFrame(ctx context.Context, cursor string, subeve
 			}
 			return out, nil
 		}
-		projection.Apply(&observed)
+		projection.Apply(observed)
 		projection.takePending()
 	}
 	return nil, invalidCursor(cursor, t.sessionID)
@@ -133,15 +141,19 @@ func (t *Transport) projectionBefore(ctx context.Context, cursor string, inclusi
 		}
 		return nil, publicError(err)
 	}
-	for _, observed := range page.Events {
+	for i := range page.Events {
+		observed, err := t.openedFrame(page.Events[i])
+		if err != nil {
+			return nil, err
+		}
 		if observed.Sequence == cursor {
 			if inclusive {
-				projection.Apply(&observed)
+				projection.Apply(observed)
 				projection.takePending()
 			}
 			return projection, nil
 		}
-		projection.Apply(&observed)
+		projection.Apply(observed)
 		projection.takePending()
 	}
 	return projection, nil

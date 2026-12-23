@@ -48,9 +48,9 @@ func (t *Transport) SendMessage(ctx context.Context, sessionID string, content a
 	if idempotencyKey == "" {
 		idempotencyKey = newHexID()
 	}
-	message, err := json.Marshal(content)
+	message, err := t.sealedMessage(content)
 	if err != nil {
-		return "", false, agents.NewSdkError(err.Error())
+		return "", false, err
 	}
 	var contexts []json.RawMessage
 	if contextText != nil {
@@ -60,6 +60,13 @@ func (t *Transport) SendMessage(ctx context.Context, sessionID string, content a
 	}
 	body := sessionsclient.MessageSendRequest{IDempotencyKey: idempotencyKey, Message: message,
 		ContextMessages: contexts, Source: sessionsclient.AgentsSDKCommandSource}
+	if t.deployment.ContentKey != nil {
+		for i, context := range contexts {
+			contexts[i], _ = json.Marshal(map[string]any{"type": "message", "role": "context", "kind": "input",
+				"content": mustSealBlocks(t, context)})
+		}
+		body.ContextMessages = contexts
+	}
 	var receipt messageReceipt
 	err = retryWithinBudget(ctx, func(ctx context.Context) error {
 		raw, err := t.postProcedure(ctx, sessionID, sessionsclient.RouteMessageSend, body)
@@ -108,9 +115,14 @@ func (t *Transport) StartTurn(ctx context.Context, sessionID string, content age
 		anchor = newHexID()
 	}
 	commandID := sdkCommandID("turn", anchor)
-	message, err := json.Marshal(content)
+	message, err := t.sealedMessage(content)
 	if err != nil {
-		return "", nil, agents.NewSdkError(err.Error())
+		return "", nil, err
+	}
+	if t.deployment.ContentKey != nil && len(outputSchema) > 0 {
+		if outputSchema, err = SealedOutputType(t.deployment.ContentKey, outputSchema); err != nil {
+			return "", nil, err
+		}
 	}
 	body := sessionsclient.TurnStartRequest{IDempotencyKey: anchor, Message: message,
 		Source: sessionsclient.AgentsSDKCommandSource, OutputType: outputSchema}
@@ -202,9 +214,9 @@ func (t *Transport) Steer(ctx context.Context, sessionID, turnID string, content
 	if err := t.requireBound(sessionID); err != nil {
 		return nil, err
 	}
-	message, err := json.Marshal(content)
+	message, err := t.sealedMessage(content)
 	if err != nil {
-		return nil, agents.NewSdkError(err.Error())
+		return nil, err
 	}
 	anchor := newHexID()
 	commandID := sdkCommandID("steer", anchor)
@@ -403,8 +415,17 @@ func (t *Transport) writeInstructions(ctx context.Context, sessionID, key string
 	route := sessionsclient.RouteInstructionsUpsert
 	var body any
 	if content != nil {
+		encoded := quoteJSON(*content)
+		if t.deployment.ContentKey != nil {
+			sealed, err := t.deployment.ContentKey.Seal(*content)
+			if err != nil {
+				return err
+			}
+			encodedBytes, _ := json.Marshal(sealed)
+			encoded = string(encodedBytes)
+		}
 		body = sessionsclient.InstructionsUpsertRequest{IDempotencyKey: idempotencyKey, Key: key,
-			Content: json.RawMessage(quoteJSON(*content)), Source: sessionsclient.AgentsSDKCommandSource}
+			Content: json.RawMessage(encoded), Source: sessionsclient.AgentsSDKCommandSource}
 	} else {
 		route = sessionsclient.RouteInstructionsDelete
 		body = sessionsclient.InstructionsDeleteRequest{IDempotencyKey: idempotencyKey, Key: key,
@@ -521,4 +542,49 @@ func newHexID() string {
 func quoteJSON(s string) string {
 	encoded, _ := json.Marshal(s)
 	return string(encoded)
+}
+
+// sealedMessage is the message's blocks on the wire: sealed when this handle has the key of encrypted
+// Sessions, as they are otherwise.
+func (t *Transport) sealedMessage(content agents.ContentBlocks) (json.RawMessage, error) {
+	if t.deployment.ContentKey == nil {
+		return json.Marshal(content)
+	}
+	blocks, err := SealedBlocks(t.deployment.ContentKey, content)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(blocks)
+}
+
+// mustSealBlocks seals the blocks of a context message's wire form; a context message that does not read is
+// sent as it is.
+func mustSealBlocks(t *Transport, context json.RawMessage) any {
+	var object map[string]any
+	if json.Unmarshal(context, &object) != nil {
+		return json.RawMessage(context)
+	}
+	blocks, _ := object["content"].([]any)
+	var out []json.RawMessage
+	for _, block := range blocks {
+		encoded, _ := json.Marshal(block)
+		out = append(out, encoded)
+	}
+	sealed, err := SealedBlocks(t.deployment.ContentKey, agents.ContentBlocks(decodeBlocks(out)))
+	if err != nil {
+		return json.RawMessage(context)
+	}
+	encoded, _ := json.Marshal(sealed)
+	return json.RawMessage(encoded)
+}
+
+// decodeBlocks reads wire blocks as the SDK's content blocks.
+func decodeBlocks(raw []json.RawMessage) []agents.ContentBlock {
+	var out []agents.ContentBlock
+	for _, block := range raw {
+		if decoded, err := agents.DecodeContentBlock(block); err == nil {
+			out = append(out, decoded)
+		}
+	}
+	return out
 }
