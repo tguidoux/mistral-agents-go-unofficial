@@ -112,3 +112,19 @@ func NewSourcesLeftOutError(message string) *SourcesLeftOutError {
 }
 
 func (e *SourcesLeftOutError) Unwrap() error { return &e.SdkError }
+
+// SessionTurnActiveError is a Turn start the Session refused because another Turn is running (Python
+// SessionTurnActiveError, a SessionBusyError). Nothing was applied; the same idempotency key starts a Turn
+// once that Turn ends.
+type SessionTurnActiveError struct {
+	SessionBusyError
+	// ActiveTurnID is the running Turn.
+	ActiveTurnID string
+}
+
+// NewSessionTurnActiveError returns a SessionTurnActiveError.
+func NewSessionTurnActiveError(message, activeTurnID string) *SessionTurnActiveError {
+	return &SessionTurnActiveError{SessionBusyError: *NewSessionBusyError(message, 0), ActiveTurnID: activeTurnID}
+}
+
+func (e *SessionTurnActiveError) Unwrap() error { return &e.SessionBusyError }

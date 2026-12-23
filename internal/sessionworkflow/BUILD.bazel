@@ -1,0 +1,11 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "attribution.go",
+        "identity.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow",
+    visibility = ["//:__subpackages__"],
+)
