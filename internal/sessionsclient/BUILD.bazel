@@ -1,0 +1,18 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "api_models.go",
+        "api_models_v1.go",
+        "client.go",
+        "patch.go",
+        "rendered_session_v1.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sessionsclient",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//internal/mustunderstand:go_default_library",
+        "//internal/vibehttp:go_default_library",
+    ],
+)

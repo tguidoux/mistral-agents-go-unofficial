@@ -1,0 +1,20 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_test")
+
+mag_go_test(
+    name = "go_default_test",
+    srcs = [
+        "encryption_test.go",
+        "fake_test.go",
+        "remote_test.go",
+        "strict_sources_test.go",
+        "transport_test.go",
+        "uploads_test.go",
+    ],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/sessionsclient:go_default_library",
+        "//internal/transport/remote:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

@@ -28,6 +28,8 @@ mag_go_library(
         "permissions.go",
         "pyrepr.go",
         "records.go",
+        "remote.go",
+        "remote_errors.go",
         "run.go",
         "sandbox.go",
         "schema.go",

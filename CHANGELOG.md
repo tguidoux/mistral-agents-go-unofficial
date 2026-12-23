@@ -39,6 +39,21 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   `GitIdentity`; `agents/experimental/pattern`: `generate_image`, `edit_image`, `analyze_image`, `ocr_document` and
   the `UnifiedSearch` connector; `agents/redaction`: the regex, attribute and callback policies.
 
+- Remote transport (`internal/transport/remote`): the sessions of a deployed agent over the Agents API, behind the
+  same `agents.Transport` seam as the local runtime. Send message, start turn, steer, interrupt, cancel, upsert and
+  delete instructions on their Session protocol routes (retried within the outcome budget, with a `/commands`
+  fallback), answer callbacks, start a session (`SessionStartupTimeoutError` when it never reports ready), read
+  events with the transport's own resumable event ids, follow the event stream with a bounded reconnection
+  (`RemoteStreamLostError`), upload files, and seal and open the content of encrypted sessions (`ContentKey`,
+  AES-GCM in the Workflows codec's partial mode).
+- The remote API of package `agents`: `LoadFrom`, `Client` (list, bind and create deployed sessions),
+  `ListSessionsOn`, `LoadSession`, `Agent.UploadFile`, and `agents/experimental.Attach` (the raw Session protocol
+  client). Import `agents/remote` to register the transport.
+- `internal/transport/unixjsonrpc` and `internal/transport/socket`: JSON-RPC 2.0 over the `agents app-server`
+  session socket, with the Session API errors the server reports by name raised again on the client.
+- `AGENTS_SDK_STRICT_SOURCES`: a start cancels the session and raises `SourcesLeftOutError` when an MCP server or
+  a connector was left out.
+
 ### Known gaps
 
 - Koyeb service pools (`koyeb_service_pools.py`) are not ported: the service pool API is not in the koyeb-sdk the
@@ -46,5 +61,7 @@ The upstream changelog of each version applies; this file lists the Go-specific 
 - A `run_typescript` program runs once: the Go runtime does not replay a program around a pending tool call, so
   `step()`, the durable `Date`/`Math.random` and the `max_effects`/`max_operations` budgets are not ported, and
   `search_tool_functions` has no `all_connector_capabilities` mode (connectors do not run locally).
-- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally; the remote transport
-  (`Agent.load_from`, deployed sessions, uploads) comes later.
+- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally.
+- The socket transport calls the app server's procedures and maps its errors, but does not yet adapt the harness
+  wire models (camelCase by alias) to the `agents.Transport` seam; the datalake telemetry and the GenAI tracing of
+  the worker are not ported.

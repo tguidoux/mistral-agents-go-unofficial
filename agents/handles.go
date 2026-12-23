@@ -141,6 +141,8 @@ type Session struct {
 	transport Transport
 	config    *runConfig
 	opened    bool
+	// closer releases the transport's connections when the session closes, when it owns them.
+	closer interface{ Close() }
 }
 
 // ID is the session's ID.
@@ -479,3 +481,7 @@ func (t *Turn) Interrupt(ctx context.Context) (*TurnConflict, error) {
 	}
 	return t.session.transport.Interrupt(ctx, t.session.id, t.id)
 }
+
+// Transport is the transport the session's calls go through: the local runtime's, or the remote one of a
+// deployed agent. It lets the experimental session protocol client send the procedures the handles do not.
+func (s *Session) Transport() Transport { return s.transport }

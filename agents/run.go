@@ -27,8 +27,18 @@ func (a *Agent) OnRuntime(runtime *LocalRuntime) *Agent {
 	return &copied
 }
 
-// transport is where the agent's sessions run: its runtime's, the option's, or the default one.
+// transport is where the agent's sessions run: its deployment's, when the agent was loaded from one, else
+// its runtime's, the option's, or the default one.
 func (a *Agent) transport(config *runConfig) Transport {
+	if a.remote != nil {
+		// A handle binds a new transport to each session; the error of an unregistered backend surfaces at
+		// the call, as the local runtime's would.
+		transport, err := a.remoteTransport()
+		if err != nil {
+			return failingTransport{err: err}
+		}
+		return transport
+	}
 	runtime := a.runtime
 	if config != nil && config.runtime != nil {
 		runtime = config.runtime
@@ -202,3 +212,58 @@ func ResultAs[T any](ctx context.Context, turn *Turn, opts ...RunOption) (T, Tur
 	value, err := CompletedOutput[T](completed)
 	return value, state, err
 }
+
+// failingTransport is the transport of an agent whose deployment cannot be reached: every call returns the
+// error, as a local runtime's closed one does.
+type failingTransport struct{ err error }
+
+func (f failingTransport) fail() error { return f.err }
+
+func (f failingTransport) Backend() string                            { return "vibe_agents" }
+func (f failingTransport) Open(context.Context, *Agent, string) error { return f.err }
+func (f failingTransport) StartSession(context.Context, *Agent, StartRequest) (string, string, error) {
+	return "", "", f.err
+}
+func (f failingTransport) StartTurn(context.Context, string, ContentBlocks, string, json.RawMessage) (string, *Busy, error) {
+	return "", nil, f.err
+}
+func (f failingTransport) SendMessage(context.Context, string, ContentBlocks, *string, string) (string, bool, error) {
+	return "", false, f.err
+}
+func (f failingTransport) Steer(context.Context, string, string, ContentBlocks) (*TurnConflict, error) {
+	return nil, f.err
+}
+func (f failingTransport) Interrupt(context.Context, string, string) (*TurnConflict, error) {
+	return nil, f.err
+}
+func (f failingTransport) Cancel(context.Context, string) error { return f.err }
+func (f failingTransport) Answer(context.Context, string, string, any) (AnswerOutcome, error) {
+	return nil, f.err
+}
+func (f failingTransport) Callback(context.Context, string, string) (OpenCallback, bool, error) {
+	return nil, false, f.err
+}
+func (f failingTransport) UpsertInstructions(context.Context, string, string, string, string) error {
+	return f.err
+}
+func (f failingTransport) DeleteInstructions(context.Context, string, string, string) error {
+	return f.err
+}
+func (f failingTransport) ReadTurn(context.Context, string, string) (TurnState, error) {
+	return nil, f.err
+}
+func (f failingTransport) LastTurn(context.Context, string) (string, error) { return "", f.err }
+func (f failingTransport) ReadEvents(context.Context, string, string) ([]Event, bool, error) {
+	return nil, false, f.err
+}
+func (f failingTransport) Watch(context.Context, string) (<-chan struct{}, error) { return nil, f.err }
+func (f failingTransport) Subagents(context.Context, string) ([]SessionInfo, error) {
+	return nil, f.err
+}
+func (f failingTransport) SessionInfo(context.Context, string) (SessionInfo, error) {
+	return SessionInfo{}, f.err
+}
+func (f failingTransport) ListSessions(context.Context, ListSessionsParams) ([]SessionInfo, error) {
+	return nil, f.err
+}
+func (f failingTransport) History(context.Context, string) ([]Entry, error) { return nil, f.err }

@@ -3,7 +3,8 @@
 Every public name of `mistralai.agents` (`mistralai/agents/__init__.py`, `__all__`, mistralai-agents 1.2.1) and its
 Go counterpart in package `agents` (`github.com/tguidoux/mistralai-agents-go/agents`), unless another package is
 named. The **runtime** section lists the execution layer (sessions, turns, the client, the local runtime): local
-sessions run in-process on `internal/harness`; the remote transport for deployed agents is still TODO.
+sessions run in-process on `internal/harness`; deployed agents run on the Agents control plane through
+`internal/transport/remote`, registered as the backend of package `agents` by `agents/remote`.
 
 Conventions used throughout (see [porting.md](porting.md)):
 
@@ -69,7 +70,9 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `Agent.session` | `agent.Session(id, opts...)` (sends nothing); `agent.GetSession(ctx, id, opts...)` also checks it exists |
 | `Agent.override(model=)` | `agent.Override(*testing.ScriptedModel)` |
 | `Agent.local_runtime` | `agent.OnRuntime(*agents.LocalRuntime)` / `agents.WithRuntime(runtime)` |
-| `Agent.to_workflow`, `Agent.load_from` | TODO (remote phase) |
+| `Agent.load_from(agent_name=, agent_id=, server_url=, api_key=, client=)` | `agents.LoadFrom(agents.LoadFromOptions{...})` (import `agents/remote` to register the transport); `agent.Remote()` is the deployment |
+| `Agent.load_session(session_id, server_url=, api_key=, client=)` | `agents.LoadSession(ctx, sessionID, serverURL, apiKey, client, opts...)` |
+| `remote_transport.upload_file(deployment, source, name=, media_type=)` | `agent.UploadFile(ctx, source, agents.UploadOptions{...})` on a loaded agent |
 | `AgentSettings` | `agents.AgentSettings` |
 | `AgentSettingsPatch` | `agents.AgentSettingsPatch` |
 | `SessionAgentSettingsPatch` | `agents.SessionAgentSettingsPatch` |
@@ -274,6 +277,13 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `OutcomeUnknownError` | `*agents.OutcomeUnknownError`, sentinel `agents.ErrOutcomeUnknown` |
 | `SessionStartupTimeoutError` | `*agents.SessionStartupTimeoutError` (embeds `OutcomeUnknownError`) |
 | `ObservationLost` | `*agents.ObservationLost`, sentinel `agents.ErrObservationLost` |
+| `RemoteStreamLostError` | `*agents.RemoteStreamLostError` (embeds `ObservationLost`; `Reason`) |
+| `RemoteSessionConflictError` | `*agents.RemoteSessionConflictError` |
+| `RemoteSessionTurnConflictError` | `*agents.RemoteSessionTurnConflictError` (embeds `RemoteSessionConflictError`; `ExpectedTurnID`) |
+| `RemoteSessionStartFailedError` | `*agents.RemoteSessionStartFailedError` |
+| `SessionCallbackSettledError` / `SessionCallbackRejectedError` / `SessionCommandRejectedError` | same names |
+| `SessionTurnActiveError` | `*agents.SessionTurnActiveError` (embeds `SessionBusyError`; `ActiveTurnID`) |
+| `SourcesLeftOutError` | `*agents.SourcesLeftOutError` (embeds `SdkError`) |
 | `APIStatusError` | `*agents.APIStatusError`, sentinel `agents.ErrAPIStatus`; `agents.NewAPIStatusError` picks the subclass |
 | `AuthenticationError` / `PermissionDeniedError` / `RateLimitError` / `InternalServerError` | same names (embed `APIStatusError`) |
 | `APIConnectionError` | `*agents.APIConnectionError`, sentinel `agents.ErrAPIConnection` |
@@ -295,18 +305,27 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 
 | Python | Go |
 |--------|----|
-| `Client` | `*agents.Client` (`agents.NewClient(agents.ClientOptions{...})`): local listing only; the remote transport is TODO |
+| `Client(api_key=, server_url=, agents_url=, content_encryption_key=, content_encryption_previous_key=)` | `*agents.Client` (`agents.NewClient(agents.ClientOptions{...})`); `ClientOptions.Runtime` makes it a local client |
+| `Client.list_sessions(scope=, root=, parent=, status=, limit=)` | `client.ListSessions(ctx, agents.ListSessionsParams{...})`, `client.Sessions(ctx, params)` (`iter.Seq2`) |
+| `Client.close()` | `client.Close()` |
+| (a client's session by ID) | `client.Session(id, opts...)`, `client.CreateSession(ctx, agentID, agentName, opts...)` |
 | `Session` | `*agents.Session`: `ID`, `Turn`, `SendMessage`, `StartTurn`, `Run`, `UpsertInstructions`, `DeleteInstructions`, `Events` (`iter.Seq2`), `Cancel`, `Subagents`, `Info`, `History`, `UploadFile` |
 | `Turn` | `*agents.Turn`: `ID`, `Started`, `Get`, `Result`, `Events`, `Steer`, `Answer`, `Interrupt` |
 | `Session.iter_events(after=)`, `Turn.result(after=)` | `agents.After(cursor)` / `agents.AfterState(state)` |
-| `list_sessions` | `agents.ListSessions(ctx, agents.ListSessionsParams{...})` |
+| `list_sessions(host="local")` | `agents.ListSessions(ctx, agents.ListSessionsParams{...})` |
+| `list_sessions(host="deployed", client=)` | `agents.ListSessionsOn(ctx, params, "deployed", client)` (`"local"` for the local runtime) |
 | `local_runtime` | `agents.NewLocalRuntime(agents.LocalRuntimeOptions{...})`, `agents.DefaultLocalRuntime()` |
 | `LocalRuntime` | `*agents.LocalRuntime` (`ListSessions`, `ProgramTimeoutSeconds`, `Close`) |
 | `local_runtime(journal_factory=JsonFileSessionJournal.in_directory(d))` | `LocalRuntimeOptions{JournalDir: d}` (or `Journals:`) |
 | `local_runtime(event_log_directory=)` | `LocalRuntimeOptions{EventLogDir: ...}` |
 | `Session.upload_file` (local embedding) | `session.UploadFile(ctx, source, agents.UploadOptions{...})`, `agents.EmbedFile` |
-| `upload_file` (deployed agents) | TODO (remote phase) |
-| (transport seam) | `agents.Transport` (local implementation; the remote one comes later) |
+| `upload_file` (deployed agents) | `agent.UploadFile(ctx, source, agents.UploadOptions{...})` on a loaded agent; `internal/transport/remote.Transport.UploadFile` |
+| (transport seam) | `agents.Transport`: `agents/local_transport.go` in-process, `internal/transport/remote.Transport` for deployed agents (`agents/remote` registers it) |
+| `transport.remote.ContentKey(key, previous_key)` | `remote.NewContentKey(main, previous)` (`internal/transport/remote`); `agents.ClientOptions.ContentEncryptionKey` |
+| `transport.socket.SocketSessionTransport`, `unix_jsonrpc` | `internal/transport/socket` (`Call`, `WaitUntilServed`, `WireErrorName`), `internal/transport/unixjsonrpc` (`Call`, `Listen`, `Serve`) |
+| `transport.strict_sources` (`AGENTS_SDK_STRICT_SOURCES`) | `remote.StrictSources()`; a start enforces it |
+| `transport.annotation_keys`, `completion_attribution` | `internal/sessionworkflow` (`HarnessTurnIDAnnotation`, `CompletionAttributionOf`) |
+| `experimental.session_protocol.attach(session)` | `experimental.Attach(session)` (`agents/experimental`): `Info`, `ReadSession`, `ListHistory`, `ListTurns`, `Rename`, `Archive`, `AnswerCallback`, `AnswerApproval`, `UploadFile`, `Events`, `LastEventID`, `Close` |
 | `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `AssertConsumed`, `Transcript`, `ToolNames`) |
 | `State` | TODO (later phase) |
 | `pattern` | TODO (later phase, `agents/pattern`) |

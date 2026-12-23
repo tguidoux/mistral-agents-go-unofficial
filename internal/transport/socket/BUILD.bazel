@@ -1,0 +1,12 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["socket.go"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/transport/socket",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/transport/unixjsonrpc:go_default_library",
+    ],
+)
