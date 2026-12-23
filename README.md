@@ -10,10 +10,17 @@ in your process, chat with it from the `agents` CLI, serve it on your machine, o
 
 You need Go 1.26 or later, and a Mistral API key from [Studio](https://console.mistral.ai/api-keys).
 
+The repository is private, so tell Go not to use the public proxy or checksum database for it, and sign in to
+GitHub with `gh` (`gh auth login`, then `gh auth setup-git`):
+
 ```bash
-go get github.com/tguidoux/mistralai-agents-go
+go env -w GOPRIVATE=github.com/tguidoux/mistralai-agents-go
+go get github.com/tguidoux/mistralai-agents-go@v1.2.1
+go mod tidy
 export MISTRAL_API_KEY="<your-key>"
 ```
+
+Versions follow the Python SDK's: `v1.2.1` of this module mirrors `mistralai-agents` 1.2.1.
 
 ## Hello world
 
