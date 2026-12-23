@@ -3,8 +3,10 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/log"
@@ -34,25 +37,67 @@ type otlpLogExporter struct {
 	logger   log.Logger
 }
 
-// NewOTLPLogExporter returns an OTLP log exporter at endpoint (Python is_otel_enabled's OTLP branch). Protocol
-// is "http" or "grpc": this SDK does not ship the gRPC exporter, so "grpc" (Python's default) leaves the events
-// as log lines, as Python's does without its exporter installed.
+// NewOTLPLogExporter returns an OTLP log exporter at endpoint (Python is_otel_enabled's OTLP branch). Protocol is
+// "http" or "grpc", in any case. Over gRPC the endpoint is given as it is, and the connection is insecure only for a
+// loopback host, as Python's GrpcLogExporter(endpoint=..., insecure=loopback). Over HTTP, an endpoint with no scheme
+// gets https://, and the logs go to its /v1/logs.
 func NewOTLPLogExporter(protocol, endpoint string, _ slog.Level) (LogExporter, error) {
-	if strings.EqualFold(strings.TrimSpace(protocol), "grpc") {
-		return nil, errors.New("the OTLP gRPC log exporter is not available in this build")
+	var exporter sdklog.Exporter
+	var err error
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "grpc", "":
+		exporter, err = newGRPCLogExporter(endpoint)
+	case "http":
+		target := strings.TrimSpace(endpoint)
+		if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
+			target = "https://" + target
+		}
+		exporter, err = otlploghttp.New(context.Background(),
+			otlploghttp.WithEndpointURL(strings.TrimRight(target, "/")+"/v1/logs"))
+	default:
+		return nil, fmt.Errorf("Invalid OTLP protocol: %s", strings.ToLower(protocol))
 	}
-	target := strings.TrimSpace(endpoint)
-	if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
-		target = "https://" + target
-	}
-	exporter, err := otlploghttp.New(context.Background(),
-		otlploghttp.WithEndpointURL(strings.TrimRight(target, "/")+"/v1/logs"))
 	if err != nil {
 		return nil, err
 	}
 	provider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
 		sdklog.WithResource(resource.Default()))
 	return &otlpLogExporter{provider: provider, logger: provider.Logger(otelLoggerName)}, nil
+}
+
+// newGRPCLogExporter is Python's GrpcLogExporter(endpoint=endpoint, insecure=loopback): an endpoint with a scheme is
+// a URL, any other a host:port.
+func newGRPCLogExporter(endpoint string) (sdklog.Exporter, error) {
+	target := strings.TrimSpace(endpoint)
+	options := []otlploggrpc.Option{}
+	if strings.Contains(target, "://") {
+		options = append(options, otlploggrpc.WithEndpointURL(target))
+	} else {
+		options = append(options, otlploggrpc.WithEndpoint(target))
+	}
+	if GRPCEndpointIsLoopback(target) {
+		options = append(options, otlploggrpc.WithInsecure())
+	}
+	return otlploggrpc.New(context.Background(), options...)
+}
+
+// GRPCEndpointIsLoopback reports whether the endpoint's host is localhost or a loopback address (Python the
+// loopback check of is_otel_enabled).
+func GRPCEndpointIsLoopback(endpoint string) bool {
+	target := strings.TrimSpace(endpoint)
+	if !strings.Contains(target, "://") {
+		target = "//" + target
+	}
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimRight(parsed.Hostname(), "."))
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // otelLoggerName names the logger the datalake's OTLP handler sits on (Python _OTEL_LOGGER_NAME).

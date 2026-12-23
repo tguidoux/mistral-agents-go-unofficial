@@ -50,8 +50,7 @@ const (
 const (
 	// OTLPExporterEndpointEnv is the OTLP exporter's endpoint; empty sends events as log lines.
 	OTLPExporterEndpointEnv = "DATALAKE_OTEL_EXPORTER_OTLP_ENDPOINT"
-	// OTLPExporterProtocolEnv is "http" or "grpc"; the default, "grpc", needs an exporter this SDK does not ship,
-	// so the events then stay log lines, as in Python.
+	// OTLPExporterProtocolEnv is "http" or "grpc" (the default); any other value refuses the exporter.
 	OTLPExporterProtocolEnv = "DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL"
 	// OTLPLogLevelEnv is the level events are exported at.
 	OTLPLogLevelEnv = "DATALAKE_OTEL_LOG_LEVEL"

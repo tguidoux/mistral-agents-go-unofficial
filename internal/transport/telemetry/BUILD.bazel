@@ -14,6 +14,7 @@ mag_go_library(
         "//internal/vibehttp:go_default_library",
         "@io_opentelemetry_go_otel//attribute:go_default_library",
         "@io_opentelemetry_go_otel//codes:go_default_library",
+        "@io_opentelemetry_go_otel_exporters_otlp_otlplog_otlploggrpc//:go_default_library",
         "@io_opentelemetry_go_otel_exporters_otlp_otlplog_otlploghttp//:go_default_library",
         "@io_opentelemetry_go_otel_exporters_otlp_otlptrace_otlptracehttp//:go_default_library",
         "@io_opentelemetry_go_otel_log//:go_default_library",
