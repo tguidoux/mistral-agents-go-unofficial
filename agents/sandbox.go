@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Sandboxes mirror the declarations of vibe_agents.sdk.authoring.contracts (Sandbox, NoSandbox, MistralSandbox,
@@ -177,11 +179,11 @@ func newSandboxBase(rules sandboxRules, network *Network, bindings []SandboxHead
 	access SandboxAccess) (sandboxBase, error) {
 	if access != "" && access.rank() < 0 {
 		return sandboxBase{}, sdkErrorf("Sandbox access must be one of %s, not %s", sandboxAccessLevelsRepr,
-			pyRepr(string(access)))
+			pyfmt.Repr(string(access)))
 	}
 	if access != "" && access.rank() > rules.supportedAccess.rank() {
 		return sandboxBase{}, sdkErrorf("%s supports access up to %s, not %s", rules.name,
-			pyRepr(string(rules.supportedAccess)), pyRepr(string(access)))
+			pyfmt.Repr(string(rules.supportedAccess)), pyfmt.Repr(string(access)))
 	}
 	resolved := NoNetwork()
 	if network != nil {
@@ -312,16 +314,16 @@ func mistralSandboxHeaderBindingsError(sandbox string, bindings []SandboxHeaderB
 	for _, binding := range headers {
 		if strings.HasPrefix(binding.Host, "[") {
 			return sdkErrorf("%s: agents.HeaderBinding host %s is an IPv6 address; %s adds headers only for a host "+
-				"name or an IPv4 address", sandbox, pyRepr(binding.Host), sandbox)
+				"name or an IPv4 address", sandbox, pyfmt.Repr(binding.Host), sandbox)
 		}
 		if strings.Contains(binding.Host, ":") {
 			return sdkErrorf("%s: agents.HeaderBinding host %s names a port; %s adds headers only on the default "+
-				"HTTPS port, so pass the host alone", sandbox, pyRepr(binding.Host), sandbox)
+				"HTTPS port, so pass the host alone", sandbox, pyfmt.Repr(binding.Host), sandbox)
 		}
 		key := [3]string{binding.Host, binding.PathPrefix, strings.ToLower(binding.Header)}
 		if seen[key] {
 			return sdkErrorf("%s: two agents.HeaderBinding set header %s on %s%s; keep one", sandbox,
-				pyRepr(binding.Header), binding.Host, binding.PathPrefix)
+				pyfmt.Repr(binding.Header), binding.Host, binding.PathPrefix)
 		}
 		seen[key] = true
 	}
@@ -454,16 +456,16 @@ func (s *MistralSandbox) checkSecretOrigins(origins map[string]MistralSecret) er
 		origin := origins[name]
 		if origin.Ref == nil {
 			return sdkErrorf("Secret %s that an agents.HeaderBinding names needs its reference in code: pass "+
-				"agents.MistralSecret.workspace(NAME); --secret-binding cannot set it", pyRepr(name))
+				"agents.MistralSecret.workspace(NAME); --secret-binding cannot set it", pyfmt.Repr(name))
 		}
 		workspaceName, ok := origin.workspaceName()
 		if !ok {
 			return sdkErrorf("Secret %s that an agents.HeaderBinding names must be a workspace secret: pass "+
-				"agents.MistralSecret.workspace(NAME)", pyRepr(name))
+				"agents.MistralSecret.workspace(NAME)", pyfmt.Repr(name))
 		}
 		if !mistralSandboxSecretName(workspaceName) {
 			return sdkErrorf("Secret %s that an agents.HeaderBinding names references a workspace secret whose name "+
-				"is not lowercase letters, digits, underscores and hyphens; rename it in the workspace", pyRepr(name))
+				"is not lowercase letters, digits, underscores and hyphens; rename it in the workspace", pyfmt.Repr(name))
 		}
 	}
 	return nil
@@ -493,7 +495,7 @@ const (
 
 func checkShell(sandbox string, shell Shell) error {
 	if shell != "" && shell != ShellBash && shell != ShellSh {
-		return sdkErrorf("%s shell must be 'bash' or 'sh', not %s", sandbox, pyRepr(string(shell)))
+		return sdkErrorf("%s shell must be 'bash' or 'sh', not %s", sandbox, pyfmt.Repr(string(shell)))
 	}
 	return nil
 }
@@ -700,7 +702,7 @@ func bindSecretOrigins(sandbox Sandbox, origins map[string]MistralSecret) (Sandb
 	}
 	if len(missing) > 0 {
 		return nil, sdkErrorf("%s header_bindings names undeclared secrets %s; declare each in "+
-			"Agent(secrets={name: agents.MistralSecret(...)})", sandboxTypeName(sandbox), pyListRepr(missing))
+			"Agent(secrets={name: agents.MistralSecret(...)})", sandboxTypeName(sandbox), pyfmt.ListRepr(missing))
 	}
 	if mistral, ok := sandbox.(*MistralSandbox); ok && len(needed) > 0 {
 		if err := mistral.checkSecretOrigins(needed); err != nil {

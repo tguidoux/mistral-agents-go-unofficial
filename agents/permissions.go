@@ -5,6 +5,9 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Permissions mirror vibe_agents.sdk.authoring.permissions and the PermissionRule checks of settings_rules.
@@ -82,9 +85,9 @@ func (d PermissionDecision) valid() bool {
 
 // Validate refuses a rule that cannot match, as Python's PermissionRule does.
 func (r PermissionRule) Validate() error {
-	label := "PermissionRule for tools " + pyListRepr(r.Tools)
+	label := "PermissionRule for tools " + pyfmt.ListRepr(r.Tools)
 	if !r.Decision.valid() {
-		return sdkErrorf("%s: decision must be 'allow', 'deny' or 'ask', not %s", label, pyRepr(string(r.Decision)))
+		return sdkErrorf("%s: decision must be 'allow', 'deny' or 'ask', not %s", label, pyfmt.Repr(string(r.Decision)))
 	}
 	if len(r.Tools) == 0 {
 		return sdkErrorf("%s: tools is empty, so the rule matches no tool call", label)
@@ -96,7 +99,7 @@ func (r PermissionRule) Validate() error {
 		if !strings.Contains(pattern, ".") && !strings.ContainsAny(pattern, "*?[") {
 			return sdkErrorf("%s: tools pattern %s matches no tool. Rules match the stable tool ID "+
 				"'<namespace>.<name>', not the name the model sees; for an SDK tool use '%s', or its own namespace "+
-				"if it declares one", label, pyRepr(pattern), "client."+pattern)
+				"if it declares one", label, pyfmt.Repr(pattern), "client."+pattern)
 		}
 	}
 	for _, field := range []struct {
@@ -114,10 +117,10 @@ func (r PermissionRule) Validate() error {
 
 func checkPermissionPattern(label, field, pattern string) error {
 	if pattern == "" {
-		return sdkErrorf("%s: %s pattern %s is empty", label, field, pyRepr(pattern))
+		return sdkErrorf("%s: %s pattern %s is empty", label, field, pyfmt.Repr(pattern))
 	}
 	if _, err := path.Match(pattern, ""); err != nil {
-		return sdkErrorf("%s: %s pattern %s is not a valid glob pattern", label, field, pyRepr(pattern))
+		return sdkErrorf("%s: %s pattern %s is not a valid glob pattern", label, field, pyfmt.Repr(pattern))
 	}
 	return nil
 }
@@ -125,7 +128,7 @@ func checkPermissionPattern(label, field, pattern string) error {
 // Validate checks the default and each rule.
 func (p PermissionPolicy) Validate() error {
 	if !p.Default.valid() {
-		return sdkErrorf("PermissionPolicy default must be 'allow', 'deny' or 'ask', not %s", pyRepr(string(p.Default)))
+		return sdkErrorf("PermissionPolicy default must be 'allow', 'deny' or 'ask', not %s", pyfmt.Repr(string(p.Default)))
 	}
 	for _, rule := range p.Rules {
 		if err := rule.Validate(); err != nil {
@@ -133,60 +136,6 @@ func (p PermissionPolicy) Validate() error {
 		}
 	}
 	return nil
-}
-
-// globMatch matches name against a shell glob, as Python's fnmatchcase: `*` also matches dots and slashes.
-func globMatch(pattern, name string) bool {
-	return globMatchAt(pattern, name)
-}
-
-func globMatchAt(pattern, name string) bool {
-	for len(pattern) > 0 {
-		switch pattern[0] {
-		case '*':
-			for len(pattern) > 0 && pattern[0] == '*' {
-				pattern = pattern[1:]
-			}
-			if pattern == "" {
-				return true
-			}
-			for i := 0; i <= len(name); i++ {
-				if globMatchAt(pattern, name[i:]) {
-					return true
-				}
-			}
-			return false
-		case '?':
-			if name == "" {
-				return false
-			}
-			pattern, name = pattern[1:], name[1:]
-		case '[':
-			end := strings.IndexByte(pattern[1:], ']')
-			if end < 0 || name == "" {
-				if name == "" || name[0] != '[' {
-					return false
-				}
-				pattern, name = pattern[1:], name[1:]
-				continue
-			}
-			class := pattern[1 : end+1]
-			negate := strings.HasPrefix(class, "!")
-			if negate {
-				class = class[1:]
-			}
-			if matched, _ := path.Match("["+class+"]", name[:1]); matched == negate {
-				return false
-			}
-			pattern, name = pattern[end+2:], name[1:]
-		default:
-			if name == "" || pattern[0] != name[0] {
-				return false
-			}
-			pattern, name = pattern[1:], name[1:]
-		}
-	}
-	return name == ""
 }
 
 func matchesAnyText(pattern string) bool {
@@ -236,7 +185,7 @@ func (p PermissionPolicy) AlwaysAllows(toolID string) bool {
 
 func (r PermissionRule) matchesTool(toolID string) bool {
 	for _, pattern := range r.Tools {
-		if globMatch(pattern, toolID) {
+		if harness.GlobMatch(pattern, toolID) {
 			return true
 		}
 	}

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // UnknownValue is a value of an open set, such as a status or a level, that this SDK version does not know. Go
@@ -63,7 +65,7 @@ func (DenyApproval) Decision() string { return "deny" }
 // Validate refuses a scope other than "once" or "session".
 func (a AllowApproval) Validate() error {
 	if a.Scope != "" && a.Scope != ApprovalScopeOnce && a.Scope != ApprovalScopeSession {
-		return sdkErrorf("AllowApproval scope must be 'once' or 'session', not %s", pyRepr(string(a.Scope)))
+		return sdkErrorf("AllowApproval scope must be 'once' or 'session', not %s", pyfmt.Repr(string(a.Scope)))
 	}
 	return nil
 }
@@ -114,7 +116,7 @@ func DecodeApprovalAnswer(data []byte) (ApprovalAnswer, error) {
 		deny := DenyApproval{Reason: answer.Reason}
 		return deny, deny.Validate()
 	}
-	return nil, sdkErrorf("approval decision must be 'allow' or 'deny', not %s", pyRepr(answer.Decision))
+	return nil, sdkErrorf("approval decision must be 'allow' or 'deny', not %s", pyfmt.Repr(answer.Decision))
 }
 
 // ApprovalToolKind is where an approved tool comes from: "builtin", "client", "mcp", "connector" or "plugin".
@@ -215,7 +217,7 @@ func NewSignInAnswer(connected, denied []string) (SignInAnswer, error) {
 	if len(both) > 0 {
 		slices.Sort(both)
 		return SignInAnswer{}, sdkErrorf("A sign-in answer has each source in one list at most, not %s in both",
-			pyListRepr(both))
+			pyfmt.ListRepr(both))
 	}
 	return SignInAnswer{Connected: slices.Clone(connected), Denied: slices.Clone(denied)}, nil
 }
@@ -243,11 +245,11 @@ func (a SignInAnswer) CheckAnswers(callbackID string, requests []SignInRequest) 
 	slices.Sort(unknown)
 	if len(unknown) > 0 {
 		return sdkErrorf("Sign-in %s asks for %s: the answer names %s, which it does not ask for",
-			callbackID, pyListRepr(asked), pyListRepr(unknown))
+			callbackID, pyfmt.ListRepr(asked), pyfmt.ListRepr(unknown))
 	}
 	if len(leftOut) > 0 {
 		return sdkErrorf("Sign-in %s asks for %s: the answer leaves out %s; name each source in connected or denied",
-			callbackID, pyListRepr(asked), pyListRepr(leftOut))
+			callbackID, pyfmt.ListRepr(asked), pyfmt.ListRepr(leftOut))
 	}
 	return nil
 }
@@ -290,7 +292,7 @@ func NewClientToolAnswers(defaultHandler ClientToolHandler, answers ...ClientToo
 		}
 		id := answer.tool.ToolID()
 		if _, ok := byID[id]; ok {
-			return nil, sdkErrorf("ClientToolAnswers answers %s twice", pyRepr(id))
+			return nil, sdkErrorf("ClientToolAnswers answers %s twice", pyfmt.Repr(id))
 		}
 		byID[id] = answer
 		order = append(order, id)

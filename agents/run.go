@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // The runtime entry points of Agent (Python Agent.run, start_session, session, override).
@@ -198,7 +199,7 @@ func (a *Agent) checkAnswers(config *runConfig) error {
 	for _, id := range config.onClientTool.ToolIDs() {
 		if !known[id] {
 			return sdkErrorf("ClientToolAnswers answers %s, which is not a tool of this agent, of its guardrails "+
-				"and hooks, or of its subagents", pyRepr(id))
+				"and hooks, or of its subagents", pyfmt.Repr(id))
 		}
 	}
 	return nil

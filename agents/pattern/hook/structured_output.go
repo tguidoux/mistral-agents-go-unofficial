@@ -13,6 +13,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // StructuredOutputHook validates the final answer of each turn with an output type, and asks the model to correct
@@ -103,7 +104,7 @@ func NewStructuredOutputHook[T any](opts *StructuredOutputHookOptions) (*Structu
 	if h.OnLimit != OnLimitAccept && h.OnLimit != OnLimitReject {
 		return nil, agents.NewSdkError(fmt.Sprintf("1 validation error for StructuredOutputHook\non_limit\n  "+
 			"Input should be 'accept' or 'reject' [type=literal_error, input_value=%s, input_type=str]",
-			pyRepr(h.OnLimit)))
+			pyfmt.Repr(h.OnLimit)))
 	}
 	h.Hook = &agents.Hook{
 		Name:         "StructuredOutputHook",
@@ -241,9 +242,4 @@ func failedCheck(text string, err error) string {
 		return "does not match the required JSON Schema"
 	}
 	return "does not pass a validator of the output model"
-}
-
-// pyRepr is the Python repr of a string, for messages that quote one.
-func pyRepr(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", "\\'") + "'"
 }

@@ -1,11 +1,12 @@
 package mistral
 
 import (
-	"context"
 	"math"
 	"math/rand/v2"
 	"net/http"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // RetryPolicy says which failed attempts are sent again and how long to wait in between. It mirrors the
@@ -65,10 +66,12 @@ func (p RetryPolicy) Delay(attempt int, header http.Header) (time.Duration, bool
 	return p.delay(attempt, header)
 }
 
+// delay is the Python mistralai client's backoff: initial × multiplier^attempt capped, times a 0.5–1.5 jitter;
+// a Retry-After is a floor that jitter only lengthens (as Python assembly.connectors' rate-limit wait).
 func (p RetryPolicy) delay(attempt int, header http.Header) (time.Duration, bool) {
 	spread := rand.Float64() //nolint:gosec // spreading retries, not a secret
 	if header != nil {
-		if serverDelay, ok := parseRetryAfter(header, time.Now()); ok {
+		if serverDelay, ok := retry.ParseRetryAfter(header, time.Now()); ok {
 			if p.MaxRetryAfter > 0 && serverDelay > p.MaxRetryAfter {
 				return 0, false
 			}
@@ -85,19 +88,4 @@ func (p RetryPolicy) delay(attempt int, header http.Header) (time.Duration, bool
 		backoff = float64(p.MaxBackoff)
 	}
 	return time.Duration(backoff * (0.5 + spread)), true
-}
-
-// sleep waits for d or until ctx is done.
-func sleep(ctx context.Context, d time.Duration) error {
-	if d <= 0 {
-		return ctx.Err()
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }

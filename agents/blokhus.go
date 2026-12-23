@@ -3,6 +3,8 @@ package agents
 import (
 	"path"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // BlokhusSandbox is a sandbox Mistral runs for each session as a Blokhus microVM. Experimental. It works as
@@ -56,10 +58,10 @@ func NewBlokhusSandbox(options BlokhusSandboxOptions) (*BlokhusSandbox, error) {
 	for _, volume := range options.Volumes {
 		if volume.Volume == "" || len(volume.Volume) > 255 || strings.Contains(volume.Volume, "/") ||
 			volume.Volume != strings.TrimSpace(volume.Volume) {
-			return nil, NewSdkError("BlokhusVolume takes a volume name, not " + pyRepr(volume.Volume))
+			return nil, NewSdkError("BlokhusVolume takes a volume name, not " + pyfmt.Repr(volume.Volume))
 		}
 		if !strings.HasPrefix(volume.Path, "/") || path.Clean(volume.Path) != volume.Path || volume.Path == "/" {
-			return nil, NewSdkError("BlokhusVolume mounts at an absolute, normalized path below /, not " + pyRepr(volume.Path))
+			return nil, NewSdkError("BlokhusVolume mounts at an absolute, normalized path below /, not " + pyfmt.Repr(volume.Path))
 		}
 		if volume.Ref == "" {
 			volume.Ref = "main"

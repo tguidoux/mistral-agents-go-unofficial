@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
@@ -181,7 +183,7 @@ func (p *projection) Session() sessionView { return p.state() }
 
 func invalidCursor(cursor, sessionID string) error {
 	return agents.NewInvalidCursorError(fmt.Sprintf("after=%s is not an event cursor of session %s: pass a "+
-		"cursor this session gave, or after=None", pyRepr(cursor), sessionID), &cursor)
+		"cursor this session gave, or after=None", pyfmt.Repr(cursor), sessionID), &cursor)
 }
 
 // relayedEvent is the SDK event that carries item, with the transport's id. A frame that yields several
@@ -451,8 +453,9 @@ func (b *lostStreamBudget) recordFailure(err error) time.Duration {
 	return b.lostSince.Add(b.budget).Sub(now)
 }
 
+// waitBeforeRetry doubles the delay up to streamReconnectMax, as Python _LostStreamBudget.wait_before_retry.
 func (b *lostStreamBudget) waitBeforeRetry(ctx context.Context, remaining time.Duration) error {
-	err := sleepContext(ctx, min(b.delay, remaining))
+	err := retry.Sleep(ctx, min(b.delay, remaining))
 	b.delay = min(b.delay*2, streamReconnectMax)
 	return err
 }

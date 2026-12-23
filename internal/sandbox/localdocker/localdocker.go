@@ -178,8 +178,8 @@ func (s *Sandbox) Start(ctx context.Context, identity sandbox.ProvisioningIdenti
 		sandboxID = "agents-sdk-local-" + hex.EncodeToString(digest[:])[:20]
 	}
 	home, _ := os.UserHomeDir()
-	hostWorkspace := filepath.Join(home, ".cache", "mistral-vibe-harness-local-docker", stableSlug(sandboxID))
-	containerName := "vibe-harness-local-" + stableSlug(sandboxID)
+	hostWorkspace := filepath.Join(home, ".cache", "mistral-vibe-harness-local-docker", sandbox.StableSlug(sandboxID))
+	containerName := "vibe-harness-local-" + sandbox.StableSlug(sandboxID)
 	s.mu.Unlock()
 	if err := os.MkdirAll(hostWorkspace, 0o755); err != nil {
 		return err
@@ -371,7 +371,7 @@ func (s *Sandbox) ResolveFilesRoot(namespace string) (string, bool) {
 	if sandbox.PreviousFilesFolder(normalized) == normalized {
 		return normalized, true
 	}
-	return sandbox.FilesRoot + "/" + stableSlug(normalized), true
+	return sandbox.FilesRoot + "/" + sandbox.StableSlug(normalized), true
 }
 
 // WriteFiles puts the files of source under root in the container.
@@ -718,26 +718,6 @@ func envPairs(env map[string]string) []string {
 		pairs = append(pairs, key+"="+value)
 	}
 	return pairs
-}
-
-func stableSlug(raw string) string {
-	safe := make([]byte, 0, len(raw))
-	for _, r := range []byte(raw) {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.' {
-			safe = append(safe, r)
-		} else {
-			safe = append(safe, '-')
-		}
-	}
-	name := strings.Trim(string(safe), "-_.")
-	if len(name) > 48 {
-		name = name[:48]
-	}
-	if name == "" {
-		name = "sandbox"
-	}
-	digest := sha256.Sum256([]byte(raw))
-	return name + "-" + hex.EncodeToString(digest[:])[:8]
 }
 
 // startBackground starts a command the container keeps running.

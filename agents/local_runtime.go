@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // LocalRuntime is the in-process host of local sessions (Python agents.local_runtime / LocalRuntime). Agents that
@@ -172,7 +173,7 @@ func checkListParams(params ListSessionsParams) error {
 			return NewSdkError("scope='tree' needs root, and takes no parent")
 		}
 	default:
-		return sdkErrorf("scope must be 'roots', 'children' or 'tree', not %s", pyRepr(string(params.Scope)))
+		return sdkErrorf("scope must be 'roots', 'children' or 'tree', not %s", pyfmt.Repr(string(params.Scope)))
 	}
 	if params.Limit < 0 {
 		return NewSdkError("limit must be greater than 0")

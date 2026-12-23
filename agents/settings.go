@@ -6,6 +6,8 @@ import (
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Settings mirror vibe_agents.session_workflow.agent_settings: an agent as data, which the control plane stores
@@ -344,7 +346,7 @@ func (s *MistralSandboxSettings) validate() error {
 
 func (u *UnknownSandboxSettings) validate() error {
 	if slices.Contains([]string{"none", "bashkit", "mistral"}, u.Kind) {
-		return sdkErrorf("%s is a known kind", pyRepr(u.Kind))
+		return sdkErrorf("%s is a known kind", pyfmt.Repr(u.Kind))
 	}
 	return nil
 }
@@ -596,7 +598,7 @@ func (g *SessionGitProviderIntegration) UnmarshalJSON(data []byte) error {
 	var all string
 	if json.Unmarshal(decoded.Resources, &all) == nil {
 		if all != "all" {
-			return fmt.Errorf(`resources takes a list or "all", not %s`, pyRepr(all))
+			return fmt.Errorf(`resources takes a list or "all", not %s`, pyfmt.Repr(all))
 		}
 		g.AllResources = true
 		return nil

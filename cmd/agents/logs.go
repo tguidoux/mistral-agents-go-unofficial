@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // maxFieldLength is how long a field of a log line may be: one structured record must stay one readable line.
@@ -30,7 +31,7 @@ func newLogsCommand() *cobra.Command {
 			if level != "" {
 				parsed, ok := app.ParseLevel(level)
 				if !ok {
-					return fail(fmt.Sprintf("Unknown level %s: use debug, info, warning or error.", pyRepr(level)))
+					return fail(fmt.Sprintf("Unknown level %s: use debug, info, warning or error.", pyfmt.Repr(level)))
 				}
 				minimum = &parsed
 			}

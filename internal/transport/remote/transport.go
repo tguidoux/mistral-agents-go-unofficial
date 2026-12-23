@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
@@ -130,7 +131,7 @@ func (t *Transport) Open(ctx context.Context, _ *agents.Agent, sessionID string)
 		return agents.NewAgentsError("Remote Session transport is closed")
 	}
 	if !isUUID(sessionID) {
-		return agents.NewSdkError(fmt.Sprintf("Remote Session id must be a UUID: %s", pyRepr(sessionID)))
+		return agents.NewSdkError(fmt.Sprintf("Remote Session id must be a UUID: %s", pyfmt.Repr(sessionID)))
 	}
 	// The handle that calls Open keeps this transport, so the session it opens is bound here.
 	t.mu.Lock()

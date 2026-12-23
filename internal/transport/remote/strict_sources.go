@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // AGENTS_SDK_STRICT_SOURCES: raise at session start when an MCP server or a connector cannot be used (Python
@@ -101,7 +102,7 @@ func (t *Transport) raiseIfSourcesLeftOut(ctx context.Context, projection *proje
 	cancelErr := t.Cancel(ctx, t.sessionID)
 	if cancelErr != nil {
 		return agents.NewSourcesLeftOutError(err.Error() + fmt.Sprintf(" Session %s could not be cancelled: %v. To end "+
-			"it: session(%s).Cancel().", t.sessionID, cancelErr, pyRepr(t.sessionID)))
+			"it: session(%s).Cancel().", t.sessionID, cancelErr, pyfmt.Repr(t.sessionID)))
 	}
 	return err
 }

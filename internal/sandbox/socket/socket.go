@@ -288,16 +288,9 @@ func (s *Sandbox) runUploadStep(ctx context.Context, command string) error {
 	}
 	if result.ExitCode != 0 {
 		return &Error{Message: fmt.Sprintf("writing files into the sandbox failed: %s",
-			firstNonEmpty(result.Stderr, result.Stdout))}
+			sandbox.FirstNonEmpty(result.Stderr, result.Stdout))}
 	}
 	return nil
-}
-
-func firstNonEmpty(first, second string) string {
-	if first != "" {
-		return first
-	}
-	return second
 }
 
 // call sends one request to the caller; every failure is an *Error.

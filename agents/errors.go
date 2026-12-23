@@ -4,9 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // The SDK's errors mirror the Python exception hierarchy of vibe_agents.sdk.authoring.errors.
@@ -94,7 +95,7 @@ type UnsupportedAgentFeatureError struct {
 // NewUnsupportedAgentFeatureError returns an UnsupportedAgentFeatureError for feature.
 func NewUnsupportedAgentFeatureError(feature, reason string) *UnsupportedAgentFeatureError {
 	return &UnsupportedAgentFeatureError{
-		SdkError: *sdkErrorf("Unsupported Agents SDK feature %s: %s", pyRepr(feature), reason),
+		SdkError: *sdkErrorf("Unsupported Agents SDK feature %s: %s", pyfmt.Repr(feature), reason),
 		Feature:  feature,
 		Reason:   reason,
 	}
@@ -178,7 +179,7 @@ type SessionIdempotencyConflictError struct {
 // NewSessionIdempotencyConflictError returns a SessionIdempotencyConflictError for key.
 func NewSessionIdempotencyConflictError(key string) *SessionIdempotencyConflictError {
 	return &SessionIdempotencyConflictError{
-		AgentsError:    AgentsError{Message: fmt.Sprintf("Idempotency key %s was reused with different input", pyRepr(key))},
+		AgentsError:    AgentsError{Message: fmt.Sprintf("Idempotency key %s was reused with different input", pyfmt.Repr(key))},
 		IdempotencyKey: key,
 	}
 }
@@ -261,7 +262,7 @@ type UnsupportedSessionProcedureError struct {
 func NewUnsupportedSessionProcedureError(method, backend, reason string) *UnsupportedSessionProcedureError {
 	return &UnsupportedSessionProcedureError{
 		AgentsError: AgentsError{Message: fmt.Sprintf(
-			"Session procedure %s is unsupported by backend %s: %s", pyRepr(method), pyRepr(backend), reason)},
+			"Session procedure %s is unsupported by backend %s: %s", pyfmt.Repr(method), pyfmt.Repr(backend), reason)},
 		Method:  method,
 		Backend: backend,
 		Reason:  reason,
@@ -292,9 +293,9 @@ type MistralConnectorNotFoundError struct {
 
 // NewMistralConnectorNotFoundError returns a MistralConnectorNotFoundError for name.
 func NewMistralConnectorNotFoundError(name string, closeMatches ...string) *MistralConnectorNotFoundError {
-	message := fmt.Sprintf("No Mistral connector is named %s.", pyRepr(name))
+	message := fmt.Sprintf("No Mistral connector is named %s.", pyfmt.Repr(name))
 	if len(closeMatches) > 0 {
-		message += fmt.Sprintf(" Did you mean %s?", pyJoinRepr(closeMatches, " or "))
+		message += fmt.Sprintf(" Did you mean %s?", pyfmt.JoinRepr(closeMatches, " or "))
 	}
 	return &MistralConnectorNotFoundError{
 		AgentsError:   AgentsError{Message: message},
@@ -426,7 +427,7 @@ func NewSessionStartupTimeoutError(sessionID string, timeout time.Duration) *Ses
 		OutcomeUnknownError: *NewOutcomeUnknownError(fmt.Sprintf(
 			"Session %s was created, but readiness was not observed within %s seconds; attach again with "+
 				"agent.session(%s) instead of starting another",
-			sessionID, pyFormatG(timeout.Seconds()), pyRepr(sessionID)), ""),
+			sessionID, pyfmt.FormatG(timeout.Seconds()), pyfmt.Repr(sessionID)), ""),
 		SessionID: sessionID,
 		Timeout:   timeout,
 	}
@@ -449,7 +450,7 @@ func NewObservationLost(sessionID string, cursor *string) *ObservationLost {
 	return &ObservationLost{
 		AgentsError: AgentsError{Message: fmt.Sprintf(
 			"Lost the events of session %s, or its subagents' callbacks, after cursor %s; the session keeps running",
-			sessionID, pyOptionalRepr(cursor))},
+			sessionID, pyfmt.OptionalRepr(cursor))},
 		SessionID: sessionID,
 		Cursor:    cursor,
 	}
@@ -513,12 +514,8 @@ func NewAPIStatusError(message string, statusCode int, header http.Header, body 
 }
 
 func retryAfter(header http.Header) (time.Duration, bool) {
-	value := header.Get("Retry-After")
-	if value == "" || strings.TrimLeft(value, "0123456789") != "" {
-		return 0, false
-	}
-	seconds, err := strconv.ParseInt(value, 10, 64)
-	if err != nil {
+	seconds, ok := retry.RetryAfterSeconds(header)
+	if !ok {
 		return 0, false
 	}
 	return time.Duration(seconds) * time.Second, true

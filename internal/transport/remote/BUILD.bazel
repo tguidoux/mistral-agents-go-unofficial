@@ -24,6 +24,8 @@ mag_go_library(
     deps = [
         "//agents:go_default_library",
         "//internal/agentsclient:go_default_library",
+        "//internal/pyfmt:go_default_library",
+        "//internal/retry:go_default_library",
         "//internal/sessionsclient:go_default_library",
         "//internal/vibehttp:go_default_library",
     ],

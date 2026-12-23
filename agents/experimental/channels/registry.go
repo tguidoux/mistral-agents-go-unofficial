@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // The class registry (Python _class_registry.py): every concrete Inbound and Outbound class a worker can rebuild a
@@ -187,7 +189,7 @@ func Rebuild(form ClassInbound, agentName string) (Inbound, error) {
 	factory := lookupInbound(form.ClassPath)
 	if factory == nil {
 		return nil, NewInboundError(CodeUnknownClass, fmt.Sprintf("No inbound class %s on this worker: register it "+
-			"with channels.RegisterInbound, in a package the agent's code imports.", pyRepr(form.ClassPath)), "")
+			"with channels.RegisterInbound, in a package the agent's code imports.", pyfmt.Repr(form.ClassPath)), "")
 	}
 	return factory(form.Fields, agentName)
 }
@@ -197,7 +199,7 @@ func RebuildOutbound(form ClassOutbound) (Outbound, error) {
 	factory := lookupOutbound(form.ClassPath)
 	if factory == nil {
 		return nil, NewOutboundError(CodeUnknownClass, fmt.Sprintf("No outbound class %s on this worker: register it "+
-			"with channels.RegisterOutbound, in a package the agent's code imports.", pyRepr(form.ClassPath)), "")
+			"with channels.RegisterOutbound, in a package the agent's code imports.", pyfmt.Repr(form.ClassPath)), "")
 	}
 	return factory(form.Fields)
 }

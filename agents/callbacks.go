@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Callback contexts mirror vibe_agents.sdk.authoring.contracts (CallbackSession, CallbackContext,
@@ -384,12 +386,12 @@ func checkedMatchTools(value []string, owner string) ([]string, error) {
 		namespace, name, found := cutDot(entry)
 		if !found || namespace == "" || name == "" {
 			return nil, sdkErrorf("%s names %s, which is not a tool ID: a tool ID is `<namespace>.<name>`, as "+
-				"PreToolCall.tool_id gives it, such as %s for your own tool", label, pyRepr(entry), pyRepr("client."+entry))
+				"PreToolCall.tool_id gives it, such as %s for your own tool", label, pyfmt.Repr(entry), pyfmt.Repr("client."+entry))
 		}
 		if !isProgrammaticIdentifier(namespace) {
 			return nil, sdkErrorf("%s names %s: a namespace holds letters, digits, _ and $ and starts with no digit, "+
 				"as PreToolCall.tool_id gives it, such as 'my_server.*' for an MCP server named 'my-server' and "+
-				"'_1password.*' for one named '1password'", label, pyRepr(entry))
+				"'_1password.*' for one named '1password'", label, pyfmt.Repr(entry))
 		}
 		parts := []string{name}
 		if namespace == "builtin" {
@@ -398,16 +400,16 @@ func checkedMatchTools(value []string, owner string) ([]string, error) {
 		if name != "*" && !allIdentifiers(parts) {
 			if containsRune(name, '*') {
 				return nil, sdkErrorf("%s names %s: give an exact tool ID or a whole namespace such as 'github.*'",
-					label, pyRepr(entry))
+					label, pyfmt.Repr(entry))
 			}
 			return nil, sdkErrorf("%s names %s: a tool name holds letters, digits, _ and $ and starts with no digit, "+
 				"as PreToolCall.tool_id gives it, such as 'my_server.fetch_data' for an MCP tool named 'fetch.data'",
-				label, pyRepr(entry))
+				label, pyfmt.Repr(entry))
 		}
 	}
 	unique := slices.Compact(slices.Sorted(slices.Values(value)))
 	if len(unique) != len(value) {
-		return nil, sdkErrorf("%s names a tool twice: %s", label, pyListRepr(value))
+		return nil, sdkErrorf("%s names a tool twice: %s", label, pyfmt.ListRepr(value))
 	}
 	return slices.Clone(value), nil
 }

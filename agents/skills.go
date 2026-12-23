@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Skills mirror vibe_agents.sdk.authoring.skills and contracts (LocalSkillBundle, LocalSkillFile).
@@ -157,21 +159,21 @@ func (s *SandboxWorkspaceSkills) normalize() error {
 
 func normalizedRelativePath(p string) (string, error) {
 	if p == "" || strings.ContainsAny(p, "\x00\\") || strings.HasPrefix(p, "/") {
-		return "", sdkErrorf("file path must be relative to the root: %s", pyRepr(p))
+		return "", sdkErrorf("file path must be relative to the root: %s", pyfmt.Repr(p))
 	}
 	if slices.Contains(strings.Split(p, "/"), "..") {
-		return "", sdkErrorf("file path must stay under the root: %s", pyRepr(p))
+		return "", sdkErrorf("file path must stay under the root: %s", pyfmt.Repr(p))
 	}
 	normalized := path.Clean(p)
 	if normalized == "" || normalized == "." {
-		return "", sdkErrorf("file path must name a file: %s", pyRepr(p))
+		return "", sdkErrorf("file path must name a file: %s", pyfmt.Repr(p))
 	}
 	return normalized, nil
 }
 
 func normalizedSandboxRoot(root string) (string, error) {
 	if strings.Contains(root, "\x00") || !strings.HasPrefix(root, "/") || slices.Contains(strings.Split(root, "/"), "..") {
-		return "", sdkErrorf("sandbox root must be an absolute path without '..': %s", pyRepr(root))
+		return "", sdkErrorf("sandbox root must be an absolute path without '..': %s", pyfmt.Repr(root))
 	}
 	normalized := "/" + strings.TrimLeft(path.Clean(root), "/")
 	if normalized == "/" {

@@ -12,6 +12,7 @@ import (
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
 	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Agent mirrors vibe_agents.sdk.authoring.agent.Agent: the declaration of an agent, which the runtime phase runs.
@@ -291,17 +292,17 @@ func WithOutputType[T any]() Option {
 	}
 }
 
-// outputSchemaOf is T's JSON Schema as an output type, or the SdkError Python's checked_output_type raises for a
-// type that is not a model (an object).
+// outputSchemaOf is T's JSON Schema as an output type, or an SdkError for a type whose schema is not an object
+// (Python checked_output_type, which asks for a Pydantic model; Go asks for a struct).
 func outputSchemaOf[T any]() (json.RawMessage, error) {
 	schema, err := JSONSchemaOf[T]()
 	if err != nil {
-		return nil, sdkErrorf("output_type must be a Pydantic model class, not %T: wrap the shape in a model, such "+
-			"as `class Answer(BaseModel): items: list[str]` (%v)", *new(T), err)
+		return nil, sdkErrorf("output_type must be a struct, not %T: wrap the shape in a struct, such "+
+			"as `type Answer struct{ Items []string }` (%v)", *new(T), err)
 	}
 	if schema["type"] != "object" {
-		return nil, sdkErrorf("output_type must be a Pydantic model class, not %s: wrap the shape in a model, such "+
-			"as `class Answer(BaseModel): items: list[str]`", typeLabel[T]())
+		return nil, sdkErrorf("output_type must be a struct, not %s: wrap the shape in a struct, such "+
+			"as `type Answer struct{ Items []string }`", typeLabel[T]())
 	}
 	return json.Marshal(schema)
 }
@@ -311,7 +312,7 @@ func WithOutputSchema(schema json.RawMessage) Option {
 	return func(c *agentConfig) error {
 		var decoded map[string]any
 		if err := json.Unmarshal(schema, &decoded); err != nil || decoded["type"] != "object" {
-			return NewSdkError("output_type must be a Pydantic model class: the output schema must be a JSON " +
+			return NewSdkError("output_type must be a struct: the output schema must be a JSON " +
 				"Schema of an object")
 		}
 		c.agent.outputSchema = slices.Clone(schema)
@@ -505,7 +506,7 @@ func (a *Agent) rebuilt(copied *Agent, err error) (*Agent, error) {
 }
 
 func (a *Agent) validate(c *agentConfig) error {
-	label := "Agent " + pyRepr(a.name)
+	label := "Agent " + pyfmt.Repr(a.name)
 	if err := a.validateExperimental(); err != nil {
 		return err
 	}
@@ -517,7 +518,7 @@ func (a *Agent) validate(c *agentConfig) error {
 	}
 	if strings.Contains(a.name, ".") && !c.handleName {
 		return sdkErrorf("Agent name %s is reserved by the platform: names that contain '.' belong to platform "+
-			"agents. Choose another name.", pyRepr(a.name))
+			"agents. Choose another name.", pyfmt.Repr(a.name))
 	}
 	if a.maxIterations != nil && *a.maxIterations <= 0 {
 		return NewSdkError("Agent max_iterations must be greater than 0; omit it for no limit")
@@ -545,8 +546,8 @@ func (a *Agent) validate(c *agentConfig) error {
 		a.providerSet = true
 	}
 	if a.completion != nil && a.completion.CompletionModel() != a.model {
-		return sdkErrorf("completion.model %s must match Agent.model %s", pyRepr(a.completion.CompletionModel()),
-			pyRepr(a.model))
+		return sdkErrorf("completion.model %s must match Agent.model %s", pyfmt.Repr(a.completion.CompletionModel()),
+			pyfmt.Repr(a.model))
 	}
 	if a.firstOutputTimeoutSeconds != nil && *a.firstOutputTimeoutSeconds <= 0 {
 		return NewSdkError("first_output_timeout_seconds: Input should be greater than 0")
@@ -661,7 +662,7 @@ func (a *Agent) validateHarness(c *agentConfig) error {
 		if !origin.WorkerEnv && !slices.Contains(readBySandbox, name) {
 			return sdkErrorf("Secret %s is a MistralSecret without worker_env=True that no agents.HeaderBinding of "+
 				"a MistralSandbox names; set worker_env=True to give it to the worker, or name it in a HeaderBinding",
-				pyRepr(name))
+				pyfmt.Repr(name))
 		}
 	}
 	bound, err := bindSecretOrigins(a.sandbox, a.secrets)
@@ -713,7 +714,7 @@ func (a *Agent) validateHarness(c *agentConfig) error {
 
 // checkAgent runs the checks that span the agent's arguments (Python check_agent).
 func (a *Agent) checkAgent() error {
-	if err := checkTemperature(a.temperature, "Agent "+pyRepr(a.name)); err != nil {
+	if err := checkTemperature(a.temperature, "Agent "+pyfmt.Repr(a.name)); err != nil {
 		return err
 	}
 	resolved := a.builtins.resolve()
@@ -732,7 +733,7 @@ func (a *Agent) checkAgent() error {
 			}
 		}
 		if !resolved.skills && (len(a.skills) > 0 || len(a.workspaceSkills) > 0 || a.skillDiscovery != nil) {
-			return NewSdkError(builtinsMessage("Agent "+pyRepr(a.name), []string{"skills"}, "skills", false))
+			return NewSdkError(builtinsMessage("Agent "+pyfmt.Repr(a.name), []string{"skills"}, "skills", false))
 		}
 	}
 	hasConnectors := a.hasHarness && (len(a.connectors) > 0 || a.connectorDiscovery != nil)
@@ -749,17 +750,17 @@ func checkKeyedInstructions(instructions KeyedInstructions, owner string) error 
 		key, content := instruction.Key, instruction.Content
 		switch {
 		case key == "":
-			issues = append(issues, fmt.Sprintf("%s: key: String should have at least 1 character", pyRepr(key)))
+			issues = append(issues, fmt.Sprintf("%s: key: String should have at least 1 character", pyfmt.Repr(key)))
 		case len(key) > 128:
-			issues = append(issues, fmt.Sprintf("%s: key: String should have at most 128 characters", pyRepr(key)))
+			issues = append(issues, fmt.Sprintf("%s: key: String should have at most 128 characters", pyfmt.Repr(key)))
 		case !instructionsKey.MatchString(key):
-			issues = append(issues, fmt.Sprintf("%s: key: String should match pattern '^[A-Za-z0-9._:-]+$'", pyRepr(key)))
+			issues = append(issues, fmt.Sprintf("%s: key: String should match pattern '^[A-Za-z0-9._:-]+$'", pyfmt.Repr(key)))
 		case strings.HasPrefix(strings.ToLower(key), "core.") || strings.HasPrefix(strings.ToLower(key), "core:"):
 			issues = append(issues, fmt.Sprintf("%s: key: Value error, instructions keys starting with 'core.' or "+
-				"'core:', in any letter case, are reserved for the harness", pyRepr(key)))
+				"'core:', in any letter case, are reserved for the harness", pyfmt.Repr(key)))
 		}
 		if strings.TrimSpace(content) == "" {
-			issues = append(issues, fmt.Sprintf("%s: content: String should match pattern '\\S'", pyRepr(key)))
+			issues = append(issues, fmt.Sprintf("%s: content: String should match pattern '\\S'", pyfmt.Repr(key)))
 		}
 	}
 	if len(issues) > 0 {
@@ -921,5 +922,5 @@ func (a *Agent) ProgramTimeoutSeconds() *float64 { return clonePointer(a.program
 
 // String names the agent.
 func (a *Agent) String() string {
-	return fmt.Sprintf("Agent(name=%s, model=%s)", pyRepr(a.name), pyRepr(a.model))
+	return fmt.Sprintf("Agent(name=%s, model=%s)", pyfmt.Repr(a.name), pyfmt.Repr(a.model))
 }

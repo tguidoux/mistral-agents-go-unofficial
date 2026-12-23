@@ -5,6 +5,8 @@ mag_go_library(
     srcs = [
         "bashkit.go",
         "exec.go",
+        "exec_fs.go",
+        "exec_text.go",
         "fs.go",
         "interp.go",
     ],

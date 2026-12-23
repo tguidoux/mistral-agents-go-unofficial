@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -222,7 +223,7 @@ func (t *Thread) OnAnswer(ctx channels.OutboundContext, callback agents.OpenCall
 		return nil, nil
 	}
 	user := clickUser(event.Body)
-	if len(t.AllowedUsers) > 0 && !contains(t.AllowedUsers, user) {
+	if len(t.AllowedUsers) > 0 && !slices.Contains(t.AllowedUsers, user) {
 		return nil, nil
 	}
 	switch clickValue(event.Body) {
@@ -250,15 +251,6 @@ func clickValue(body map[string]any) string {
 	action, _ := actions[0].(map[string]any)
 	value, _ := action["value"].(string)
 	return value
-}
-
-func contains(values []string, value string) bool {
-	for _, v := range values {
-		if v == value {
-			return true
-		}
-	}
-	return false
 }
 
 func (t *Thread) api() SlackAPI {

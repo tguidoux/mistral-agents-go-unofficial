@@ -3,368 +3,76 @@ package bashkit
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
-	"path"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/interp"
 )
 
-// execHandler runs the commands of the virtual bash. The sandbox has no binaries, so the commands the tools and
-// the SDK's helpers need are built in; any other command fails as "not found", as it would on a host without it.
+// command is one run of a built-in command: the interpreter, the command's name and its streams.
+type command struct {
+	i      *Interpreter
+	ctx    context.Context
+	name   string
+	stdin  io.Reader
+	out    io.Writer
+	errOut io.Writer
+}
+
+// builtinFunc runs a built-in command on its operands.
+type builtinFunc func(c *command, operands []string) error
+
+// builtins are the commands the virtual bash implements itself. The sandbox has no binaries, so the commands the
+// tools and the SDK's helpers need are built in.
+var builtins = map[string]builtinFunc{
+	// exec_fs.go
+	"cat": runCat, "ls": runLs, "mkdir": runMkdir, "touch": runTouch, "rm": runRm, "cp": runCp, "mv": runMv,
+	"basename": runBasename, "dirname": runDirname,
+	// exec_text.go
+	"head": runHead, "tail": runTail, "wc": runWc, "sha256sum": runSha256sum, "shasum": runShasum,
+	"base64": runBase64, "seq": runSeq, "tr": runTr, "sort": runSort, "cut": runCut,
+	"grep": func(c *command, operands []string) error { return builtinGrep(operands, c.i, c.out, c.errOut) },
+	"sed":  func(c *command, operands []string) error { return builtinSed(operands, c.i, c.out, c.errOut) },
+}
+
+// execHandler runs the commands of the virtual bash; any command outside builtins fails as "not found", as it
+// would on a host without it.
 func (i *Interpreter) execHandler(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return nil
 	}
 	hc := interp.HandlerCtx(ctx)
-	name := strings.TrimPrefix(args[0], builtinPrefix)
-	operands := args[1:]
-	out, errOut := hc.Stdout, hc.Stderr
-	abs := func(name string) string { return i.abs(name) }
-	fail := func(err error) error {
-		fmt.Fprintln(errOut, "bashkit: "+name+": "+err.Error())
-		return interp.NewExitStatus(1)
-	}
-	notFound := func() error {
-		fmt.Fprintf(errOut, "bashkit: %s: command not found\n", name)
+	c := &command{i: i, ctx: ctx, name: strings.TrimPrefix(args[0], builtinPrefix), stdin: hc.Stdin, out: hc.Stdout,
+		errOut: hc.Stderr}
+	run, ok := builtins[c.name]
+	if !ok {
+		fmt.Fprintf(c.errOut, "bashkit: %s: command not found\n", c.name)
 		return interp.NewExitStatus(127)
 	}
-	switch name {
-	case "cat":
-		for _, operand := range operands {
-			content, err := i.fs.ReadFile(abs(operand))
-			if err != nil {
-				return fail(err)
-			}
-			_, _ = out.Write(content)
-		}
-	case "ls":
-		if len(operands) == 0 {
-			operands = []string{"."}
-		}
-		status := uint8(0)
-		for _, operand := range operands {
-			names, err := i.fs.List(abs(operand))
-			if err != nil {
-				fmt.Fprintln(errOut, "ls: "+operand+": "+err.Error())
-				status = 2
-				continue
-			}
-			if len(operands) > 1 {
-				fmt.Fprintln(out, operand+":")
-			}
-			for _, name := range names {
-				fmt.Fprintln(out, name)
-			}
-		}
-		if status != 0 {
-			return interp.NewExitStatus(status)
-		}
-	case "mkdir":
-		parents := false
-		if len(operands) > 0 && operands[0] == "-p" {
-			parents = true
-			operands = operands[1:]
-		}
-		for _, operand := range operands {
-			if parents {
-				if err := i.fs.MkdirAll(abs(operand)); err != nil {
-					return fail(err)
-				}
-				continue
-			}
-			if i.fs.Exists(abs(operand)) {
-				return fail(fmt.Errorf("file exists"))
-			}
-			if err := i.fs.MkdirAll(abs(operand)); err != nil {
-				return fail(err)
-			}
-		}
-	case "touch":
-		for _, operand := range operands {
-			if !i.fs.Exists(abs(operand)) {
-				if err := i.fs.WriteFile(abs(operand), nil, 0o644); err != nil {
-					return fail(err)
-				}
-			}
-		}
-	case "rm":
-		recursive := false
-		for len(operands) > 0 && strings.HasPrefix(operands[0], "-") {
-			if strings.Contains(operands[0], "r") || strings.Contains(operands[0], "R") {
-				recursive = true
-			}
-			operands = operands[1:]
-		}
-		for _, operand := range operands {
-			var err error
-			if recursive {
-				err = i.fs.RemoveAll(abs(operand))
-			} else {
-				err = i.fs.Remove(abs(operand))
-			}
-			if err != nil {
-				return fail(err)
-			}
-		}
-	case "cp":
-		if len(operands) < 2 {
-			return fail(fmt.Errorf("missing operand"))
-		}
-		content, err := i.fs.ReadFile(abs(operands[0]))
-		if err != nil {
-			return fail(err)
-		}
-		target := abs(operands[len(operands)-1])
-		if entry, err := i.fs.Stat(target); err == nil && entry.isDir {
-			target = path.Join(target, path.Base(operands[0]))
-		}
-		if err := i.fs.WriteFile(target, content, 0o644); err != nil {
-			return fail(err)
-		}
-	case "mv":
-		if len(operands) != 2 {
-			return fail(fmt.Errorf("missing operand"))
-		}
-		content, err := i.fs.ReadFile(abs(operands[0]))
-		if err != nil {
-			return fail(err)
-		}
-		target := abs(operands[1])
-		if entry, err := i.fs.Stat(target); err == nil && entry.isDir {
-			target = path.Join(target, path.Base(operands[0]))
-		}
-		if err := i.fs.WriteFile(target, content, 0o644); err != nil {
-			return fail(err)
-		}
-		return i.fs.Remove(abs(operands[0]))
-	case "head":
-		lines, bytes_ := 10, 0
-		for len(operands) > 0 && strings.HasPrefix(operands[0], "-") {
-			flag := operands[0]
-			operands = operands[1:]
-			switch {
-			case flag == "-n" || flag == "-c":
-				// "-n 5" and "-c 2" arrive as two words.
-				if len(operands) > 0 {
-					value, _ := strconv.Atoi(operands[0])
-					operands = operands[1:]
-					if flag == "-n" {
-						lines = value
-					} else {
-						bytes_ = value
-					}
-				}
-			case strings.HasPrefix(flag, "-n"):
-				lines, _ = strconv.Atoi(strings.TrimPrefix(flag, "-n"))
-			case strings.HasPrefix(flag, "-c"):
-				bytes_, _ = strconv.Atoi(strings.TrimPrefix(flag, "-c"))
-			}
-		}
-		if len(operands) == 0 {
-			operands = []string{"-"}
-		}
-		for _, operand := range operands {
-			content, err := i.readInput(ctx, operand)
-			if err != nil {
-				return fail(err)
-			}
-			if bytes_ > 0 {
-				_, _ = out.Write(content[:min(bytes_, len(content))])
-			} else {
-				_, _ = out.Write(headLines(content, lines))
-			}
-		}
-	case "tail":
-		lines, fromByte := 10, 0
-		for len(operands) > 0 && strings.HasPrefix(operands[0], "-") {
-			flag := operands[0]
-			operands = operands[1:]
-			switch {
-			case flag == "-n" || flag == "-c":
-				if len(operands) > 0 {
-					value, _ := strconv.Atoi(operands[0])
-					operands = operands[1:]
-					if flag == "-n" {
-						lines = value
-					} else {
-						fromByte = value
-					}
-				}
-			case strings.HasPrefix(flag, "-n"):
-				lines, _ = strconv.Atoi(strings.TrimPrefix(flag, "-n"))
-			case strings.HasPrefix(flag, "-c"):
-				fromByte, _ = strconv.Atoi(strings.TrimPrefix(flag, "-c"))
-			}
-		}
-		if len(operands) == 0 {
-			operands = []string{"-"}
-		}
-		for _, operand := range operands {
-			content, err := i.readInput(ctx, operand)
-			if err != nil {
-				return fail(err)
-			}
-			if fromByte > 0 {
-				_, _ = out.Write(content[min(fromByte-1, len(content)):])
-			} else {
-				_, _ = out.Write(tailLines(content, lines))
-			}
-		}
-	case "wc":
-		for len(operands) > 0 && strings.HasPrefix(operands[0], "-") {
-			operands = operands[1:]
-		}
-		if len(operands) == 0 {
-			operands = []string{"-"}
-		}
-		for _, operand := range operands {
-			content, err := i.readInput(ctx, operand)
-			if err != nil {
-				return fail(err)
-			}
-			label := operand
-			if operand == "-" {
-				label = ""
-			}
-			fmt.Fprintf(out, "%d %d %d %s\n", countLines(content),
-				len(strings.Fields(string(content))), len(content), label)
-		}
-	case "sha256sum":
-		if len(operands) == 0 {
-			operands = []string{"-"}
-		}
-		for _, operand := range operands {
-			content, err := i.readInput(ctx, operand)
-			if err != nil {
-				return fail(err)
-			}
-			fmt.Fprintf(out, "%s  %s\n", hashHex(content), operand)
-		}
-	case "shasum":
-		if len(operands) > 0 && operands[0] == "-a" {
-			operands = operands[2:]
-		}
-		if len(operands) == 0 {
-			operands = []string{"-"}
-		}
-		for _, operand := range operands {
-			content, err := i.readInput(ctx, operand)
-			if err != nil {
-				return fail(err)
-			}
-			fmt.Fprintf(out, "%s  %s\n", hashHex(content), operand)
-		}
-	case "base64":
-		decode := false
-		for len(operands) > 0 && strings.HasPrefix(operands[0], "-") {
-			if operands[0] == "-d" || operands[0] == "--decode" {
-				decode = true
-			}
-			operands = operands[1:]
-		}
-		content, err := i.readInput(ctx, strings.Join(operands, " "))
-		if err != nil {
-			return fail(err)
-		}
-		if decode {
-			decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(content)))
-			if err != nil {
-				return fail(err)
-			}
-			_, _ = out.Write(decoded)
-		} else {
-			fmt.Fprintln(out, base64.StdEncoding.EncodeToString(content))
-		}
-	case "grep":
-		if err := builtinGrep(operands, i, out, errOut); err != nil {
-			return err
-		}
-	case "sed":
-		if err := builtinSed(operands, i, out, errOut); err != nil {
-			return err
-		}
-	case "seq":
-		start, end, step := 1, 1, 1
-		switch len(operands) {
-		case 1:
-			end, _ = strconv.Atoi(operands[0])
-		case 2:
-			start, _ = strconv.Atoi(operands[0])
-			end, _ = strconv.Atoi(operands[1])
-		case 3:
-			start, _ = strconv.Atoi(operands[0])
-			step, _ = strconv.Atoi(operands[1])
-			end, _ = strconv.Atoi(operands[2])
-		}
-		if step == 0 {
-			step = 1
-		}
-		for n := start; (step > 0 && n <= end) || (step < 0 && n >= end); n += step {
-			fmt.Fprintln(out, n)
-		}
-	case "tr":
-		if len(operands) < 2 {
-			return fail(fmt.Errorf("missing operand"))
-		}
-		content, _ := io.ReadAll(hc.Stdin)
-		fmt.Fprint(out, translate(string(content), operands[0], operands[1]))
-	case "sort":
-		content, _ := io.ReadAll(hc.Stdin)
-		lines := strings.Split(strings.TrimSuffix(string(content), "\n"), "\n")
-		sort.Strings(lines)
-		for _, line := range lines {
-			fmt.Fprintln(out, line)
-		}
-	case "cut":
-		content, _ := io.ReadAll(hc.Stdin)
-		field, delimiter := 1, "\t"
-		for n := 0; n < len(operands); n++ {
-			switch {
-			case strings.HasPrefix(operands[n], "-d"):
-				delimiter = strings.TrimPrefix(operands[n], "-d")
-			case strings.HasPrefix(operands[n], "-f"):
-				field, _ = strconv.Atoi(strings.TrimPrefix(operands[n], "-f"))
-			}
-		}
-		for _, line := range strings.Split(strings.TrimSuffix(string(content), "\n"), "\n") {
-			parts := strings.Split(line, delimiter)
-			if field >= 1 && field <= len(parts) {
-				fmt.Fprintln(out, parts[field-1])
-			}
-		}
-	case "basename":
-		for _, operand := range operands {
-			fmt.Fprintln(out, path.Base(operand))
-		}
-	case "dirname":
-		for _, operand := range operands {
-			fmt.Fprintln(out, path.Dir(operand))
-		}
-	case "command_not_found_handle":
-		return notFound()
-	default:
-		return notFound()
-	}
-	return nil
+	return run(c, args[1:])
 }
 
 // isBuiltinCommand reports whether name is a command the virtual bash implements itself, which the interpreter
 // must not answer with its own builtin.
 func isBuiltinCommand(name string) bool {
-	switch name {
-	case "cat", "ls", "mkdir", "touch", "rm", "cp", "mv", "head", "tail", "wc", "sha256sum", "shasum", "base64",
-		"grep", "sed", "seq", "tr", "sort", "cut", "basename", "dirname":
-		return true
-	}
-	return false
+	_, ok := builtins[name]
+	return ok
 }
+
+func (c *command) abs(name string) string { return c.i.abs(name) }
+
+// fail reports err on standard error and exits with status 1.
+func (c *command) fail(err error) error {
+	fmt.Fprintln(c.errOut, "bashkit: "+c.name+": "+err.Error())
+	return interp.NewExitStatus(1)
+}
+
+// readInput reads the named file, or the shell's standard input for "-" or "".
+func (c *command) readInput(operand string) ([]byte, error) { return c.i.readInput(c.ctx, operand) }
 
 // readInput reads a command's input: the named file, or the shell's standard input (a pipe) for "-" or "".
 func (i *Interpreter) readInput(ctx context.Context, operand string) ([]byte, error) {

@@ -7,6 +7,7 @@ mag_go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//agents:go_default_library",
+        "//internal/retry:go_default_library",
         "//internal/transport/unixjsonrpc:go_default_library",
     ],
 )

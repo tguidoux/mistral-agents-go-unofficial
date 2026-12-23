@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // localTransport runs sessions in this process on a harness.Runtime (Python transport.local).
@@ -315,7 +316,7 @@ func (t *localTransport) ReadEvents(ctx context.Context, sessionID, after string
 	events, ended, _, err := t.rt().Events(sessionID, position, t.config(sessionID))
 	if procedure := harness.AsError(err); procedure != nil && procedure.Code == harness.ErrInvalidCursor {
 		return nil, false, NewInvalidCursorError(fmt.Sprintf("after=%s is not an event cursor of session %s: pass "+
-			"a cursor this session gave, or after=None", pyRepr(after), sessionID), &after)
+			"a cursor this session gave, or after=None", pyfmt.Repr(after), sessionID), &after)
 	}
 	if err != nil {
 		return nil, false, t.publicError(err, sessionID, "")
@@ -371,7 +372,7 @@ func localPosition(sessionID, cursor string) (int64, error) {
 	}
 	invalid := func(reason string) error {
 		return NewInvalidCursorError(fmt.Sprintf("after=%s %s: pass a cursor this session gave, or after=None",
-			pyRepr(cursor), reason), &cursor)
+			pyfmt.Repr(cursor), reason), &cursor)
 	}
 	rest, ok := strings.CutPrefix(cursor, "local:")
 	if !ok {

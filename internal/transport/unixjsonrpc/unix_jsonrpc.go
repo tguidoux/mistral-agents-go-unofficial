@@ -16,6 +16,8 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // LineLimitBytes is the largest line a request or reply may span: a file's content or a batch of events.
@@ -76,25 +78,25 @@ func Call(ctx context.Context, path, method string, params any) (json.RawMessage
 	line, err := readLine(conn)
 	if err != nil {
 		if errors.Is(err, bufio.ErrTooLong) {
-			return nil, fmt.Errorf("%s sent a reply to %s over %d bytes: %w", path, pyRepr(method), LineLimitBytes, ErrConnection)
+			return nil, fmt.Errorf("%s sent a reply to %s over %d bytes: %w", path, pyfmt.Repr(method), LineLimitBytes, ErrConnection)
 		}
 		return nil, err
 	}
 	if len(line) == 0 {
-		return nil, fmt.Errorf("%s closed the connection without answering %s: %w", path, pyRepr(method), ErrConnection)
+		return nil, fmt.Errorf("%s closed the connection without answering %s: %w", path, pyfmt.Repr(method), ErrConnection)
 	}
 	var reply map[string]json.RawMessage
 	if json.Unmarshal(line, &reply) != nil {
-		return nil, fmt.Errorf("%s sent a reply to %s that is not JSON: %s: %w", path, pyRepr(method), pyRepr(string(line)), ErrConnection)
+		return nil, fmt.Errorf("%s sent a reply to %s that is not JSON: %s: %w", path, pyfmt.Repr(method), pyfmt.Repr(string(line)), ErrConnection)
 	}
 	var replyID float64
 	if json.Unmarshal(reply["id"], &replyID) != nil || int64(replyID) != id {
-		return nil, fmt.Errorf("%s sent a reply that does not answer %s: %s: %w", path, pyRepr(method), pyRepr(string(line)), ErrConnection)
+		return nil, fmt.Errorf("%s sent a reply that does not answer %s: %s: %w", path, pyfmt.Repr(method), pyfmt.Repr(string(line)), ErrConnection)
 	}
 	_, hasResult := reply["result"]
 	_, hasError := reply["error"]
 	if string(reply["jsonrpc"]) != `"2.0"` || hasResult == hasError {
-		return nil, fmt.Errorf("%s sent a malformed JSON-RPC reply to %s: %s: %w", path, pyRepr(method), pyRepr(string(line)), ErrConnection)
+		return nil, fmt.Errorf("%s sent a malformed JSON-RPC reply to %s: %s: %w", path, pyfmt.Repr(method), pyfmt.Repr(string(line)), ErrConnection)
 	}
 	if hasError {
 		var body struct {
@@ -103,7 +105,7 @@ func Call(ctx context.Context, path, method string, params any) (json.RawMessage
 			Data    any      `json:"data"`
 		}
 		if json.Unmarshal(reply["error"], &body) != nil || body.Code == nil || body.Message == nil {
-			return nil, fmt.Errorf("%s sent a malformed error for %s: %w", path, pyRepr(method), ErrConnection)
+			return nil, fmt.Errorf("%s sent a malformed error for %s: %w", path, pyfmt.Repr(method), ErrConnection)
 		}
 		return nil, &Error{Code: int(*body.Code), Message: *body.Message, Data: body.Data}
 	}
@@ -237,9 +239,4 @@ func Listen(ctx context.Context, path string, handler Handler) (stop func(), err
 			_ = os.Remove(path)
 		})
 	}, nil
-}
-
-func pyRepr(s string) string {
-	encoded, _ := json.Marshal(s)
-	return string(encoded)
 }

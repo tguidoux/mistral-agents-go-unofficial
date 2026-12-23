@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // CompletionChunk is one event of a streaming chat completion (Python `CompletionChunk`).
@@ -68,8 +70,8 @@ func (c *Client) Stream(ctx context.Context, req ChatCompletionRequest, opts ...
 				return
 			}
 			if !yielded {
-				if delay, retry := c.retryDelay(ctx, err, attempt, attempts); retry {
-					if sleepErr := sleep(ctx, delay); sleepErr != nil {
+				if delay, retrying := c.retryDelay(ctx, err, attempt, attempts); retrying {
+					if sleepErr := retry.Sleep(ctx, delay); sleepErr != nil {
 						yield(nil, c.contextError(ctx, r, sleepErr))
 						return
 					}

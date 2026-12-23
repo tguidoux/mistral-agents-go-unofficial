@@ -3,6 +3,8 @@ package agents
 import (
 	"encoding/json"
 	"slices"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // ChannelsDeclaration is what Agent(channels=) takes: the inbounds and outbounds an agent declares. The
@@ -173,7 +175,7 @@ func (a *Agent) checkChannels() error {
 		}
 		if features := a.userIdentityFeatures(); len(features) > 0 {
 			return sdkErrorf("Agent %s declares inbounds, but it acts as the session's user through %s, and a session "+
-				"an inbound starts runs as the agent's service account, with no user. %s", pyRepr(a.name),
+				"an inbound starts runs as the agent's service account, with no user. %s", pyfmt.Repr(a.name),
 				joinFeatures(features), userIdentityRemedy)
 		}
 	}
@@ -187,13 +189,13 @@ func (a *Agent) checkChannels() error {
 			return NewSdkError(err.Error())
 		}
 		for i, id := range interactive {
-			interactive[i] = pyRepr(id)
+			interactive[i] = pyfmt.Repr(id)
 		}
 		if len(interactive) > 0 {
 			if features := a.userIdentityFeatures(); len(features) > 0 {
 				return sdkErrorf("Agent %s declares the interactive outbound(s) %s, but it acts as the session's user "+
 					"through %s: anyone who sees their cards could approve a tool that runs with that user's "+
-					"credentials. Declare outbounds without interactive, or: %s", pyRepr(a.name),
+					"credentials. Declare outbounds without interactive, or: %s", pyfmt.Repr(a.name),
 					joinQuoted(interactive), joinFeatures(features), userIdentityRemedy)
 			}
 		}

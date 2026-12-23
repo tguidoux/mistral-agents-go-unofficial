@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path"
@@ -834,20 +833,9 @@ func (s *Sandbox) Resume(ctx context.Context) error {
 
 // Execute runs a command in the sandbox.
 func (s *Sandbox) Execute(ctx context.Context, request sandbox.ExecuteRequest) (sandbox.ExecuteResult, error) {
-	started := s.now()
-	result, err := s.execute(ctx, request)
-	if err != nil {
-		if !errors.Is(err, context.Canceled) {
-			s.Metrics.RecordSandboxExec("blokhus", "error", s.now().Sub(started).Seconds())
-		}
-		return sandbox.ExecuteResult{}, err
-	}
-	outcome := "success"
-	if result.ExitCode != 0 {
-		outcome = "nonzero_exit"
-	}
-	s.Metrics.RecordSandboxExec("blokhus", outcome, s.now().Sub(started).Seconds())
-	return result, nil
+	return sandbox.InstrumentExecute(s.Metrics, "blokhus", s.now, func() (sandbox.ExecuteResult, error) {
+		return s.execute(ctx, request)
+	})
 }
 
 func (s *Sandbox) execute(ctx context.Context, request sandbox.ExecuteRequest) (sandbox.ExecuteResult, error) {
@@ -1046,7 +1034,7 @@ func (s *Sandbox) WriteFiles(ctx context.Context, request sandbox.WriteFilesRequ
 	if result.ExitCode != 0 {
 		_, _ = s.exec(ctx, sandboxID, sandbox.ShellJoin(append([]string{"rm", "-f", "--"}, parts...)...), "/", nil, 60)
 		return sandbox.WriteFilesResult{}, fmt.Errorf("Blokhus file extraction into %s failed: %s", root,
-			firstNonEmpty(result.Stderr, result.Stdout))
+			sandbox.FirstNonEmpty(result.Stderr, result.Stdout))
 	}
 	return sandbox.WriteFilesResult{Root: root, SourceResult: resolved.Result}, nil
 }
@@ -1092,32 +1080,11 @@ func (s *Sandbox) apiWithin(ctx context.Context, timeout time.Duration, method, 
 	if err != nil {
 		return err
 	}
-	var reader io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		reader = bytes.NewReader(encoded)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, s.baseURL()+path, reader)
+	raw, status, err := sandbox.DoJSON(ctx, s.client(), method, s.baseURL()+path, key, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+key)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := s.client().Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode >= 400 {
+	if status >= 400 {
 		var detail struct {
 			Detail string `json:"detail"`
 			Error  string `json:"error"`
@@ -1127,28 +1094,18 @@ func (s *Sandbox) apiWithin(ctx context.Context, timeout time.Duration, method, 
 		if message == "" {
 			message = detail.Error
 		}
-		if resp.StatusCode == 401 || resp.StatusCode == 403 {
+		if status == 401 || status == 403 {
 			return &sandbox.RefusedError{Type: sandbox.RefusalAccessDenied, Message: fmt.Sprintf(
-				"Your organization has no access to BlokhusSandbox: %s", firstNonEmpty(message, fmt.Sprintf("HTTP %d",
-					resp.StatusCode)))}
+				"Your organization has no access to BlokhusSandbox: %s", sandbox.FirstNonEmpty(message, fmt.Sprintf("HTTP %d",
+					status)))}
 		}
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != 409 {
+		if status >= 400 && status < 500 && status != 409 {
 			return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: fmt.Sprintf(
-				"Blokhus refused the request: %s", firstNonEmpty(message, fmt.Sprintf("HTTP %d", resp.StatusCode)))}
+				"Blokhus refused the request: %s", sandbox.FirstNonEmpty(message, fmt.Sprintf("HTTP %d", status)))}
 		}
-		return &APIError{StatusCode: resp.StatusCode, Body: string(raw)}
+		return &APIError{StatusCode: status, Body: string(raw)}
 	}
-	if out == nil || len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	return json.Unmarshal(raw, out)
-}
-
-func firstNonEmpty(first, second string) string {
-	if first != "" {
-		return first
-	}
-	return second
+	return sandbox.DecodeJSON(raw, out)
 }
 
 func urlQueryEscape(value string) string {

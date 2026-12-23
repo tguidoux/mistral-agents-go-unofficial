@@ -133,7 +133,7 @@ func (s *Sandbox) Start(ctx context.Context, identity sandbox.ProvisioningIdenti
 	}
 	folder := s.def.Workspace
 	if folder == "" {
-		folder = filepath.Join(workspacesParent(), stableSlug(sandboxID))
+		folder = filepath.Join(workspacesParent(), sandbox.StableSlug(sandboxID))
 	} else {
 		folder, _ = filepath.Abs(folder)
 	}
@@ -200,7 +200,7 @@ func (s *Sandbox) ResolveFilesRoot(namespace string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	return filepath.Join(filesParent(), stableSlug(sandboxID), stableSlug(normalized)), true
+	return filepath.Join(filesParent(), sandbox.StableSlug(sandboxID), sandbox.StableSlug(normalized)), true
 }
 
 // WriteFiles writes the files of source under root: the workspace itself, or a sandbox path it maps to a host
@@ -436,26 +436,6 @@ func readUnder(folder, relative string) ([]byte, error) {
 }
 
 func decodeString(value []byte) string { return strings.ToValidUTF8(string(value), "\uFFFD") }
-
-func stableSlug(raw string) string {
-	safe := make([]byte, 0, len(raw))
-	for _, r := range []byte(raw) {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.' {
-			safe = append(safe, r)
-		} else {
-			safe = append(safe, '-')
-		}
-	}
-	name := strings.Trim(string(safe), "-_.")
-	if len(name) > 48 {
-		name = name[:48]
-	}
-	if name == "" {
-		name = "sandbox"
-	}
-	digest := sha256.Sum256([]byte(raw))
-	return name + "-" + hex.EncodeToString(digest[:])[:8]
-}
 
 func workspacesParent() string {
 	home, _ := os.UserHomeDir()

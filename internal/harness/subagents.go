@@ -52,7 +52,7 @@ func (l *loop) subagentTools() []*ToolSpec {
 				`"timeout_seconds":{"type":"number","minimum":0,"maximum":3600}`),
 			Run: l.waitChildren},
 	}
-	if len(l.cfg.Subagents) > 0 {
+	if len(l.config.Subagents) > 0 {
 		tools = append(tools, &ToolSpec{ID: subagentListConfigsID, ModelName: "agents_list_configs", Kind: "builtin",
 			Description: subagentListConfigsDescription, InputSchema: object(""), Run: l.listConfigs})
 	}
@@ -82,7 +82,7 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 	}
 	var cfg *AgentConfig
 	if input.ConfigName != nil && *input.ConfigName != "" {
-		for _, spec := range l.cfg.Subagents {
+		for _, spec := range l.config.Subagents {
 			if spec.Name == *input.ConfigName {
 				cfg = spec.Config
 			}
@@ -92,10 +92,10 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 				"agents_list_configs for the names", *input.ConfigName))
 		}
 	} else {
-		if !l.cfg.GenericSubagents {
+		if !l.config.GenericSubagents {
 			return ErrorOutcome(CodeInvalidToolCall, "config_name is required: name one of agents_list_configs")
 		}
-		generic := *l.cfg
+		generic := *l.config
 		generic.Instructions = ""
 		if input.Instructions != nil {
 			generic.Instructions = *input.Instructions
@@ -103,27 +103,27 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 		generic.KeyedInstructions, generic.KeyedOrder = nil, nil
 		cfg = &generic
 	}
-	rt := l.rt
+	rt := l.runtime
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	if l.s.childByName(input.Name) != nil {
+	if l.session.childByName(input.Name) != nil {
 		return ErrorOutcome(CodeInvalidToolCall, fmt.Sprintf("A child named %q exists: child names are permanent; "+
 			"use agents_send_message to reuse it", input.Name))
 	}
-	limit := l.cfg.SubagentPolicy.ConcurrentChildTurnLimit
+	limit := l.config.SubagentPolicy.ConcurrentChildTurnLimit
 	if limit <= 0 {
 		limit = 10
 	}
-	if l.s.root().runningChildTurns() >= limit {
+	if l.session.root().runningChildTurns() >= limit {
 		return ErrorOutcome(ErrChildLimit, fmt.Sprintf("The session tree already runs %d child turns, its limit: "+
 			"wait for a child before you start another", limit))
 	}
-	child := rt.newSession(cfg, l.s, l.s.path+"/"+input.Name, input.Name, l.s.depth+1)
+	child := rt.newSession(cfg, l.session, l.session.path+"/"+input.Name, input.Name, l.session.depth+1)
 	if input.ConfigName != nil {
 		child.configName = *input.ConfigName
 	}
-	message := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.s.path}) +
-		fill(subagentCurrentTask, map[string]string{"recipient_agent_path": child.path, "sender_agent_path": l.s.path}) +
+	message := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.session.path}) +
+		fill(subagentCurrentTask, map[string]string{"recipient_agent_path": child.path, "sender_agent_path": l.session.path}) +
 		input.Message
 	rt.startTurn(child, TextContent(message), nil, "user", nil, "")
 	return jsonOutcome(map[string]any{"agent_path": child.path, "session_id": child.id, "status": "running"})
@@ -131,11 +131,11 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 
 // resolveChild finds a direct child by its name or absolute path; the caller holds the lock.
 func (l *loop) resolveChild(path string) *session {
-	name := strings.TrimPrefix(path, l.s.path+"/")
+	name := strings.TrimPrefix(path, l.session.path+"/")
 	if strings.Contains(name, "/") {
 		return nil
 	}
-	return l.s.childByName(name)
+	return l.session.childByName(name)
 }
 
 func (l *loop) sendToChild(ctx context.Context, call ToolInvocation) ToolOutcome {
@@ -146,14 +146,14 @@ func (l *loop) sendToChild(ctx context.Context, call ToolInvocation) ToolOutcome
 	if err := json.Unmarshal(call.Arguments, &input); err != nil {
 		return ErrorOutcome(CodeInvalidToolCall, err.Error())
 	}
-	rt := l.rt
+	rt := l.runtime
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	child := l.resolveChild(input.AgentPath)
 	if child == nil {
 		return ErrorOutcome(CodeSubagentNotFound, fmt.Sprintf("No agent at %q", input.AgentPath))
 	}
-	text := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.s.path}) + input.Message
+	text := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.session.path}) + input.Message
 	if t := child.activeTurn; t != nil {
 		t.steer = append(t.steer, TextContent(text))
 		rt.broadcast()
@@ -173,7 +173,7 @@ func (l *loop) interruptChild(ctx context.Context, call ToolInvocation) ToolOutc
 	if err := json.Unmarshal(call.Arguments, &input); err != nil {
 		return ErrorOutcome(CodeInvalidToolCall, err.Error())
 	}
-	rt := l.rt
+	rt := l.runtime
 	rt.mu.Lock()
 	child := l.resolveChild(input.AgentPath)
 	if child == nil {
@@ -192,10 +192,10 @@ func (l *loop) interruptChild(ctx context.Context, call ToolInvocation) ToolOutc
 }
 
 func (l *loop) listChildren(ctx context.Context, call ToolInvocation) ToolOutcome {
-	l.rt.mu.Lock()
-	defer l.rt.mu.Unlock()
+	l.runtime.mu.Lock()
+	defer l.runtime.mu.Unlock()
 	children := []map[string]any{}
-	for _, child := range l.s.children {
+	for _, child := range l.session.children {
 		status := "idle"
 		if child.activeTurn != nil {
 			status = "running"
@@ -207,7 +207,7 @@ func (l *loop) listChildren(ctx context.Context, call ToolInvocation) ToolOutcom
 
 func (l *loop) listConfigs(ctx context.Context, call ToolInvocation) ToolOutcome {
 	configs := []map[string]any{}
-	specs := slices.Clone(l.cfg.Subagents)
+	specs := slices.Clone(l.config.Subagents)
 	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
 	for _, spec := range specs {
 		configs = append(configs, map[string]any{"name": spec.Name, "description": spec.Description})
@@ -231,12 +231,12 @@ func (l *loop) waitChildren(ctx context.Context, call ToolInvocation) ToolOutcom
 	}
 	deadline := time.NewTimer(time.Duration(timeout * float64(time.Second)))
 	defer deadline.Stop()
-	rt := l.rt
+	rt := l.runtime
 	rt.mu.Lock()
 	var children []*session
 	if len(input.AgentPaths) == 0 {
-		for _, child := range l.s.children {
-			if child.activeTurn != nil || child.childResultPending(l.s) {
+		for _, child := range l.session.children {
+			if child.activeTurn != nil || child.childResultPending(l.session) {
 				children = append(children, child)
 			}
 		}
@@ -264,8 +264,8 @@ func (l *loop) waitChildren(ctx context.Context, call ToolInvocation) ToolOutcom
 			results := []map[string]any{}
 			for _, child := range children {
 				results = append(results, map[string]any{"agent_path": child.path, "status": "idle",
-					"result": l.s.childResults[child.path]})
-				l.s.dropNotification(child.path)
+					"result": l.session.childResults[child.path]})
+				l.session.dropNotification(child.path)
 			}
 			rt.mu.Unlock()
 			return jsonOutcome(map[string]any{"results": results})
@@ -283,7 +283,7 @@ func (l *loop) waitChildren(ctx context.Context, call ToolInvocation) ToolOutcom
 					status = "running"
 				}
 				results = append(results, map[string]any{"agent_path": child.path, "status": status,
-					"result": l.s.childResults[child.path]})
+					"result": l.session.childResults[child.path]})
 			}
 			rt.mu.Unlock()
 			return jsonOutcome(map[string]any{"results": results, "timed_out": true})

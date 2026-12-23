@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
@@ -189,7 +190,7 @@ func (t *Transport) waitUntilNotListed(ctx context.Context, sessionID, callbackI
 		if !time.Now().Before(deadline) {
 			return unconfirmed(fmt.Sprintf("callback %s", callbackID), callbackID)
 		}
-		if err := sleepContext(ctx, delay); err != nil {
+		if err := retry.Sleep(ctx, delay); err != nil {
 			return err
 		}
 		delay = time.Duration(min(delay.Seconds()*2, retryMaxSeconds) * float64(time.Second))

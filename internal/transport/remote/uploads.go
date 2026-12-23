@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 )
 
@@ -169,7 +171,8 @@ func (t *Transport) sendUploadContent(ctx context.Context, uploadID string, data
 				"The Agents API did not confirm upload %s after %d attempts: HTTP %d; retry the upload later",
 				uploadID, uploadContentAttempts, status)}, Code: uploadCode(err), UploadID: uploadID}
 		}
-		if err := sleepContext(ctx, uploadRetryInitial<<uint(attempt)); err != nil {
+		// A doubling delay without jitter, as Python remote_file_upload._retry_delay.
+		if err := retry.Sleep(ctx, uploadRetryInitial<<uint(attempt)); err != nil {
 			return nil, err
 		}
 	}
@@ -214,11 +217,11 @@ func uploadRefusal(err error, uploadID, mediaType string) error {
 	}
 	if status == http.StatusUnprocessableEntity && code == "unsupported_media_type" {
 		return agents.NewSdkError(fmt.Sprintf("Remote uploads do not take files of type %s; pass another media_type= "+
-			"or convert the file (%s)", pyRepr(mediaType), uploadMessage(err, "unsupported_media_type")))
+			"or convert the file (%s)", pyfmt.Repr(mediaType), uploadMessage(err, "unsupported_media_type")))
 	}
 	if status == http.StatusUnprocessableEntity && code == "upload_content_invalid" {
 		return agents.NewSdkError(fmt.Sprintf("Upload %s content does not match its type %s; pass the right "+
-			"media_type= or convert the file (%s)", uploadID, pyRepr(mediaType), uploadMessage(err, "upload_content_invalid")))
+			"media_type= or convert the file (%s)", uploadID, pyfmt.Repr(mediaType), uploadMessage(err, "upload_content_invalid")))
 	}
 	return nil
 }

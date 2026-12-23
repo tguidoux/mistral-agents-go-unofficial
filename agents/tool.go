@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Tools mirror vibe_agents.sdk.authoring.tool. Python's @agents.tool reads a function's signature and docstring;
@@ -45,7 +47,7 @@ func IsReservedNamespace(namespace string) bool {
 func checkedToolName(name string) error {
 	if !isProgrammaticIdentifier(name) {
 		return sdkErrorf("Tool name %s must be an identifier: letters, digits, _ and $, not starting with a digit, "+
-			"as in name='get_weather'", pyRepr(name))
+			"as in name='get_weather'", pyfmt.Repr(name))
 	}
 	return nil
 }
@@ -53,15 +55,15 @@ func checkedToolName(name string) error {
 func checkedToolNamespace(namespace, tool string) error {
 	if !isProgrammaticIdentifier(namespace) {
 		return sdkErrorf("Tool %s: namespace %s must be an identifier: letters, digits, _ and $, not starting with a "+
-			"digit, as in namespace='billing'", pyRepr(tool), pyRepr(namespace))
+			"digit, as in namespace='billing'", pyfmt.Repr(tool), pyfmt.Repr(namespace))
 	}
 	if slices.Contains(coreNamespaces, namespace) {
-		return sdkErrorf("Tool %s: namespace %s holds the Harness's built-in tools; choose another", pyRepr(tool),
-			pyRepr(namespace))
+		return sdkErrorf("Tool %s: namespace %s holds the Harness's built-in tools; choose another", pyfmt.Repr(tool),
+			pyfmt.Repr(namespace))
 	}
 	if slices.Contains(sdkNamespaces, namespace) || strings.HasPrefix(namespace, sdkNamespacePrefix) {
 		return sdkErrorf("Tool %s: namespace %s holds the SDK's connector and guardrail tools; choose another",
-			pyRepr(tool), pyRepr(namespace))
+			pyfmt.Repr(tool), pyfmt.Repr(namespace))
 	}
 	return nil
 }
@@ -216,11 +218,11 @@ func newToolBase(kind, name string, config *toolConfig, input, output reflect.Ty
 		access = *config.modelAccess
 		if !access.valid() {
 			return nil, sdkErrorf("%s %s model_access must be 'direct', 'programmatic' or 'both', not %s", kind,
-				pyRepr(name), pyRepr(string(access)))
+				pyfmt.Repr(name), pyfmt.Repr(string(access)))
 		}
 	}
 	if config.description == nil {
-		return nil, sdkErrorf("%s %s needs a description: pass agents.ToolDescription(...)", kind, pyRepr(name))
+		return nil, sdkErrorf("%s %s needs a description: pass agents.ToolDescription(...)", kind, pyfmt.Repr(name))
 	}
 	inputSchema := config.inputSchema
 	if inputSchema == nil {
@@ -272,17 +274,17 @@ func toolInputSchema(kind, name string, input reflect.Type) (json.RawMessage, er
 	}
 	if t.Kind() != reflect.Struct && t.Kind() != reflect.Map {
 		return nil, sdkErrorf("%s %s input type %s must be a struct: the model sends the arguments as a JSON object",
-			kind, pyRepr(name), input)
+			kind, pyfmt.Repr(name), input)
 	}
 	schema, err := JSONSchemaFor(t)
 	if err != nil {
-		return nil, sdkErrorf("%s %s parameters cannot form an input schema: %v", kind, pyRepr(name), err)
+		return nil, sdkErrorf("%s %s parameters cannot form an input schema: %v", kind, pyfmt.Repr(name), err)
 	}
 	if properties, ok := schema["properties"].(map[string]any); ok {
 		for _, property := range sortedKeys(properties) {
 			if strings.HasPrefix(property, "_") {
 				return nil, sdkErrorf("%s %s parameter %s starts with an underscore, which a tool argument cannot",
-					kind, pyRepr(name), pyRepr(property))
+					kind, pyfmt.Repr(name), pyfmt.Repr(property))
 			}
 		}
 	}
@@ -292,11 +294,11 @@ func toolInputSchema(kind, name string, input reflect.Type) (json.RawMessage, er
 func checkObjectSchema(kind, name string, schema json.RawMessage) error {
 	var decoded map[string]any
 	if err := json.Unmarshal(schema, &decoded); err != nil {
-		return sdkErrorf("%s %s input schema must be a JSON object: %v", kind, pyRepr(name), err)
+		return sdkErrorf("%s %s input schema must be a JSON object: %v", kind, pyfmt.Repr(name), err)
 	}
 	if t, ok := decoded["type"]; ok && t != "object" {
 		return sdkErrorf("%s %s input schema's top-level type must be \"object\": the model can only send an object",
-			kind, pyRepr(name))
+			kind, pyfmt.Repr(name))
 	}
 	return nil
 }
@@ -320,7 +322,7 @@ func toolOutputSchema(kind, name string, output reflect.Type) (json.RawMessage, 
 	schema, err := JSONSchemaFor(t)
 	if err != nil {
 		return nil, sdkErrorf("%s %s return annotation %s cannot form an output schema: %v. Pass "+
-			"agents.ToolOutputSchema(...)", kind, pyRepr(name), output, err)
+			"agents.ToolOutputSchema(...)", kind, pyfmt.Repr(name), output, err)
 	}
 	if len(schema) == 0 {
 		return nil, nil
@@ -340,7 +342,7 @@ type FuncTool struct {
 // model reads; any other error follows the agent's ToolErrors policy.
 func NewTool[In, Out any](name string, fn func(ctx context.Context, in In) (Out, error), opts ...ToolOption) (*FuncTool, error) {
 	if fn == nil {
-		return nil, sdkErrorf("Tool %s needs a function", pyRepr(name))
+		return nil, sdkErrorf("Tool %s needs a function", pyfmt.Repr(name))
 	}
 	return newFuncTool[In, Out](name, false, func(ctx context.Context, _ *ToolCallbackContext, in In) (Out, error) {
 		return fn(ctx, in)
@@ -351,7 +353,7 @@ func NewTool[In, Out any](name string, fn func(ctx context.Context, in In) (Out,
 func NewToolWithContext[In, Out any](name string, fn func(ctx context.Context, tc *ToolCallbackContext, in In) (Out, error),
 	opts ...ToolOption) (*FuncTool, error) {
 	if fn == nil {
-		return nil, sdkErrorf("Tool %s needs a function", pyRepr(name))
+		return nil, sdkErrorf("Tool %s needs a function", pyfmt.Repr(name))
 	}
 	return newFuncTool[In, Out](name, true, fn, opts)
 }
@@ -403,7 +405,7 @@ func (t *FuncTool) Call(ctx context.Context, tc *ToolCallbackContext, arguments 
 
 // String names the tool, as the Python repr.
 func (t *FuncTool) String() string {
-	return fmt.Sprintf("FuncTool(name=%s)", pyRepr(t.definition.Name))
+	return fmt.Sprintf("FuncTool(name=%s)", pyfmt.Repr(t.definition.Name))
 }
 
 // ClientTool is a tool the caller answers through a callback: the model calls it, the turn blocks on an
@@ -430,7 +432,7 @@ func NewClientTool[In, Out any](name string, opts ...ToolOption) (*ClientTool[In
 	if base.definition.OutputSchema == nil {
 		warnExperimentalOnce("client_tool_output:"+base.ToolID(), fmt.Sprintf("Client tool %s has no output_schema=, "+
 			"so the model gets no output schema and its answer's return is neither typed nor checked: pass "+
-			"output_schema=", pyRepr(name)))
+			"output_schema=", pyfmt.Repr(name)))
 	}
 	return &ClientTool[In, Out]{toolBase: *base}, nil
 }
@@ -475,7 +477,7 @@ func (t *ClientTool[In, Out]) AnswerAny(fn func(ctx context.Context, tc *ToolCal
 
 // String names the tool, as the Python repr.
 func (t *ClientTool[In, Out]) String() string {
-	return fmt.Sprintf("ClientTool(name=%s)", pyRepr(t.definition.Name))
+	return fmt.Sprintf("ClientTool(name=%s)", pyfmt.Repr(t.definition.Name))
 }
 
 // ClientToolAnswer is the function that answers the calls of one client tool.

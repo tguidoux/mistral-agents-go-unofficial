@@ -3,6 +3,8 @@ package agents
 import (
 	"encoding/hex"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // The checks every transport makes before it sends an answer to a callback (Python sdk/client/approvals.py
@@ -19,10 +21,10 @@ func CanonicalCallbackID(callbackID string) (string, error) {
 	digits = strings.TrimSuffix(strings.TrimPrefix(digits, "{"), "}")
 	digits = strings.ReplaceAll(digits, "-", "")
 	if len(digits) != 32 {
-		return "", sdkErrorf("A callback id is a UUID, not %s", pyRepr(callbackID))
+		return "", sdkErrorf("A callback id is a UUID, not %s", pyfmt.Repr(callbackID))
 	}
 	if _, err := hex.DecodeString(digits); err != nil {
-		return "", sdkErrorf("A callback id is a UUID, not %s", pyRepr(callbackID))
+		return "", sdkErrorf("A callback id is a UUID, not %s", pyfmt.Repr(callbackID))
 	}
 	return digits[0:8] + "-" + digits[8:12] + "-" + digits[12:16] + "-" + digits[16:20] + "-" + digits[20:32], nil
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // Waiting for a deployment to come up (Python deploy_wait.py).
@@ -147,26 +148,16 @@ func WaitUntilActive(ctx context.Context, client *agentsclient.Client, agentID s
 func sleepProgress(ctx context.Context, seconds float64, tick func()) error {
 	whole := int(seconds)
 	for range whole {
-		if err := sleep(ctx, time.Second); err != nil {
+		if err := retry.Sleep(ctx, time.Second); err != nil {
 			return err
 		}
 		tick()
 	}
-	return sleep(ctx, time.Duration((seconds-float64(whole))*float64(time.Second)))
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	if d <= 0 {
+	rest := time.Duration((seconds - float64(whole)) * float64(time.Second))
+	if rest <= 0 {
 		return nil
 	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return retry.Sleep(ctx, rest)
 }
 
 // pollDeployment reads the status; a transient failure means "not visible yet", not "broken".

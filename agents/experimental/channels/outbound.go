@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Limits of the outbound wire types (Python session_workflow.session_outbounds).
@@ -64,7 +65,7 @@ type CallbackCard struct {
 // Validate checks a card's key and the size of its state.
 func (c CallbackCard) Validate() error {
 	if c.Key == "" || len(c.Key) > CallbackRouteKeyMaxLength || !callbackKeyPattern.MatchString(c.Key) {
-		return fmt.Errorf("a card's key is 1 to %d characters without NUL, not %s", CallbackRouteKeyMaxLength, pyRepr(c.Key))
+		return fmt.Errorf("a card's key is 1 to %d characters without NUL, not %s", CallbackRouteKeyMaxLength, pyfmt.Repr(c.Key))
 	}
 	size := len(canonicalJSON(c.State))
 	if size > CallbackCardStateMaxBytes {
@@ -222,11 +223,11 @@ func checkOutbound(outbound Outbound) error {
 	kind := outbound.Type()
 	if kind == "" || len(kind) > OutboundIDMaxLength || !inboundIDPattern.MatchString(kind) {
 		return fmt.Errorf("outbound type must be a string of letters, digits and '_.:-', starting with a letter or "+
-			"a digit, at most %d characters, such as 'slack.thread'; got %s", OutboundIDMaxLength, pyRepr(kind))
+			"a digit, at most %d characters, such as 'slack.thread'; got %s", OutboundIDMaxLength, pyfmt.Repr(kind))
 	}
 	if id := outbound.ID(); id != "" && (len(id) > OutboundIDMaxLength || !outboundIDPattern.MatchString(id)) {
 		return fmt.Errorf("outbound id %s must be a string of letters, digits, '_.:#-', at most %d characters",
-			pyRepr(id), OutboundIDMaxLength)
+			pyfmt.Repr(id), OutboundIDMaxLength)
 	}
 	if interactive := outbound.Interactive(); interactive != nil {
 		if err := checkExpression(interactive.Match); err != nil {
@@ -258,7 +259,7 @@ func CheckOutboundList(outbounds []Outbound) error {
 		}
 		if seen[id] {
 			return NewOutboundError(CodeIDConflict, fmt.Sprintf("Two of the outbounds have the id %s: give each its "+
-				"own id.", pyRepr(id)), id)
+				"own id.", pyfmt.Repr(id)), id)
 		}
 		seen[id] = true
 	}

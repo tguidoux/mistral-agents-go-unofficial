@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Content blocks mirror the session protocol's content (mistralai-vibe-harness app_server.session.models.content),
@@ -37,11 +39,11 @@ func (a *ContentAnnotations) refusal() string {
 	}
 	for _, audience := range a.Audience {
 		if audience != "user" && audience != "assistant" {
-			return fmt.Sprintf("content audience %s is not supported", pyRepr(audience))
+			return fmt.Sprintf("content audience %s is not supported", pyfmt.Repr(audience))
 		}
 	}
 	if a.Priority != nil && (*a.Priority < 0 || *a.Priority > 1) {
-		return fmt.Sprintf("content priority %s is not between 0 and 1", pyFormatG(*a.Priority))
+		return fmt.Sprintf("content priority %s is not between 0 and 1", pyfmt.FormatG(*a.Priority))
 	}
 	return ""
 }
@@ -362,7 +364,7 @@ func refuseUnsupportedBlocks(blocks []ContentBlock, refuseUnsupportedMedia bool)
 		var annotations *ContentAnnotations
 		switch b := block.(type) {
 		case UnknownContentBlock:
-			return fmt.Errorf("content block type %s is not supported", pyRepr(b.Type))
+			return fmt.Errorf("content block type %s is not supported", pyfmt.Repr(b.Type))
 		case AudioContentBlock:
 			if refuseUnsupportedMedia {
 				return fmt.Errorf("%s", audioNotSupported)

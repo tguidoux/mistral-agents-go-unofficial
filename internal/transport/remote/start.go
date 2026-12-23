@@ -10,6 +10,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 )
 
@@ -251,7 +252,7 @@ func (t *Transport) waitForProjection(ctx context.Context, predicate func(*proje
 			return nil, agents.NewOutcomeUnknownError(fmt.Sprintf("The Agents API did not retain %s within %g seconds",
 				description, timeout.Seconds()), "")
 		}
-		if err := sleepContext(ctx, interval); err != nil {
+		if err := retry.Sleep(ctx, interval); err != nil {
 			return nil, err
 		}
 		advanced := false

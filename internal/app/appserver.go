@@ -8,10 +8,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/transport/socket"
 	"github.com/tguidoux/mistralai-agents-go/internal/transport/unixjsonrpc"
 )
@@ -29,16 +31,35 @@ const DefaultEventsWaitSeconds = 15.0
 // MaxEventsWaitSeconds is the longest one events/read may wait.
 const MaxEventsWaitSeconds = 60.0
 
-// servedProcedures are the procedures forwarded to the local runtime as they are.
-var servedProcedures = map[string]bool{
-	"app_server/session/read": true, "app_server/session/history/list": true,
-	"app_server/session/turns/list": true, "app_server/session/message/send": true,
-	"app_server/session/instructions/upsert": true, "app_server/session/instructions/delete": true,
-	"app_server/session/turn/start": true, "app_server/session/turn/steer": true,
-	"app_server/session/turn/interrupt": true, "app_server/session/config/read": true,
-	"app_server/session/config/write": true, "app_server/session/callback/result": true,
-	"app_server/session/cancel": true,
+// servedProcedures are the procedures forwarded to the local runtime, each with its handler.
+var servedProcedures = map[string]procedureHandler{
+	"app_server/session/read":                (*LocalSessionServer).readSession,
+	"app_server/session/history/list":        (*LocalSessionServer).listHistory,
+	"app_server/session/turns/list":          (*LocalSessionServer).listTurns,
+	"app_server/session/message/send":        (*LocalSessionServer).sendMessage,
+	"app_server/session/instructions/upsert": (*LocalSessionServer).upsertInstructions,
+	"app_server/session/instructions/delete": (*LocalSessionServer).deleteInstructions,
+	"app_server/session/turn/start":          (*LocalSessionServer).startTurn,
+	"app_server/session/turn/steer":          (*LocalSessionServer).steerTurn,
+	"app_server/session/turn/interrupt":      (*LocalSessionServer).interruptTurn,
+	"app_server/session/callback/result":     (*LocalSessionServer).answerCallback,
+	"app_server/session/cancel":              (*LocalSessionServer).cancelSession,
+	"app_server/session/config/read":         (*LocalSessionServer).unsupportedConfig,
+	"app_server/session/config/write":        (*LocalSessionServer).unsupportedConfig,
 }
+
+// procedureRequest is one served procedure call: its method, the Session it names and its decoded params.
+type procedureRequest struct {
+	method    string
+	sessionID string
+	params    map[string]json.RawMessage
+}
+
+// field is the string param name, or "".
+func (r procedureRequest) field(name string) string { return stringField(r.params, name) }
+
+// procedureHandler answers one served procedure.
+type procedureHandler func(s *LocalSessionServer, ctx context.Context, request procedureRequest) (any, error)
 
 // AppServerReady is the line `agents app-server` prints on stdout once its socket accepts connections.
 type AppServerReady struct {
@@ -86,10 +107,11 @@ func (s *LocalSessionServer) dispatch(ctx context.Context, method string, params
 		return nil, agents.NewUnsupportedSessionProcedureError(method, Backend,
 			"the agent belongs to the served project; start a Session with "+socket.CreateSessionMethod)
 	}
-	if !servedProcedures[method] {
-		return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyRepr(method))}
+	handler, ok := servedProcedures[method]
+	if !ok {
+		return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyfmt.Repr(method))}
 	}
-	return s.forward(ctx, method, params)
+	return s.forward(ctx, method, params, handler)
 }
 
 // createSession starts a Session of the served agent.
@@ -215,7 +237,7 @@ func (s *LocalSessionServer) info() (any, error) {
 func namespaceOf(method string) string {
 	for i := 0; i < len(method); i++ {
 		if method[i] == '/' {
-			if j := indexByte(method[i+1:], '/'); j >= 0 {
+			if j := strings.IndexByte(method[i+1:], '/'); j >= 0 {
 				return method[:i+1+j]
 			}
 		}
@@ -223,151 +245,176 @@ func namespaceOf(method string) string {
 	return method
 }
 
-func indexByte(s string, c byte) int {
-	for i := 0; i < len(s); i++ {
-		if s[i] == c {
-			return i
-		}
-	}
-	return -1
-}
-
-// forward sends a served procedure to the local runtime.
-func (s *LocalSessionServer) forward(ctx context.Context, method string, params json.RawMessage) (any, error) {
-	var request map[string]json.RawMessage
+// forward decodes a served procedure's params and runs its handler on the local runtime.
+func (s *LocalSessionServer) forward(ctx context.Context, method string, params json.RawMessage,
+	handler procedureHandler) (any, error) {
+	var decoded map[string]json.RawMessage
 	if len(params) > 0 && string(params) != "null" {
-		if err := json.Unmarshal(params, &request); err != nil {
+		if err := json.Unmarshal(params, &decoded); err != nil {
 			return nil, &unixjsonrpc.Error{Code: unixjsonrpc.InvalidParams, Message: "invalid " + method + " params: " + err.Error()}
 		}
 	}
-	sessionID := stringField(request, "sessionId")
-	switch method {
-	case "app_server/session/read":
-		info, err := s.transport.SessionInfo(ctx, sessionID)
-		if err != nil {
-			return nil, err
-		}
-		entries, err := s.transport.History(ctx, sessionID)
-		if err != nil {
-			return nil, err
-		}
-		events, _, err := s.transport.ReadEvents(ctx, sessionID, "")
-		if err != nil {
-			return nil, err
-		}
-		state, err := sessionState(info, events, entries...)
-		if err != nil {
-			return nil, err
-		}
-		lastEventID := ""
-		if len(events) > 0 {
-			lastEventID = events[len(events)-1].Header().ID
-		}
-		return map[string]any{"state": state, "lastEventId": lastEventID}, nil
-	case "app_server/session/history/list":
-		entries, err := s.transport.History(ctx, sessionID)
-		if err != nil {
-			return nil, err
-		}
-		turnID := stringField(request, "turnId")
-		items := make([]any, 0, len(entries))
-		for _, entry := range entries {
-			if turnID != "" && entryTurnID(entry) != turnID {
-				continue
-			}
-			items = append(items, entry)
-		}
-		return map[string]any{"page": map[string]any{"items": items}}, nil
-	case "app_server/session/turns/list":
-		events, _, err := s.transport.ReadEvents(ctx, sessionID, "")
-		if err != nil {
-			return nil, err
-		}
-		seen := map[string]bool{}
-		turns := make([]any, 0)
-		for _, event := range events {
-			header := event.Header()
-			if header.TurnID == nil || seen[*header.TurnID] {
-				continue
-			}
-			seen[*header.TurnID] = true
-			state, err := s.transport.ReadTurn(ctx, sessionID, *header.TurnID)
-			if err != nil {
-				continue
-			}
-			turns = append(turns, state)
-		}
-		return map[string]any{"page": map[string]any{"items": turns}}, nil
-	case "app_server/session/message/send":
-		content, err := contentOf(request)
-		if err != nil {
-			return nil, err
-		}
-		turnID, started, err := s.transport.SendMessage(ctx, sessionID, content, nil, stringField(request, "idempotencyKey"))
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"turnId": turnID, "started": started}, nil
-	case "app_server/session/instructions/upsert":
-		key := stringField(request, "key")
-		content := stringField(request, "content")
-		if err := s.transport.UpsertInstructions(ctx, sessionID, key, content, stringField(request, "idempotencyKey")); err != nil {
-			return nil, err
-		}
-		return map[string]any{"key": key}, nil
-	case "app_server/session/instructions/delete":
-		key := stringField(request, "key")
-		if err := s.transport.DeleteInstructions(ctx, sessionID, key, stringField(request, "idempotencyKey")); err != nil {
-			return nil, err
-		}
-		return map[string]any{"key": key}, nil
-	case "app_server/session/turn/start":
-		content, err := contentOf(request)
-		if err != nil {
-			return nil, err
-		}
-		turnID, busy, err := s.transport.StartTurn(ctx, sessionID, content, stringField(request, "idempotencyKey"), nil)
-		if busy != nil {
-			return nil, agents.NewSessionTurnActiveError("A Turn is already running", busy.ActiveTurnID)
-		}
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"turn": map[string]any{"id": turnID}}, nil
-	case "app_server/session/turn/steer":
-		content, err := contentOf(request)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := s.transport.Steer(ctx, sessionID, stringField(request, "turnId"), content); err != nil {
-			return nil, err
-		}
-		return map[string]any{}, nil
-	case "app_server/session/turn/interrupt":
-		if _, err := s.transport.Interrupt(ctx, sessionID, stringField(request, "turnId")); err != nil {
-			return nil, err
-		}
-		return map[string]any{}, nil
-	case "app_server/session/callback/result":
-		callbackID := stringField(request, "callbackId")
-		answer, err := answerOf(request)
-		if err != nil {
-			return nil, err
-		}
-		outcome, err := s.transport.Answer(ctx, sessionID, callbackID, answer)
-		if err != nil {
-			return nil, err
-		}
-		return outcome, nil
-	case "app_server/session/cancel":
-		if err := s.transport.Cancel(ctx, sessionID); err != nil {
-			return nil, err
-		}
-		return map[string]any{}, nil
-	case "app_server/session/config/read", "app_server/session/config/write":
-		return nil, agents.NewUnsupportedSessionProcedureError(method, Backend, "this server keeps no session config")
+	return handler(s, ctx, procedureRequest{method: method, sessionID: stringField(decoded, "sessionId"), params: decoded})
+}
+
+// readSession returns the Session's state and its last event id.
+func (s *LocalSessionServer) readSession(ctx context.Context, request procedureRequest) (any, error) {
+	info, err := s.transport.SessionInfo(ctx, request.sessionID)
+	if err != nil {
+		return nil, err
 	}
-	return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyRepr(method))}
+	entries, err := s.transport.History(ctx, request.sessionID)
+	if err != nil {
+		return nil, err
+	}
+	events, _, err := s.transport.ReadEvents(ctx, request.sessionID, "")
+	if err != nil {
+		return nil, err
+	}
+	state, err := sessionState(info, events, entries...)
+	if err != nil {
+		return nil, err
+	}
+	lastEventID := ""
+	if len(events) > 0 {
+		lastEventID = events[len(events)-1].Header().ID
+	}
+	return map[string]any{"state": state, "lastEventId": lastEventID}, nil
+}
+
+// listHistory lists the Session's history entries, of one Turn when turnId is set.
+func (s *LocalSessionServer) listHistory(ctx context.Context, request procedureRequest) (any, error) {
+	entries, err := s.transport.History(ctx, request.sessionID)
+	if err != nil {
+		return nil, err
+	}
+	turnID := request.field("turnId")
+	items := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		if turnID != "" && entryTurnID(entry) != turnID {
+			continue
+		}
+		items = append(items, entry)
+	}
+	return map[string]any{"page": map[string]any{"items": items}}, nil
+}
+
+// listTurns lists the state of each Turn the Session's events name.
+func (s *LocalSessionServer) listTurns(ctx context.Context, request procedureRequest) (any, error) {
+	events, _, err := s.transport.ReadEvents(ctx, request.sessionID, "")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	turns := make([]any, 0)
+	for _, event := range events {
+		header := event.Header()
+		if header.TurnID == nil || seen[*header.TurnID] {
+			continue
+		}
+		seen[*header.TurnID] = true
+		state, err := s.transport.ReadTurn(ctx, request.sessionID, *header.TurnID)
+		if err != nil {
+			continue
+		}
+		turns = append(turns, state)
+	}
+	return map[string]any{"page": map[string]any{"items": turns}}, nil
+}
+
+// sendMessage sends a message, starting a Turn or queueing it.
+func (s *LocalSessionServer) sendMessage(ctx context.Context, request procedureRequest) (any, error) {
+	content, err := contentOf(request.params)
+	if err != nil {
+		return nil, err
+	}
+	turnID, started, err := s.transport.SendMessage(ctx, request.sessionID, content, nil, request.field("idempotencyKey"))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"turnId": turnID, "started": started}, nil
+}
+
+// upsertInstructions sets the instructions under a key.
+func (s *LocalSessionServer) upsertInstructions(ctx context.Context, request procedureRequest) (any, error) {
+	key := request.field("key")
+	content := request.field("content")
+	if err := s.transport.UpsertInstructions(ctx, request.sessionID, key, content, request.field("idempotencyKey")); err != nil {
+		return nil, err
+	}
+	return map[string]any{"key": key}, nil
+}
+
+// deleteInstructions removes the instructions under a key.
+func (s *LocalSessionServer) deleteInstructions(ctx context.Context, request procedureRequest) (any, error) {
+	key := request.field("key")
+	if err := s.transport.DeleteInstructions(ctx, request.sessionID, key, request.field("idempotencyKey")); err != nil {
+		return nil, err
+	}
+	return map[string]any{"key": key}, nil
+}
+
+// startTurn starts a Turn, refused while one runs.
+func (s *LocalSessionServer) startTurn(ctx context.Context, request procedureRequest) (any, error) {
+	content, err := contentOf(request.params)
+	if err != nil {
+		return nil, err
+	}
+	turnID, busy, err := s.transport.StartTurn(ctx, request.sessionID, content, request.field("idempotencyKey"), nil)
+	if busy != nil {
+		return nil, agents.NewSessionTurnActiveError("A Turn is already running", busy.ActiveTurnID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"turn": map[string]any{"id": turnID}}, nil
+}
+
+// steerTurn adds content to the running Turn.
+func (s *LocalSessionServer) steerTurn(ctx context.Context, request procedureRequest) (any, error) {
+	content, err := contentOf(request.params)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.transport.Steer(ctx, request.sessionID, request.field("turnId"), content); err != nil {
+		return nil, err
+	}
+	return map[string]any{}, nil
+}
+
+// interruptTurn interrupts a Turn.
+func (s *LocalSessionServer) interruptTurn(ctx context.Context, request procedureRequest) (any, error) {
+	if _, err := s.transport.Interrupt(ctx, request.sessionID, request.field("turnId")); err != nil {
+		return nil, err
+	}
+	return map[string]any{}, nil
+}
+
+// answerCallback answers a pending callback.
+func (s *LocalSessionServer) answerCallback(ctx context.Context, request procedureRequest) (any, error) {
+	callbackID := request.field("callbackId")
+	answer, err := answerOf(request.params)
+	if err != nil {
+		return nil, err
+	}
+	outcome, err := s.transport.Answer(ctx, request.sessionID, callbackID, answer)
+	if err != nil {
+		return nil, err
+	}
+	return outcome, nil
+}
+
+// cancelSession cancels the Session.
+func (s *LocalSessionServer) cancelSession(ctx context.Context, request procedureRequest) (any, error) {
+	if err := s.transport.Cancel(ctx, request.sessionID); err != nil {
+		return nil, err
+	}
+	return map[string]any{}, nil
+}
+
+// unsupportedConfig refuses the config procedures: this server keeps no session config.
+func (s *LocalSessionServer) unsupportedConfig(ctx context.Context, request procedureRequest) (any, error) {
+	return nil, agents.NewUnsupportedSessionProcedureError(request.method, Backend, "this server keeps no session config")
 }
 
 func stringField(request map[string]json.RawMessage, name string) string {
@@ -588,4 +635,3 @@ func removeStaleSocket(path string) error {
 	}
 	return os.Remove(path)
 }
-

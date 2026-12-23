@@ -4,6 +4,7 @@ mag_go_library(
     name = "go_default_library",
     srcs = [
         "bootstrap.go",
+        "drivers.go",
         "files.go",
         "hooksandbox.go",
         "instance_types.go",

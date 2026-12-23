@@ -13,5 +13,6 @@ mag_go_library(
     deps = [
         "//agents:go_default_library",
         "//internal/mistral:go_default_library",
+        "//internal/pyfmt:go_default_library",
     ],
 )

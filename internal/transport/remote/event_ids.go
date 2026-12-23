@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Event ids of the transport (Python event_ids). An id names its session, "vibe-agents:<session id>:<position>",
@@ -75,7 +76,7 @@ func DecodeEventID(eventID, sessionID string) (productCursor string, subeventInd
 	}
 	invalid := func() error {
 		return agents.NewInvalidCursorError(fmt.Sprintf("after=%s is not an event cursor of session %s: pass a "+
-			"cursor this session gave, or after=None", pyRepr(eventID), sessionID), &eventID)
+			"cursor this session gave, or after=None", pyfmt.Repr(eventID), sessionID), &eventID)
 	}
 	if !strings.HasPrefix(eventID, cursorPrefix) {
 		return "", -1, false, invalid()
@@ -83,7 +84,7 @@ func DecodeEventID(eventID, sessionID string) (productCursor string, subeventInd
 	owner, position := splitSession(eventID, cursorPrefix)
 	if owner != "" && owner != sessionID {
 		return "", -1, false, agents.NewInvalidCursorError(fmt.Sprintf("after=%s is a cursor of session %s, not "+
-			"of %s: pass a cursor this session gave, or after=None", pyRepr(eventID), owner, sessionID), &eventID)
+			"of %s: pass a cursor this session gave, or after=None", pyfmt.Repr(eventID), owner, sessionID), &eventID)
 	}
 	if position == emptyPosition {
 		return "", -1, true, nil
@@ -115,7 +116,7 @@ func SplitReconciledEventID(eventID, sessionID string) (string, int, error) {
 	cursor, index, found := strings.Cut(eventID, reconciledTurnMarker)
 	if !found || !allDigits(index) {
 		return "", -1, agents.NewInvalidCursorError(fmt.Sprintf("after=%s is not an event cursor of session %s: "+
-			"pass a cursor this session gave, or after=None", pyRepr(eventID), sessionID), &eventID)
+			"pass a cursor this session gave, or after=None", pyfmt.Repr(eventID), sessionID), &eventID)
 	}
 	n := 0
 	for _, r := range index {
@@ -134,33 +135,4 @@ func allDigits(s string) bool {
 		}
 	}
 	return true
-}
-
-// pyRepr formats s as Python's repr() of a str.
-func pyRepr(s string) string {
-	quote := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(quote)
-	for _, r := range s {
-		switch r {
-		case '\\':
-			b.WriteString(`\\`)
-		case rune(quote):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(quote)
-	return b.String()
 }
