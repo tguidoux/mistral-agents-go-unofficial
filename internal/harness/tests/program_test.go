@@ -214,9 +214,9 @@ func TestSearchToolFunctions(t *testing.T) {
 	require.NoError(t, err)
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
-	assert.Contains(t, toolResultText(t, provider, 0), "# Best Matching Tool Candidates\n\n1. client.weather — ")
-	assert.Contains(t, toolResultText(t, provider, 1), `"name":"client.weather"`)
-	assert.Contains(t, toolResultText(t, provider, 1), `"input_schema"`)
+	assert.Contains(t, toolResultText(t, provider, 0), "# Best Matching Tool Candidates\n\n1. client.weather - ")
+	assert.Contains(t, toolResultText(t, provider, 1), "  - name: client.weather\n")
+	assert.Contains(t, toolResultText(t, provider, 1), "declare namespace tools.client {\n  type WeatherArg = {")
 }
 
 func TestProgrammaticOffOffersEveryToolDirectly(t *testing.T) {
@@ -290,7 +290,7 @@ func TestSearchToolFunctionsEdges(t *testing.T) {
 	require.NoError(t, err)
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
-	assert.Equal(t, "No matching tool candidates for the query.", toolResultText(t, provider, 0))
+	assert.Contains(t, toolResultText(t, provider, 0), "\n---\n\nNo matching tool functions found for query \"unrelated thing\".")
 	assert.Contains(t, toolResultText(t, provider, 1), "# Missing Exact Names")
 	assert.Contains(t, toolResultText(t, provider, 2), "No query provided")
 }

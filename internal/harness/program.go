@@ -3,9 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -119,9 +117,6 @@ const ProgramToolUseGuidanceWithoutDiscovery = "## Using tool functions via run_
 // discovery_description).
 const SearchToolFunctionsDescription = "Discover callable tool functions for run_typescript.\n\nUse mode=\"best_match\" first with a capability query; it returns up to 20 ranked exact function names, without declarations.\nIf a returned name fits, call mode=\"details\" with that exact name before using it.\nUse mode=\"all_connector_capabilities\" with connectors set to exact connector names only when best_match returned moreCandidatesAvailable: true and no candidate fits, or when explicitly listing a connector inventory.\n\nFor query, use short tool-capability keywords, not the full user request.\nIf the user shares a URL from an online service, first check whether there is a connector for that service. Include the service name or domain plus the needed operation in the best_match query, for example \"google docs open url\", before falling back to generic web URL tools.\nFor named connector + capability requests, pass both connectors and query in one best_match call.\nIf no returned function name matches after the available discovery path, answer unsupported instead of probing adjacent tools.\nTreat auth as unavailable only when connector guidance or a tool error says so."
 
-// maxDiscoveredFunctions bounds the names best_match returns.
-const maxDiscoveredFunctions = 20
-
 // programToolSpecs are the built-ins of programmatic tool calling: search_tool_functions when something is
 // searchable, then run_typescript.
 func (l *loop) programToolSpecs() []*ToolSpec {
@@ -138,7 +133,10 @@ func (l *loop) programToolSpecs() []*ToolSpec {
 		tools = append(tools, &ToolSpec{
 			ID: SearchToolFunctionsID, ModelName: SearchToolFunctionsID, Kind: "builtin",
 			Description: SearchToolFunctionsDescription, InputSchema: json.RawMessage(searchToolFunctionsSchema),
-			Run: l.searchToolFunctions,
+			Run: func(_ context.Context, call ToolInvocation) ToolOutcome {
+				outcome, _ := l.searchToolFunctions(call.Arguments)
+				return outcome
+			},
 		})
 	}
 	return append(tools, &ToolSpec{
@@ -210,94 +208,4 @@ func toolFunction(toolID string) string {
 		return toolID[dot+1:]
 	}
 	return toolID
-}
-
-// searchToolFunctions answers search_tool_functions.
-func (l *loop) searchToolFunctions(_ context.Context, call ToolInvocation) ToolOutcome {
-	var input struct {
-		Mode      string   `json:"mode"`
-		Query     string   `json:"query"`
-		Functions []string `json:"functions"`
-	}
-	if err := json.Unmarshal(call.Arguments, &input); err != nil {
-		return ErrorOutcome(CodeInvalidToolCall, msgSchemaMismatch+err.Error())
-	}
-	tools := l.programmaticTools()
-	byName := func(name string) *ToolSpec {
-		for _, tool := range tools {
-			if toolGroup(tool.ID)+"."+toolFunction(tool.ID) == name || tool.ModelName == name {
-				return tool
-			}
-		}
-		return nil
-	}
-	switch input.Mode {
-	case "best_match":
-		if strings.TrimSpace(input.Query) == "" {
-			return ErrorOutcome(CodeInvalidToolCall, "No query provided. Describe the capability you need for "+
-				"best_match mode.")
-		}
-		type scored struct {
-			tool  *ToolSpec
-			score int
-		}
-		var ranked []scored
-		terms := strings.Fields(strings.ToLower(input.Query))
-		for _, tool := range tools {
-			haystack := strings.ToLower(tool.ID + " " + tool.Description + " " + tool.Title)
-			score := 0
-			for _, term := range terms {
-				if strings.Contains(haystack, term) {
-					score++
-				}
-			}
-			if score > 0 {
-				ranked = append(ranked, scored{tool, score})
-			}
-		}
-		sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
-		more := len(ranked) > maxDiscoveredFunctions
-		if more {
-			ranked = ranked[:maxDiscoveredFunctions]
-		}
-		if len(ranked) == 0 {
-			return ToolOutcome{Content: TextContent("No matching tool candidates for the query.")}
-		}
-		var lines []string
-		for i, entry := range ranked {
-			lines = append(lines, fmt.Sprintf("%d. %s — %s", i+1, toolGroup(entry.tool.ID)+"."+toolFunction(entry.tool.ID),
-				entry.tool.Description))
-		}
-		if more {
-			lines = append(lines, "moreCandidatesAvailable: true")
-		}
-		return ToolOutcome{Content: TextContent("# Best Matching Tool Candidates\n\n" + strings.Join(lines, "\n"))}
-	case "details":
-		if len(input.Functions) == 0 {
-			return ErrorOutcome(CodeInvalidToolCall, "No function named. Give the exact names in functions.")
-		}
-		var missing []string
-		functions := make([]any, 0, len(input.Functions))
-		for _, name := range input.Functions {
-			tool := byName(name)
-			if tool == nil {
-				missing = append(missing, name)
-				continue
-			}
-			var schema any
-			_ = json.Unmarshal(tool.InputSchema, &schema)
-			var output any
-			if len(tool.OutputSchema) > 0 {
-				_ = json.Unmarshal(tool.OutputSchema, &output)
-			}
-			functions = append(functions, map[string]any{"name": toolGroup(tool.ID) + "." + toolFunction(tool.ID),
-				"description": tool.Description, "input_schema": schema, "output_schema": output})
-		}
-		if len(missing) > 0 {
-			return ErrorOutcome(CodeInvalidToolCall, "# Missing Exact Names\n\n"+strings.Join(missing, ", "))
-		}
-		encoded, _ := json.Marshal(map[string]any{"functions": functions})
-		return ToolOutcome{Content: TextContent(string(encoded)), StructuredContent: encoded}
-	}
-	return ErrorOutcome(CodeInvalidToolCall, "mode must be 'best_match' or 'details'")
 }

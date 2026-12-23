@@ -1,0 +1,24 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "sales report"
+    }
+   },
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "all_connector_capabilities",
+     "connectors": [
+      "sales"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "text": "Many."
+ }
+]

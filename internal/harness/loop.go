@@ -761,12 +761,14 @@ func (l *loop) checkCall(tool *ToolSpec, name string, arguments json.RawMessage)
 	return tool.ID, arguments, nil
 }
 
-// runToolCalls runs the calls of one reply as the Python harness does: each call in order is opened with the
-// arguments the model wrote, checked, hooked and permitted, then completed, and its result opened (a refused call's
-// result completed at once). The permitted calls then run in parallel, and their results complete in order. It
-// returns the turn's termination when the calls end it.
+// runToolCalls runs the calls of one reply as the Python harness does: every call is first opened, in order, with
+// the arguments the model wrote (the model reads them as one assistant message); the search_tool_functions calls
+// are answered at once; then each other call in order is checked, hooked and permitted, completed, and its result
+// opened (a refused call's result completed at once). The permitted calls then run in parallel, and their results
+// complete in order. It returns the turn's termination when the calls end it.
 func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termination {
 	pending := make([]*pendingCall, len(calls))
+	opened := make([]int, len(calls))
 	results := make([]int, len(calls))
 	for i, call := range calls {
 		p := &pendingCall{model: call, toolID: call.Name}
@@ -776,24 +778,26 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		if len(arguments) == 0 {
 			arguments = json.RawMessage("{}")
 		}
-		p.toolID, p.arguments, p.outcome = l.checkCall(p.tool, call.Name, arguments)
-		l.lock()
-		name := p.toolID
-		// A run_typescript call and its result are what the model reads; the history and the events show the
-		// calls its program makes instead (Python's program projection).
-		program := p.toolID == RunTypescriptID
-		kind := ""
-		if program {
-			kind = programKind
+		if p.searches() {
+			p.toolID, p.arguments = SearchToolFunctionsID, arguments
+		} else {
+			p.toolID, p.arguments, p.outcome = l.checkCall(p.tool, call.Name, arguments)
 		}
-		entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: call.ID, Name: &name,
-			ProviderCallID: call.ProviderID, Kind: kind}
-		index := l.session.openEntry(entry, program)
-		if !program {
-			l.session.emit(l.turn.idPtr(), EventToolCallArgumentsDelta, map[string]any{"entry_id": entry.ID,
-				"json": call.Arguments})
+		opened[i] = l.openCall(p)
+	}
+	for _, p := range pending {
+		if p.searches() {
+			l.runSearch(p)
 		}
-		l.unlock()
+	}
+	for i, p := range pending {
+		call := p.model
+		if p.searches() {
+			l.lock()
+			results[i] = l.closeCall(p, opened[i], searchKind, true)
+			l.unlock()
+			continue
+		}
 		if p.outcome == nil {
 			hook, err := l.runHooks(ctx, HookCall{Point: PointPreToolCall, ToolID: p.toolID, ToolName: p.tool.ModelName,
 				ToolCallID: call.ID, Arguments: p.arguments}, p.toolID)
@@ -813,17 +817,8 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 			p.outcome = l.permit(ctx, p)
 		}
 		l.lock()
-		entry.Arguments = p.arguments
-		l.session.completeEntry(index, entry, program)
-		result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: call.ID,
-			Name: &name, Content: Content{}, ProviderCallID: call.ProviderID, Kind: kind}
-		if p.outcome != nil {
-			result = resultEntry(result, *p.outcome)
-		}
-		results[i] = l.session.openEntry(result, program)
-		if p.outcome != nil {
-			l.session.completeEntry(results[i], result, program)
-		}
+		kind, hidden := p.entryKind()
+		results[i] = l.closeCall(p, opened[i], kind, hidden)
 		l.unlock()
 	}
 
@@ -869,6 +864,78 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		return completed(StopRepeatedToolFailure, TextContent(msgRepeatedFailure))
 	}
 	return nil
+}
+
+// searches reports whether the call is a search_tool_functions call: Python answers it apart from the other calls,
+// without hooks or permission, and shows it as a notice instead of its entries.
+func (p *pendingCall) searches() bool { return p.tool != nil && p.tool.ID == SearchToolFunctionsID }
+
+// entryKind is the kind of the call's entries, and whether the history and the events leave them out: a
+// run_typescript call and its result are what the model reads, while the history shows the calls its program makes
+// (Python's program projection); a search shows as a notice.
+func (p *pendingCall) entryKind() (string, bool) {
+	switch {
+	case p.searches():
+		return searchKind, true
+	case p.toolID == RunTypescriptID:
+		return programKind, true
+	}
+	return "", false
+}
+
+// openCall adds the call's entry with the arguments the model wrote, and returns its index. A search's entry is
+// complete at once, since its arguments are final.
+func (l *loop) openCall(p *pendingCall) int {
+	l.lock()
+	defer l.unlock()
+	name := p.toolID
+	kind, hidden := p.entryKind()
+	entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: p.model.ID,
+		Name: &name, ProviderCallID: p.model.ProviderID, Kind: kind}
+	if p.searches() {
+		entry.Arguments = jsonOrString(p.arguments)
+	}
+	index := l.session.openEntry(entry, hidden)
+	if !hidden {
+		l.session.emit(l.turn.idPtr(), EventToolCallArgumentsDelta, map[string]any{"entry_id": entry.ID,
+			"json": p.model.Arguments})
+	}
+	return index
+}
+
+// closeCall completes the call's entry with its final arguments and opens its result, completed at once when the
+// call already has its outcome. It returns the result's index; the caller holds the lock.
+func (l *loop) closeCall(p *pendingCall, index int, kind string, hidden bool) int {
+	entry := l.session.entries[index]
+	if !p.searches() {
+		entry.Arguments = p.arguments
+		l.session.completeEntry(index, entry, hidden)
+	}
+	result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: p.model.ID,
+		Name: entry.Name, Content: Content{}, ProviderCallID: p.model.ProviderID, Kind: kind}
+	if p.outcome != nil {
+		result = resultEntry(result, *p.outcome)
+	}
+	resultIndex := l.session.openEntry(result, hidden)
+	if p.outcome != nil {
+		l.session.completeEntry(resultIndex, result, hidden)
+	}
+	return resultIndex
+}
+
+// runSearch answers a search_tool_functions call. A valid search gives an info notice (Python's tool discovery
+// notice); an invalid one gives none.
+func (l *loop) runSearch(p *pendingCall) {
+	outcome, summary := l.searchToolFunctions(p.arguments)
+	p.outcome = &outcome
+	if summary == nil {
+		return
+	}
+	l.lock()
+	defer l.unlock()
+	l.session.emit(l.turn.idPtr(), EventNotice, map[string]any{"message": searchNotice, "level": "info",
+		"source": nil, "details": map[string]any{"mode": summary.mode, "tool_count": summary.toolCount,
+			"connector_notice_count": 0}})
 }
 
 // resultEntry is the result entry of a call with its outcome.

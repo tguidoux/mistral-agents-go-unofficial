@@ -1,0 +1,36 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "bogus"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "details": [
+      "github.list_issues"
+     ]
+    }
+   },
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "issues",
+     "functions": [
+      ""
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "text": "Gave up."
+ }
+]

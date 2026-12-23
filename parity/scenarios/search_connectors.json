@@ -1,0 +1,69 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "list issues"
+    }
+   },
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "details",
+     "functions": [
+      "github.list_issues",
+      "nope.fn"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "all_connector_capabilities",
+     "connectors": [
+      "github",
+      "client"
+     ]
+    }
+   },
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "functionNames": [
+      "send_email"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "zzz",
+     "connectors": [
+      "github"
+     ]
+    }
+   },
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "all_connector_capabilities",
+     "connectors": [
+      "nope"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "text": "Found them."
+ }
+]

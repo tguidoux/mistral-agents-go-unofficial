@@ -180,6 +180,36 @@ def unavailable(city: str) -> str:
     raise agents.ToolError("unavailable")
 
 
+# The search scenarios' tools. Fields are declared in alphabetical order: the Go SDK's schemas list them so.
+@agents.tool(description="List the issues of a repository, filtered by state.", namespace="github")
+def list_issues(repo: str, state: str = "open") -> str:
+    return "[]"
+
+
+@agents.tool(description="Create an issue in a repository.", namespace="github")
+def create_issue(body: str, repo: str, title: str) -> str:
+    return "created"
+
+
+@agents.tool(description="Send an email message to a recipient.", namespace="gmail")
+def send_email(body: str, subject: str, to: str) -> str:
+    return "sent"
+
+
+# search_many's 23 tools, which best_match cannot all return: decorated tools must live at module scope.
+def _report(period: str) -> str:
+    return "report"
+
+
+REPORTS = []
+for _index in range(23):
+    _report.__name__ = _report.__qualname__ = f"report_{_index:02d}"
+    globals()[_report.__name__] = _report
+    REPORTS.append(agents.tool(name=f"report_{_index:02d}",
+                               description="Build a report of the sales numbers." + " Sales sales." * (_index % 3),
+                               namespace="sales" if _index < 12 else "finance")(_report))
+
+
 RELEASE = threading.Event()
 STARTED = threading.Event()
 
@@ -234,6 +264,26 @@ async def keyed_instructions(trace: Trace) -> None:
 
 async def run_typescript_tool(trace: Trace) -> None:
     await run(trace, agent(tools=[get_weather]), "Weather in Paris?")
+
+
+async def search_best_match(trace: Trace) -> None:
+    await run(trace, agent(tools=[get_weather]), "Weather tools?")
+
+
+async def search_connectors(trace: Trace) -> None:
+    await run(trace, agent(tools=[list_issues, create_issue, send_email, get_weather]), "Which tools?")
+
+
+async def search_invalid(trace: Trace) -> None:
+    await run(trace, agent(tools=[list_issues]), "Which tools?")
+
+
+async def search_mixed(trace: Trace) -> None:
+    await run(trace, agent(tools=[direct_weather, list_issues]), "Weather in Paris?")
+
+
+async def search_many(trace: Trace) -> None:
+    await run(trace, agent(tools=REPORTS), "Sales reports?")
 
 
 async def direct_tool(trace: Trace) -> None:
