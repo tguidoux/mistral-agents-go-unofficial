@@ -1,11 +1,14 @@
 package worker
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"maps"
 	"os"
 	"strings"
+
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
@@ -59,12 +62,59 @@ func SealForCodec(value any) (map[string]any, error) {
 	return map[string]any{"field_type": encryptedFieldType, "data": data}, nil
 }
 
-// OpenFromCodec reads a value the Workflows codec opened (Python open_from_codec and open_compact_from_codec,
-// without the zstd form of a value over 64 KiB).
+// OpenFromCodec reads a value the Workflows codec opened (Python open_from_codec).
 func OpenFromCodec(sealed map[string]any) (any, error) {
 	data, _ := sealed["data"].(string)
-	if strings.HasPrefix(data, "zstd:") {
-		return nil, errors.New("a compressed sealed value needs the zstd codec, which this worker does not have")
+	var value any
+	if err := json.Unmarshal([]byte(data), &value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+const (
+	compressedPrefix   = "zstd:"
+	compressAboveBytes = 64 * 1024
+)
+
+// SealCompactForCodec is SealForCodec with a value whose JSON reaches 64 KiB stored as "zstd:" and the base64 of a
+// zstd level 3 frame (Python seal_compact_for_codec), so a large continuation stays under the payload limits.
+func SealCompactForCodec(value any) (map[string]any, error) {
+	data, err := pythonCompactJSON(value)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) >= compressAboveBytes {
+		encoder, err := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.EncoderLevelFromZstd(3)))
+		if err != nil {
+			return nil, err
+		}
+		compressed := encoder.EncodeAll([]byte(data), nil)
+		_ = encoder.Close()
+		data = compressedPrefix + base64.StdEncoding.EncodeToString(compressed)
+	}
+	return map[string]any{"field_type": encryptedFieldType, "data": data}, nil
+}
+
+// OpenCompactFromCodec reads a value SealCompactForCodec wrapped, plain or compressed (Python
+// open_compact_from_codec).
+func OpenCompactFromCodec(sealed map[string]any) (any, error) {
+	data, _ := sealed["data"].(string)
+	if rest, ok := strings.CutPrefix(data, compressedPrefix); ok {
+		compressed, err := base64.StdEncoding.DecodeString(rest)
+		if err != nil {
+			return nil, err
+		}
+		decoder, err := zstd.NewReader(nil)
+		if err != nil {
+			return nil, err
+		}
+		defer decoder.Close()
+		raw, err := decoder.DecodeAll(compressed, nil)
+		if err != nil {
+			return nil, err
+		}
+		data = string(raw)
 	}
 	var value any
 	if err := json.Unmarshal([]byte(data), &value); err != nil {
@@ -142,7 +192,7 @@ func OpenStartInput(params sessionworkflow.SessionWorkflowStartInput, key *remot
 		return opened, nil
 	}
 	if params.EncryptedContinuationState != nil {
-		opened, err := OpenFromCodec(params.EncryptedContinuationState)
+		opened, err := OpenCompactFromCodec(params.EncryptedContinuationState)
 		if err != nil {
 			return params, err
 		}
@@ -183,7 +233,7 @@ func OpenStartInput(params sessionworkflow.SessionWorkflowStartInput, key *remot
 	if carried && params.AppContext != nil {
 		if state, ok := params.AppContext[continueAsNewKey].(map[string]any); ok {
 			if sealed, ok := state["encrypted"].(map[string]any); ok {
-				opened, err := OpenFromCodec(sealed)
+				opened, err := OpenCompactFromCodec(sealed)
 				if err != nil {
 					return params, err
 				}
@@ -201,7 +251,7 @@ func OpenStartInput(params sessionworkflow.SessionWorkflowStartInput, key *remot
 func SealedContinueAsNewInput(params sessionworkflow.SessionWorkflowStartInput) (sessionworkflow.SessionWorkflowStartInput, error) {
 	var err error
 	if params.ContinuationState != nil {
-		if params.EncryptedContinuationState, err = SealForCodec(params.ContinuationState); err != nil {
+		if params.EncryptedContinuationState, err = SealCompactForCodec(params.ContinuationState); err != nil {
 			return params, err
 		}
 		params.ContinuationState = nil
@@ -222,7 +272,7 @@ func SealedContinueAsNewInput(params sessionworkflow.SessionWorkflowStartInput) 
 	}
 	if params.AppContext != nil {
 		if state, ok := params.AppContext[continueAsNewKey]; ok {
-			sealed, err := SealForCodec(state)
+			sealed, err := SealCompactForCodec(state)
 			if err != nil {
 				return params, err
 			}

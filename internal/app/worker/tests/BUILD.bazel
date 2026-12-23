@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "channels_test.go",
+        "content_encryption_compact_test.go",
         "content_encryption_oracle_test.go",
         "content_encryption_test.go",
         "customer_metadata_test.go",
@@ -23,6 +24,8 @@ mag_go_test(
         "turn_driver_test.go",
         "workflow_test.go",
     ],
+    data = glob(["testdata/**"]),
+    embedsrcs = ["testdata/compact_sealed.json"],
     deps = [
         "//agents:go_default_library",
         "//agents/testing:go_default_library",

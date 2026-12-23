@@ -8,6 +8,7 @@ require (
 	github.com/dop251/goja v0.0.0-20261220122146-9812e7653544
 	github.com/evanw/esbuild v0.28.2
 	github.com/jmespath/go-jmespath v0.4.0
+	github.com/klauspost/compress v1.21.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1

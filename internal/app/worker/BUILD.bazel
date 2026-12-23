@@ -47,6 +47,7 @@ mag_go_library(
         "//internal/transport/remote:go_default_library",
         "//internal/transport/telemetry:go_default_library",
         "//internal/vibehttp:go_default_library",
+        "@com_github_klauspost_compress//zstd:go_default_library",
         "@io_opentelemetry_go_otel//:go_default_library",
         "@io_opentelemetry_go_otel//attribute:go_default_library",
         "@io_opentelemetry_go_otel_metric//:go_default_library",
