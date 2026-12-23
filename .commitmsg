@@ -1,8 +1,0 @@
-docs: map the channels modules; changelog; the public channels/testing package
-
-agents/experimental/channels/testing re-exports the testing hub (Python
-mistralai.agents.experimental.channels.testing). docs/python-mapping.md and
-docs/porting.md map every ported channel name, and the changelog lists what the phase
-adds and what stays a gap.
-
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
