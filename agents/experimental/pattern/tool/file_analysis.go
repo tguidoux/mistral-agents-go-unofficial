@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"sort"
 	"strings"
@@ -111,14 +110,15 @@ type OCRDocumentArgs struct {
 type FileAnalysisOption func(*fileAnalysisConfig)
 
 type fileAnalysisConfig struct {
-	client   *mistral.Client
-	settings any
+	clientOptions ClientOptions
+	client        *mistral.Client
+	settings      any
 }
 
-// FileAnalysisClient is Go only: the Mistral client the tool calls Mistral with. It defaults to a client of
-// MISTRAL_API_KEY or MISTRAL_CLIENT_API_KEY.
-func FileAnalysisClient(client *mistral.Client) FileAnalysisOption {
-	return func(c *fileAnalysisConfig) { c.client = client }
+// FileAnalysisClient is Go only: how the tool reaches Mistral. It defaults to a client of MISTRAL_API_KEY or
+// MISTRAL_CLIENT_API_KEY.
+func FileAnalysisClient(options ClientOptions) FileAnalysisOption {
+	return func(c *fileAnalysisConfig) { c.clientOptions = options }
 }
 
 // FileAnalysisImageSettings sets the limits of analyze_image; the defaults for the ones left at zero.
@@ -221,18 +221,12 @@ func newFileAnalysisConfig(opts []FileAnalysisOption) (*fileAnalysisConfig, erro
 	for _, opt := range opts {
 		opt(config)
 	}
-	if config.client != nil {
-		return config, nil
-	}
-	key := strings.TrimSpace(os.Getenv(mistral.EnvAPIKey))
-	if key == "" {
-		key = strings.TrimSpace(os.Getenv(ClientAPIKeyEnv))
-	}
+	key := config.clientOptions.key()
 	if key == "" {
 		return nil, agents.NewToolError(fmt.Sprintf("Image analysis is not configured: set MISTRAL_API_KEY or "+
 			"%s.", ClientAPIKeyEnv))
 	}
-	client, err := mistral.New(mistral.WithAPIKey(key))
+	client, err := config.clientOptions.client(key)
 	if err != nil {
 		// The message names the variable, never the key.
 		return nil, agents.NewToolError(fmt.Sprintf("Image analysis is not configured: %v.", err))

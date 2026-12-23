@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
@@ -32,13 +31,14 @@ const (
 type ImageToolOption func(*imageToolConfig)
 
 type imageToolConfig struct {
-	client *mistral.Client
+	clientOptions ClientOptions
+	client        *mistral.Client
 }
 
-// ImageToolClient is Go only: the Mistral client the tool calls the connector with. It defaults to a client of
-// MISTRAL_API_KEY or MISTRAL_CLIENT_API_KEY.
-func ImageToolClient(client *mistral.Client) ImageToolOption {
-	return func(c *imageToolConfig) { c.client = client }
+// ImageToolClient is Go only: how the tool reaches the connector. It defaults to a client of MISTRAL_API_KEY or
+// MISTRAL_CLIENT_API_KEY.
+func ImageToolClient(options ClientOptions) ImageToolOption {
+	return func(c *imageToolConfig) { c.clientOptions = options }
 }
 
 // GenerateImageArgs are the arguments the model gives the image generation (Python GenerateImageArgs).
@@ -103,18 +103,12 @@ func newImageToolConfig(opts []ImageToolOption) (*imageToolConfig, error) {
 	for _, opt := range opts {
 		opt(config)
 	}
-	if config.client != nil {
-		return config, nil
-	}
-	key := strings.TrimSpace(os.Getenv(mistral.EnvAPIKey))
-	if key == "" {
-		key = strings.TrimSpace(os.Getenv(ClientAPIKeyEnv))
-	}
+	key := config.clientOptions.key()
 	if key == "" {
 		return nil, agents.NewToolError(fmt.Sprintf("Image generation is not configured: set MISTRAL_API_KEY or "+
 			"%s. %s", ClientAPIKeyEnv, unavailable))
 	}
-	client, err := mistral.New(mistral.WithAPIKey(key))
+	client, err := config.clientOptions.client(key)
 	if err != nil {
 		// The message names the variable, never the key.
 		return nil, agents.NewToolError(fmt.Sprintf("Image generation is not configured: %v. %s", err, unavailable))
