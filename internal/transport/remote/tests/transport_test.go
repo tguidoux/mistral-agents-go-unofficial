@@ -779,3 +779,62 @@ func TestStartSessionFailsFastWhenTheSessionEndedAtStartup(t *testing.T) {
 }
 
 const newStartedID = "00000000-0000-4000-8000-000000000777"
+
+func TestWatchReconnectsADroppedStreamWithinTheBudget(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
+	require.NoError(t, err)
+	// The first stream the transport opens ends at once; the second follows the test's channel.
+	dropped := f.openStream(sessionID)
+	close(dropped)
+	live := f.openStream(sessionID)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	changed, err := transport.Watch(ctx, sessionID)
+	require.NoError(t, err)
+	// The first stream is open and dropped; the reconnect follows the live one, which sends a frame the
+	// reader was not given.
+	f.waitOpened(t)
+	live <- "data: {\"sequence\":\"seq-1\",\"event\":{\"type\":\"event\",\"payload\":{\"type\":\"turn_started\"}}}\n\n"
+	select {
+	case <-changed:
+	case <-ctx.Done():
+		t.Fatal("Watch did not close after the stream was reopened")
+	}
+	// Two streams were opened: the dropped one, then the live one.
+	opens := 0
+	for _, rec := range f.sent() {
+		if rec.method == "GET" && strings.HasSuffix(rec.path, "/events") {
+			opens++
+		}
+	}
+	assert.Equal(t, 2, opens)
+}
+
+func TestWatchRaisesStreamLostWhenReconnectingFails(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
+	require.NoError(t, err)
+	// Every stream the transport opens fails at once, as a dropped connection does.
+	f.failStreams(sessionID, 50)
+	transport.SetReconnectBudget(300 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	changed, err := transport.Watch(ctx, sessionID)
+	require.NoError(t, err)
+	select {
+	case <-changed:
+	case <-ctx.Done():
+		t.Fatal("Watch did not end")
+	}
+	// The lost stream is reported by the next watch, as the event iterator raises it.
+	_, err = transport.Watch(ctx, sessionID)
+	var lost *agents.RemoteStreamLostError
+	require.ErrorAs(t, err, &lost)
+	assert.Equal(t, sessionID, lost.SessionID)
+	assert.ErrorIs(t, err, agents.ErrObservationLost)
+}

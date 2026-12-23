@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
@@ -240,11 +241,20 @@ func turnEndedState(payload map[string]any) agents.TurnState {
 	return agents.UnknownOutcome{TurnRecord: record, Outcome: stringValue(termination["outcome"]), Raw: fields}
 }
 
-// Watch returns a channel closed at the session's next change: the control plane's event stream sends a line,
-// or the stream ends. It is the server's signal, not a timer.
+// Watch returns a channel closed at the session's next change: the control plane's event stream sends a
+// frame, or the stream ends. It is the server's signal, not a timer. A dropped stream is reopened within the
+// reconnect budget (StreamReconnectBudgetSeconds, or SetReconnectBudget); when reconnecting fails for that
+// long, the channel closes and the next Watch returns RemoteStreamLostError, as the event iterator raises it.
 func (t *Transport) Watch(ctx context.Context, sessionID string) (<-chan struct{}, error) {
 	if err := t.requireBound(sessionID); err != nil {
 		return nil, err
+	}
+	t.mu.Lock()
+	lost := t.streamLost
+	t.streamLost = nil
+	t.mu.Unlock()
+	if lost != nil {
+		return nil, lost
 	}
 	cursor := ""
 	t.mu.Lock()
@@ -252,31 +262,118 @@ func (t *Transport) Watch(ctx context.Context, sessionID string) (<-chan struct{
 		cursor = *t.readProjection.productCursor
 	}
 	t.mu.Unlock()
-	// The stream lives only until the next change: its request is cancelled then, so no connection is held.
-	streamCtx, cancelStream := context.WithCancel(ctx)
-	next, closeStream, err := t.sessions.StreamSessionEvents(streamCtx, sessionID, cursor, nil, nil)
-	if err != nil {
-		cancelStream()
-		return nil, publicError(err)
-	}
 	changed := make(chan struct{})
 	go func() {
 		defer close(changed)
-		defer closeStream()
-		defer cancelStream()
-		for {
-			frame, ok, err := next()
-			if err != nil || !ok {
-				// The stream ended: the session may have ended with it.
-				return
+		if err := t.watchStream(ctx, sessionID, cursor); err != nil {
+			t.mu.Lock()
+			if t.streamLost == nil {
+				t.streamLost = err
 			}
-			// The stream replays the retained history after the cursor; a frame already given is not a change.
-			if frame != nil && !t.hasRead(frame.Sequence) {
-				return
-			}
+			t.mu.Unlock()
 		}
 	}()
 	return changed, nil
+}
+
+// SetReconnectBudget bounds how long a dropped event stream is reconnected.
+func (t *Transport) SetReconnectBudget(budget time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.reconnectBudget = &budget
+}
+
+func (t *Transport) reconnectBudgetSeconds() float64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.reconnectBudget != nil {
+		return t.reconnectBudget.Seconds()
+	}
+	if t.deployment.ReconnectBudgetSeconds > 0 {
+		return t.deployment.ReconnectBudgetSeconds
+	}
+	return StreamReconnectBudgetSeconds
+}
+
+// watchStream follows the event stream after cursor until a frame the reader was not given arrives, the
+// session ends, or ctx is done. It returns the lost-stream error when reconnecting fails within the budget.
+func (t *Transport) watchStream(ctx context.Context, sessionID, cursor string) error {
+	budget := time.Duration(t.reconnectBudgetSeconds() * float64(time.Second))
+	delay := time.Duration(streamReconnectInitialSeconds * float64(time.Second))
+	var lostSince *time.Time
+	var lastErr error
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil
+		}
+		lost := lostSince != nil
+		attemptCtx := ctx
+		cancel := func() {}
+		if lost {
+			attemptCtx, cancel = context.WithDeadline(ctx, lostSince.Add(budget))
+		}
+		err := t.followStream(attemptCtx, sessionID, cursor)
+		if err == nil {
+			cancel()
+			return nil
+		}
+		cancel()
+		if attemptCtx.Err() != nil && ctx.Err() == nil && !lost {
+			// The caller's context ended the attempt: nothing to report.
+			return nil
+		}
+		if !isTransientReadFailure(err) && attemptCtx.Err() == nil {
+			return publicError(err)
+		}
+		if attemptCtx.Err() != nil && ctx.Err() != nil {
+			return nil
+		}
+		now := time.Now()
+		if lostSince == nil {
+			lostSince = &now
+		}
+		lastErr = err
+		remaining := lostSince.Add(budget).Sub(now)
+		if remaining <= 0 {
+			return agents.NewRemoteStreamLostError(sessionID, nil, fmt.Sprintf(
+				"reconnecting failed for %.0f seconds, last error: %v", now.Sub(*lostSince).Seconds(), lastErr))
+		}
+		if err := sleepContext(ctx, min(delay, remaining)); err != nil {
+			return nil
+		}
+		delay = min(time.Duration(delay.Seconds()*2*float64(time.Second)),
+			time.Duration(streamReconnectMaxSeconds*float64(time.Second)))
+	}
+}
+
+// followStream opens the event stream after cursor and returns nil at the first frame the reader was not
+// given, when the session ended, or when the stream ended cleanly.
+func (t *Transport) followStream(ctx context.Context, sessionID, cursor string) error {
+	next, closeStream, err := t.sessions.StreamSessionEvents(ctx, sessionID, cursor, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer closeStream()
+	for {
+		frame, ok, err := next()
+		if err != nil {
+			return &vibehttp.TransportError{Err: err}
+		}
+		if !ok {
+			// The server closed the stream: it ends with the session, else the caller reconnects.
+			product, err := t.readBoundSession(ctx)
+			if err != nil {
+				return err
+			}
+			if product.HasEnded() {
+				return nil
+			}
+			return &vibehttp.TransportError{Err: errors.New("the event stream ended")}
+		}
+		if frame != nil && !t.hasRead(frame.Sequence) {
+			return nil
+		}
+	}
 }
 
 // hasRead reports whether a reader was already given the frame at sequence.

@@ -72,7 +72,11 @@ type Transport struct {
 	noCallbacksTree  bool
 	// startupTimeoutOverride bounds a session start's wait for the session to be ready, when set.
 	startupTimeoutOverride *time.Duration
-	readProjection         *projection
+	// reconnectBudget bounds how long a dropped event stream is reconnected, when set.
+	reconnectBudget *time.Duration
+	// streamLost is the lost-stream error the next Watch returns, after a watch gave up reconnecting.
+	streamLost     error
+	readProjection *projection
 	// readSeen are the frames a reader was given, so Watch reports only a change after them.
 	readSeen map[string]bool
 	closed   bool

@@ -32,6 +32,12 @@ type fakeControlPlane struct {
 	handlers map[string]fakeHandler
 	// streams are the event streams a test opens, to push retainedFrames into a live reader.
 	streams map[string][]chan string
+	// streamFailures are the event streams left to fail, by session ID.
+	streamFailures map[string]int
+	// opened is closed once the transport opened its first event stream.
+	opened chan struct{}
+	// openedOnce guards opened.
+	openedOnce sync.Once
 }
 
 // retainedFrame is one retained event.
@@ -51,7 +57,8 @@ type fakeHandler func(w http.ResponseWriter, r *http.Request, rec fakeRequest) b
 
 func newControlPlane(t *testing.T) *fakeControlPlane {
 	f := &fakeControlPlane{sessions: map[string]map[string]any{}, events: map[string][]retainedFrame{},
-		handlers: map[string]fakeHandler{}, streams: map[string][]chan string{}}
+		handlers: map[string]fakeHandler{}, streams: map[string][]chan string{}, streamFailures: map[string]int{},
+		opened: make(chan struct{})}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := fakeRequest{method: r.Method, path: r.URL.Path, query: r.URL.RawQuery, header: r.Header.Clone()}
 		if r.Body != nil {
@@ -141,6 +148,23 @@ func (f *fakeControlPlane) openStream(sessionID string) chan string {
 	ch := make(chan string, 64)
 	f.streams[sessionID] = append(f.streams[sessionID], ch)
 	return ch
+}
+
+// failStreams makes the next count event streams of sessionID fail at once, as a dropped connection does:
+// the server closes the connection without an answer.
+func (f *fakeControlPlane) failStreams(sessionID string, count int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.streamFailures[sessionID] += count
+}
+
+// waitOpened waits until the transport opened an event stream.
+func (f *fakeControlPlane) waitOpened(t *testing.T) {
+	select {
+	case <-f.opened:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the transport opened no event stream")
+	}
 }
 
 // sent is the requests the transport sent, for assertions.
@@ -276,13 +300,27 @@ func (f *fakeControlPlane) history(w http.ResponseWriter, r *http.Request, sessi
 }
 
 func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, sessionID string) {
+	f.openedOnce.Do(func() { close(f.opened) })
+	f.mu.Lock()
+	if f.streamFailures[sessionID] > 0 {
+		f.streamFailures[sessionID]--
+		f.mu.Unlock()
+		if hijacker, ok := w.(http.Hijacker); ok {
+			conn, _, err := hijacker.Hijack()
+			if err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+		answer(w, 500, map[string]any{"detail": "stream failed"})
+		return
+	}
+	f.workerReady(sessionID)
+	f.mu.Unlock()
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		return
 	}
-	f.mu.Lock()
-	f.workerReady(sessionID)
-	f.mu.Unlock()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(200)
 	flusher.Flush()
@@ -307,12 +345,14 @@ func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, 
 	flusher.Flush()
 	// A real server keeps the stream open. The test's channel, when it registers one after the open, is
 	// waited for; until the client goes away the stream stays open.
+	// Each stream follows the next channel the test registered, in order; one registered later is waited for.
 	var live chan string
 	deadline := time.After(5 * time.Second)
 	for live == nil {
 		f.mu.Lock()
 		if len(f.streams[sessionID]) > 0 {
-			live = f.streams[sessionID][len(f.streams[sessionID])-1]
+			live = f.streams[sessionID][0]
+			f.streams[sessionID] = f.streams[sessionID][1:]
 		}
 		f.mu.Unlock()
 		if live != nil {
@@ -330,7 +370,11 @@ func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, 
 		select {
 		case <-r.Context().Done():
 			return
-		case line := <-live:
+		case line, open := <-live:
+			if !open {
+				// The test closed its channel: the server ends the stream.
+				return
+			}
 			_, _ = w.Write([]byte(line))
 			flusher.Flush()
 		}

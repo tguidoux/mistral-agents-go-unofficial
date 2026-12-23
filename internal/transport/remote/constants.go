@@ -16,10 +16,12 @@ const (
 	// DefaultStartupTimeoutSeconds is how long a session start waits for the session to be ready.
 	DefaultStartupTimeoutSeconds = 120.0
 
-	retryInitialSeconds = 0.05
-	retryMaxSeconds     = 0.5
-	startPollMinSeconds = 0.25
-	startPollMaxSeconds = 1.0
+	retryInitialSeconds           = 0.05
+	retryMaxSeconds               = 0.5
+	streamReconnectInitialSeconds = 0.5
+	streamReconnectMaxSeconds     = 5.0
+	startPollMinSeconds           = 0.25
+	startPollMaxSeconds           = 1.0
 )
 
 // retryableBusyCodes are the detail codes of a 429 that applied nothing and clears on its own.
