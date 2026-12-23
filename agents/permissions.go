@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
@@ -137,60 +138,6 @@ func (p PermissionPolicy) Validate() error {
 	return nil
 }
 
-// globMatch matches name against a shell glob, as Python's fnmatchcase: `*` also matches dots and slashes.
-func globMatch(pattern, name string) bool {
-	return globMatchAt(pattern, name)
-}
-
-func globMatchAt(pattern, name string) bool {
-	for len(pattern) > 0 {
-		switch pattern[0] {
-		case '*':
-			for len(pattern) > 0 && pattern[0] == '*' {
-				pattern = pattern[1:]
-			}
-			if pattern == "" {
-				return true
-			}
-			for i := 0; i <= len(name); i++ {
-				if globMatchAt(pattern, name[i:]) {
-					return true
-				}
-			}
-			return false
-		case '?':
-			if name == "" {
-				return false
-			}
-			pattern, name = pattern[1:], name[1:]
-		case '[':
-			end := strings.IndexByte(pattern[1:], ']')
-			if end < 0 || name == "" {
-				if name == "" || name[0] != '[' {
-					return false
-				}
-				pattern, name = pattern[1:], name[1:]
-				continue
-			}
-			class := pattern[1 : end+1]
-			negate := strings.HasPrefix(class, "!")
-			if negate {
-				class = class[1:]
-			}
-			if matched, _ := path.Match("["+class+"]", name[:1]); matched == negate {
-				return false
-			}
-			pattern, name = pattern[end+2:], name[1:]
-		default:
-			if name == "" || pattern[0] != name[0] {
-				return false
-			}
-			pattern, name = pattern[1:], name[1:]
-		}
-	}
-	return name == ""
-}
-
 func matchesAnyText(pattern string) bool {
 	return pattern != "" && strings.Trim(pattern, "*") == ""
 }
@@ -238,7 +185,7 @@ func (p PermissionPolicy) AlwaysAllows(toolID string) bool {
 
 func (r PermissionRule) matchesTool(toolID string) bool {
 	for _, pattern := range r.Tools {
-		if globMatch(pattern, toolID) {
+		if harness.GlobMatch(pattern, toolID) {
 			return true
 		}
 	}
