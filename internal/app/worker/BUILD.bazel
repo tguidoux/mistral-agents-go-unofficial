@@ -8,6 +8,7 @@ mag_go_library(
         "channels.go",
         "controlplane.go",
         "doc.go",
+        "inbound_ledger.go",
         "lifecycle.go",
         "options.go",
         "revival.go",
