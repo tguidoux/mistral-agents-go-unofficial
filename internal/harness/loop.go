@@ -633,7 +633,7 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 			Name: name, Content: content, StructuredContent: outcome.StructuredContent, IsError: outcome.IsError,
 			Meta: outcome.Meta, Error: outcome.Error}, false)
 		l.unlock()
-		if l.countFailure(p, outcome) {
+		if l.countFailure(p, outcome) || outcome.StopReason != "" {
 			stop = true
 		}
 	}
@@ -659,7 +659,13 @@ func jsonOrString(arguments json.RawMessage) json.RawMessage {
 // countFailure counts the same failure of the same call in a row; it reports whether the limit is reached.
 func (l *loop) countFailure(p *pendingCall, outcome ToolOutcome) bool {
 	if !outcome.IsError {
-		l.t.failureKey, l.t.failureCount = "", 0
+		if outcome.InnerFailureKey != "" {
+			// A program caught the failure of a tool it called: the streak is that tool's, so the next
+			// identical failure, in this program or a later one, counts towards the limit.
+			l.t.failureKey = outcome.InnerFailureKey
+		} else {
+			l.t.failureKey, l.t.failureCount = "", 0
+		}
 		return false
 	}
 	code := ""
@@ -667,6 +673,7 @@ func (l *loop) countFailure(p *pendingCall, outcome ToolOutcome) bool {
 		code = outcome.Error.Code
 	}
 	key := p.toolID + "\x00" + CanonicalJSON(p.arguments) + "\x00" + code + "\x00" + outcome.Content.Text()
+
 	if key == l.t.failureKey {
 		l.t.failureCount++
 	} else {

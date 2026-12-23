@@ -85,6 +85,21 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   (`internal/channels.WebhookHandler`) with Slack's and GitHub's HMAC signature verification; the Python SDK ships
   no webhook endpoint and verifies no signature, which Mistral's Triggers does for it.
 
+### Changed
+
+- A `run_typescript` program defines `async function main()`, which the sandbox runs, as the tool's description
+  tells the model. The README, the examples and the hint `ScriptedModel` gives for a tool the model cannot call
+  directly showed a bare top-level `return`, which does not compile; they now show a whole program.
+- `tool_errors="raise"` ends the turn when a tool a program called raised, even when the program caught the
+  `ToolError`, as Python's "the caller ends the turn instead" says.
+- `max_identical_tool_failures` counts the failures of the tools a program calls, across the programs of a turn.
+- `Turn.Answer` refuses a callback ID that is not a UUID before it sends anything, as Python's `ValueError` does.
+
+### Conformance tests
+
+`conformance/` checks the port against the behaviour the Python SDK documents (see `conformance/README.md`):
+the Python package does not publish its own test suite.
+
 ### Known gaps
 
 - The agent loop is re-implemented from the Python SDK's call sites and documented behaviour: its source lives in

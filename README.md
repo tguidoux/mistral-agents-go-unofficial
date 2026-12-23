@@ -68,8 +68,10 @@ weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weather
 agent, _ := agents.New("mistral-large-4", agents.WithTools(weather))
 ```
 
-By default the model calls a tool from a `run_typescript` program, so one program can chain several calls. To
-offer a tool as a plain tool call instead, declare it `direct`:
+By default the model calls a tool from a `run_typescript` program, so one program can chain several calls. A
+program defines an `async function main()`, which the sandbox runs; it reaches a tool as
+`tools.<namespace>.<name>(...)`, or `tools.client.<name>(...)` for a tool with no namespace. To offer a tool as a
+plain tool call instead, declare it `direct`:
 
 ```go
 weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weatherIn) (string, error) {
@@ -85,7 +87,9 @@ weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weather
 import script "github.com/tguidoux/mistralai-agents-go/agents/testing"
 
 model := script.NewScriptedModel(
-	script.RunTypescript(`return await tools.client.get_weather({"city": "Paris"});`),
+	script.RunTypescript(`async function main() {
+  return await tools.client.get_weather({"city": "Paris"});
+}`),
 	script.Reply("Sunny."),
 )
 overridden, _ := agent.Override(model)

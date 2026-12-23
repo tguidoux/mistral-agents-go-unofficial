@@ -44,7 +44,7 @@ func TestReadmeToolRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	// With programmatic tool calling on (the default), the model reaches a tool from run_typescript.
 	model := agentstesting.NewScriptedModel(
-		agentstesting.RunTypescript(`return await tools.client.get_weather({"city": "Paris"});`),
+		agentstesting.RunTypescript("async function main() {\n  return await tools.client.get_weather({\"city\": \"Paris\"});\n}"),
 		agentstesting.Reply("It is sunny in Paris."),
 	)
 	agent, err = agent.Override(model)

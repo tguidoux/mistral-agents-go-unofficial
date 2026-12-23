@@ -477,6 +477,9 @@ func (t *Turn) Answer(ctx context.Context, callbackID string, answer any) (Answe
 		return nil, NewSdkError("turn.answer answers the callback: agents.KeepCallbackOpen() is what a handler " +
 			"returns to leave it open. To leave it open here, do not answer it")
 	}
+	if !uuidPattern.MatchString(callbackID) {
+		return nil, sdkErrorf("A callback id is a UUID, not %s", pyRepr(callbackID))
+	}
 	if err := t.session.open(ctx); err != nil {
 		return nil, err
 	}

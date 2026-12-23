@@ -870,6 +870,8 @@ func TestRunTypescriptScriptedStepNamesTheTool(t *testing.T) {
 	assert.Contains(t, failed.Error.Message, "ScriptedModel step 1 calls 'get_weather', which the model cannot call "+
 		"directly; its tool list has run_typescript, search_tool_functions.")
 	assert.Contains(t, failed.Error.Message, "script the step as:\nagents.testing.run_typescript(")
+	// The hint is a whole program: the sandbox runs main(), so a bare top-level return would not compile.
+	assert.Contains(t, failed.Error.Message, "async function main() {")
 	assert.Contains(t, failed.Error.Message, "return await tools.client.get_weather(")
 	assert.EqualError(t, model.AssertConsumed(), "ScriptedModel used 0 of 1 step(s); 1 were never used")
 }

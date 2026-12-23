@@ -121,6 +121,12 @@ type ToolOutcome struct {
 	Error *ProtocolError `json:"error,omitempty"`
 	// FailTurn fails the turn with Error (tool_errors="raise").
 	FailTurn bool `json:"-"`
+	// StopReason ends the turn as Completed, with this reason, once every call of the reply has run: a program's
+	// tool call that reached max_identical_tool_failures.
+	StopReason string `json:"-"`
+	// InnerFailureKey is the failure key of the last tool that failed inside a program that then succeeded:
+	// the streak continues with it instead of ending on the program's success.
+	InnerFailureKey string `json:"-"`
 }
 
 // ErrorOutcome is a failed call that the model reads as text.

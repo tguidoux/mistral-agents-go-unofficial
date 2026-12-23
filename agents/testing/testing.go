@@ -221,7 +221,9 @@ func requireOffered(step ToolCallStep, index int, request *harness.CompletionReq
 		message += fmt.Sprintf(" Script the step with the name in that list:\n%s", callLine(name, step.Arguments))
 	} else if slices.Contains(offered, runTypescript) {
 		arguments, _ := json.Marshal(step.Arguments)
-		code := fmt.Sprintf("return await tools.%s.%s(%s);", namespaceOrClient(namespace), name, arguments)
+		// A program defines main(): the sandbox calls it, as the run_typescript description tells the model.
+		code := fmt.Sprintf("async function main() {\n  return await tools.%s.%s(%s);\n}", namespaceOrClient(namespace),
+			name, arguments)
 		message += fmt.Sprintf(" If '%s' is a tool with the default model_access, the model calls it from "+
 			"run_typescript; script the step as:\nagents.testing.run_typescript(%s)", step.Name, pyRepr(code))
 		if !namespaced {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dop251/goja"
@@ -24,6 +25,13 @@ type programResult struct {
 	Stderr    string           `json:"stderr,omitempty"`
 	ToolState []any            `json:"tool_state"`
 	Result    programCollected `json:"result"`
+	// failTurn is the outcome of a tool call that ends the turn (tool_errors "raise"): the program's own
+	// outcome carries it, as a direct call's would, instead of a ToolError the program could catch.
+	failTurn *ToolOutcome
+	// stopReason is set when a tool call of the program reached max_identical_tool_failures.
+	stopReason string
+	// innerKey is the failure key of the last tool that failed inside the program.
+	innerKey string
 }
 
 // programCollected is the outcome of main().
@@ -69,11 +77,19 @@ func (l *loop) runTypescript(ctx context.Context, call ToolInvocation) ToolOutco
 	if err != nil {
 		return ErrorOutcome(CodeToolFailed, err.Error())
 	}
+	// tool_errors "raise": a tool the program called raised, so the turn ends as a direct call's would, whatever
+	// the program did with the ToolError it was rejected with (Python: "the caller ends the turn instead").
+	if failed := result.failTurn; failed != nil {
+		return *failed
+	}
+	if result.stopReason != "" {
+		return ToolOutcome{Content: TextContent(msgRepeatedFailure), StopReason: result.stopReason}
+	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		return ErrorOutcome(CodeToolFailed, "the program's result is not JSON: "+err.Error())
 	}
-	return ToolOutcome{Content: TextContent(string(encoded)), StructuredContent: encoded}
+	return ToolOutcome{Content: TextContent(string(encoded)), StructuredContent: encoded, InnerFailureKey: result.innerKey}
 }
 
 // transpileProgram turns TypeScript into the JavaScript goja runs.
@@ -190,7 +206,7 @@ func (l *loop) evaluateProgram(ctx context.Context, javascript string, budget ti
 		return programResult{}, program.failure(failure)
 	}
 	return programResult{Type: "code_result", Stdout: strings.Join(program.stdout, "\n"), Stderr: strings.Join(program.stderr, "\n"),
-		ToolState: []any{}, Result: collected}, nil
+		ToolState: []any{}, Result: collected, failTurn: program.failing.Load(), stopReason: program.stopReason(), innerKey: program.innerKeyOf()}, nil
 }
 
 // programBudgetError interrupts the VM when the program's time budget ran out.
@@ -207,6 +223,26 @@ type programRuntime struct {
 	call      ToolInvocation
 	stdout    []string
 	stderr    []string
+	// failing is the first outcome of a tool call that ends the turn, if a program's call raised one.
+	failing atomic.Pointer[ToolOutcome]
+	// stopped is set when a tool call of the program reached max_identical_tool_failures.
+	stopped atomic.Bool
+	// innerKey is the failure key of the last tool that failed inside the program.
+	innerKey atomic.Value
+}
+
+// innerKeyOf is the failure key of the last tool that failed inside the program, or "".
+func (p *programRuntime) innerKeyOf() string {
+	key, _ := p.innerKey.Load().(string)
+	return key
+}
+
+// stopReason is the stop reason a tool call of the program reached the identical-failure limit with.
+func (p *programRuntime) stopReason() string {
+	if p.stopped.Load() {
+		return StopRepeatedToolFailure
+	}
+	return ""
 }
 
 // install builds the sandbox's globals.
@@ -308,6 +344,21 @@ func (p *programRuntime) toolCall(tool *ToolSpec) func(goja.FunctionCall) goja.V
 				outcome = *refused
 			} else {
 				outcome = p.loop.runCall(p.ctx, pending)
+			}
+			// A call a program makes counts towards max_identical_tool_failures, as a direct call's does; at
+			// the limit, the turn ends as Completed with that stop reason.
+			p.loop.lock()
+			if p.loop.countFailure(pending, outcome) {
+				outcome.StopReason = StopRepeatedToolFailure
+				p.stopped.Store(true)
+			}
+			if outcome.IsError {
+				p.innerKey.Store(p.loop.t.failureKey)
+			}
+			p.loop.unlock()
+			if outcome.FailTurn {
+				failed := outcome
+				p.failing.CompareAndSwap(nil, &failed)
 			}
 			p.eventLoop.RunOnLoop(func(vm *goja.Runtime) {
 				if p.ctx.Err() != nil {
