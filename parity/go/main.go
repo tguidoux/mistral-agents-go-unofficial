@@ -10,7 +10,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -83,6 +82,9 @@ func normEntry(entry agents.Entry) any {
 	case agents.ToolResultEntry:
 		return map[string]any{"type": "ToolResultEntry", "name": e.Name, "tool_call_id": e.ToolCallID,
 			"content": blocks(e.Content), "structured_content": raw(e.StructuredContent), "is_error": e.IsError}
+	}
+	if _, ok := entry.(agents.UnknownEntry); ok {
+		return map[string]any{"type": "UnknownEntry"}
 	}
 	return map[string]any{"type": fmt.Sprintf("%T", entry)}
 }
@@ -172,17 +174,40 @@ func normEvent(event agents.Event) any {
 	return map[string]any{"type": event.EventType()}
 }
 
-type answer struct {
-	City  string `json:"city"`
-	Score int    `json:"score"`
+// RuntimeError is the error the Python driver's flaky tool raises: the SDK names a tool's error by its type.
+type RuntimeError struct{ message string }
+
+func (e *RuntimeError) Error() string { return e.message }
+
+// The input types carry the names and titles Pydantic gives the Python functions' arguments (<Function>Args and
+// the field name in title case), so that both SDKs send the same schemas.
+type Answer struct {
+	City  string `json:"city" jsonschema:"title=City"`
+	Score int    `json:"score" jsonschema:"title=Score"`
 }
 
-type cityIn struct {
-	City string `json:"city"`
+type GetWeatherArgs struct {
+	City string `json:"city" jsonschema:"title=City"`
 }
 
-type queryIn struct {
-	Query string `json:"query"`
+type DirectWeatherArgs struct {
+	City string `json:"city" jsonschema:"title=City"`
+}
+
+type FlakyArgs struct {
+	City string `json:"city" jsonschema:"title=City"`
+}
+
+type UnavailableArgs struct {
+	City string `json:"city" jsonschema:"title=City"`
+}
+
+type SlowArgs struct {
+	City string `json:"city" jsonschema:"title=City"`
+}
+
+type LookupArgs struct {
+	Query string `json:"query" jsonschema:"title=Query"`
 }
 
 func must[T any](value T, err error) T {
@@ -193,23 +218,24 @@ func must[T any](value T, err error) T {
 }
 
 func weather(access agents.ToolModelAccess) agents.Tool {
-	opts := []agents.ToolOption{agents.ToolDescription("Get the weather of a city.")}
 	if access != "" {
-		opts = append(opts, agents.ToolAccess(access))
+		return must(agents.NewTool("get_weather", func(ctx context.Context, in DirectWeatherArgs) (string, error) {
+			return "Sunny in " + in.City, nil
+		}, agents.ToolDescription("Get the weather of a city."), agents.ToolAccess(access)))
 	}
-	return must(agents.NewTool("get_weather", func(ctx context.Context, in cityIn) (string, error) {
+	return must(agents.NewTool("get_weather", func(ctx context.Context, in GetWeatherArgs) (string, error) {
 		return "Sunny in " + in.City, nil
-	}, opts...))
+	}, agents.ToolDescription("Get the weather of a city.")))
 }
 
 func flaky() agents.Tool {
-	return must(agents.NewTool("flaky", func(ctx context.Context, in cityIn) (string, error) {
-		return "", errors.New("boom")
+	return must(agents.NewTool("flaky", func(ctx context.Context, in FlakyArgs) (string, error) {
+		return "", &RuntimeError{message: "boom"}
 	}, agents.ToolDescription("Fails."), agents.ToolAccess(agents.ToolAccessDirect)))
 }
 
 func unavailable() agents.Tool {
-	return must(agents.NewTool("unavailable", func(ctx context.Context, in cityIn) (string, error) {
+	return must(agents.NewTool("unavailable", func(ctx context.Context, in UnavailableArgs) (string, error) {
 		return "", agents.NewToolError("unavailable")
 	}, agents.ToolDescription("Fails the same way."), agents.ToolAccess(agents.ToolAccessDirect)))
 }
@@ -241,7 +267,7 @@ func whileSlow(ctx context.Context, t *trace, action string) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
-	slow := must(agents.NewTool("slow", func(ctx context.Context, in cityIn) (string, error) {
+	slow := must(agents.NewTool("slow", func(ctx context.Context, in SlowArgs) (string, error) {
 		once.Do(func() { close(started) })
 		select {
 		case <-release:
@@ -293,10 +319,10 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 		run(ctx, t, newAgent(agents.WithTools(weather(agents.ToolAccessDirect))), "Weather in Paris?")
 	},
 	"structured_output_valid": func(ctx context.Context, t *trace) {
-		run(ctx, t, newAgent(agents.WithOutputType[answer]()), "Rate Paris")
+		run(ctx, t, newAgent(agents.WithOutputType[Answer]()), "Rate Paris")
 	},
 	"structured_output_invalid": func(ctx context.Context, t *trace) {
-		run(ctx, t, newAgent(agents.WithOutputType[answer]()), "Rate Paris")
+		run(ctx, t, newAgent(agents.WithOutputType[Answer]()), "Rate Paris")
 	},
 	"tool_error_hide": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(agents.WithTools(flaky())), "Go")
@@ -353,10 +379,10 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 		run(ctx, t, newAgent(agents.WithHooks(hook)), "Greet")
 	},
 	"client_tool": func(ctx context.Context, t *trace) {
-		lookup := must(agents.NewClientTool[queryIn, string]("lookup", agents.ToolDescription("Look it up."),
+		lookup := must(agents.NewClientTool[LookupArgs, string]("lookup", agents.ToolDescription("Look it up."),
 			agents.ToolAccess(agents.ToolAccessDirect)))
 		answers := must(agents.NewClientToolAnswers(nil, lookup.Answer(
-			func(ctx context.Context, tc *agents.ToolCallbackContext, in queryIn) (string, error) {
+			func(ctx context.Context, tc *agents.ToolCallbackContext, in LookupArgs) (string, error) {
 				return in.Query + "!", nil
 			})))
 		run(ctx, t, newAgent(agents.WithTools(lookup)), "Find go", agents.OnClientTool(answers))

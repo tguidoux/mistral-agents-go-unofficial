@@ -9,7 +9,7 @@ list of steps, streamed as Server-Sent Events:
 - {"text": "..."}: an assistant answer.
 - {"tool_calls": [{"name": "...", "arguments": {...}}]}: tool calls.
 - {"chunks": ["...", ...]}: an assistant answer streamed in several deltas.
-- Optional on both: "finish_reason" (default "stop" or "tool_calls") and "usage" ({"prompt_tokens": ...}).
+- Optional on all: "delay" (seconds to wait before answering), "finish_reason" (default "stop" or "tool_calls") and "usage" ({"prompt_tokens": ...}).
 - {"match": "substring", ...}: the step answers only a request whose last message contains the substring; the server
   answers with the first unused step that matches, so concurrent sessions (subagents) get their own steps.
 
@@ -91,6 +91,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(200, {})
             return
         step = next_step(body)
+        if step.get("delay"):
+            import time
+            time.sleep(step["delay"])
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("transfer-encoding", "chunked")
