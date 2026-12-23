@@ -22,6 +22,8 @@ const (
 	retryBusy
 	// retryUnknown may have applied the command.
 	retryUnknown
+	// retryStop ends the retries without an error: the caller recorded the answer itself.
+	retryStop
 )
 
 // retryWithinBudget runs one idempotent command, retrying until it answers or the outcome budget is spent.
@@ -55,6 +57,9 @@ func retryWithinBudget(ctx context.Context, attempt func(context.Context) error,
 			kind, refusal := classify(err)
 			if refusal != nil {
 				return refusal
+			}
+			if kind == retryStop {
+				return nil
 			}
 			if kind == retryNone {
 				return publicError(err)
@@ -190,14 +195,28 @@ func isIdempotencyConflict(err error) bool {
 
 // routeMissing reports whether the error says this control plane has no route for the request.
 func routeMissing(err error) bool {
-	var apiErr *vibehttp.APIResponseError
-	if !errors.As(err, &apiErr) {
+	status, detail := statusAndDetail(err)
+	if status == 0 {
 		return false
 	}
-	if apiErr.StatusCode == http.StatusMethodNotAllowed {
+	if status == http.StatusMethodNotAllowed {
 		return true
 	}
-	return apiErr.StatusCode == http.StatusNotFound && apiErr.Detail == "Not Found"
+	return status == http.StatusNotFound && detail == "Not Found"
+}
+
+// statusAndDetail is the HTTP status and the detail of an error answer, from the client's error or from the
+// SDK's APIStatusError it became; 0 and nil when neither.
+func statusAndDetail(err error) (int, any) {
+	var apiErr *vibehttp.APIResponseError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode, apiErr.Detail
+	}
+	var status *agents.APIStatusError
+	if errors.As(err, &status) {
+		return status.StatusCode, vibehttp.ResponseDetail(status.Body)
+	}
+	return 0, nil
 }
 
 // detailMessage is the human message of an error's detail, which is a string or a coded object.

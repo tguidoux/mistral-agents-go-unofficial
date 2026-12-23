@@ -2,7 +2,11 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 
 mag_go_test(
     name = "go_default_test",
-    srcs = ["remote_test.go"],
+    srcs = [
+        "fake_test.go",
+        "remote_test.go",
+        "transport_test.go",
+    ],
     deps = [
         "//agents:go_default_library",
         "//internal/sessionsclient:go_default_library",

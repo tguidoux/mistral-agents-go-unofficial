@@ -415,6 +415,11 @@ func (c *Client) ReadOwnedUpload(ctx context.Context, uploadID string) (*OwnedUp
 	return decodeResponse[OwnedUploadResponse](resp)
 }
 
+// PostProcedure calls a Session protocol route and returns its raw answer.
+func (c *Client) PostProcedure(ctx context.Context, agentSessionID string, route ProcedureRoute, body any) (json.RawMessage, error) {
+	return c.postProcedure(ctx, agentSessionID, route, body)
+}
+
 // postProcedure calls a Session protocol route. The must-understand header goes empty: a control plane that
 // reads it drops a field it does not know instead of refusing the call, and names it in X-Mistral-Ignored-Fields.
 func (c *Client) postProcedure(ctx context.Context, agentSessionID string, route ProcedureRoute, body any) (json.RawMessage, error) {

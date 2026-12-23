@@ -180,7 +180,7 @@ func (f *fakeControlPlane) createSession(w http.ResponseWriter, rec fakeRequest)
 		"idempotency_key": id, "application_id": "app-1", "application_name": "app", "agent_id": "agent-1",
 		"agent_name": "deployed-agent", "workflow_name": "wf", "deployment_name": "dep",
 		"created_at": "2026-12-22T10:00:00Z", "updated_at": "2026-12-22T10:00:01Z", "last_event_insert_seq": 0,
-		"content_encrypted": rec.body["content_encrypted"] == true}
+		"content_encrypted": rec.body["content_encrypted"] == true, "created_by_start": true}
 	f.sessions[row["agent_session_id"].(string)] = row
 	answer(w, 200, map[string]any{"agent_session": row})
 }
@@ -226,13 +226,24 @@ func (f *fakeControlPlane) sessionRoute(w http.ResponseWriter, r *http.Request, 
 		answer(w, 405, map[string]any{"detail": "Method Not Allowed"})
 		return
 	}
+	if len(parts) == 2 && r.Method == "POST" && parts[1] == "commands" {
+		f.command(w, r, rec, sessionID)
+		return
+	}
+	if len(parts) == 3 && r.Method == "POST" && parts[1] == "callbacks" {
+		if handler := f.handlerFor(r.Method, r.URL.Path); handler != nil && handler(w, r, rec) {
+			return
+		}
+		answer(w, 200, map[string]any{"agent_session_id": sessionID, "callback_id": parts[2]})
+		return
+	}
 	switch {
 	case parts[1] == "events" && len(parts) == 3 && parts[2] == "history":
 		f.history(w, r, sessionID)
 	case parts[1] == "events" && r.Method == "GET":
 		f.streamEvents(w, r, sessionID)
-	case len(parts) == 2 && r.Method == "POST":
-		f.procedure(w, r, rec, sessionID, parts[1])
+	case r.Method == "POST":
+		f.procedure(w, r, rec, sessionID, strings.Join(parts[1:], "/"))
 	default:
 		answer(w, 404, map[string]any{"detail": "Not Found"})
 	}
@@ -241,6 +252,7 @@ func (f *fakeControlPlane) sessionRoute(w http.ResponseWriter, r *http.Request, 
 func (f *fakeControlPlane) history(w http.ResponseWriter, r *http.Request, sessionID string) {
 	cursor := r.URL.Query().Get("cursor")
 	f.mu.Lock()
+	f.workerReady(sessionID)
 	retainedFrames := f.events[sessionID]
 	f.mu.Unlock()
 	start := 0
@@ -268,6 +280,9 @@ func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return
 	}
+	f.mu.Lock()
+	f.workerReady(sessionID)
+	f.mu.Unlock()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(200)
 	flusher.Flush()
@@ -328,13 +343,53 @@ func writeSSE(w http.ResponseWriter, sequence string, event map[string]any) {
 }
 
 func (f *fakeControlPlane) procedure(w http.ResponseWriter, r *http.Request, rec fakeRequest, sessionID, route string) {
+	// A handler registered for the route's own path answers it; one registered for "procedure <route>" answers
+	// that procedure on every session.
+	if handler := f.handlerFor(r.Method, r.URL.Path); handler != nil && handler(w, r, rec) {
+		return
+	}
 	f.mu.Lock()
 	handler, ok := f.handlers["procedure "+route]
 	f.mu.Unlock()
 	if ok && handler(w, r, rec) {
 		return
 	}
-	answer(w, 200, map[string]any{"last_event_id": f.lastSequence(sessionID)})
+	switch route {
+	case "message/send":
+		answer(w, 200, map[string]any{"turn_id": "turn-" + newID(), "steered": false})
+	case "turn/start":
+		answer(w, 200, map[string]any{"turn": map[string]any{"id": "turn-" + newID(), "status": "running"},
+			"last_event_id": f.lastSequence(sessionID)})
+	default:
+		answer(w, 200, map[string]any{"accepted": true, "last_event_id": f.lastSequence(sessionID)})
+	}
+}
+
+// workerReady is the worker of a Session the test created through POST /sessions reporting it up and waiting:
+// the Session's row and its session_updated event say so, once, unless the test keeps it starting or ended it
+// itself. The caller holds f.mu.
+func (f *fakeControlPlane) workerReady(sessionID string) {
+	row, known := f.sessions[sessionID]
+	if !known || row["created_by_start"] != true || row["keep_starting"] != nil || row["worker_ready"] == true {
+		return
+	}
+	if row["status"] != "starting" {
+		return
+	}
+	row["status"] = "waiting"
+	row["worker_ready"] = true
+	sequence := fmt.Sprintf("seq-%d", len(f.events[sessionID])+1)
+	f.events[sessionID] = append(f.events[sessionID], retainedFrame{sequence: sequence, event: map[string]any{
+		"type": "event", "payload": map[string]any{"type": "session_updated", "session": map[string]any{
+			"id": sessionID, "status": "waiting"}}}})
+}
+
+// command serves /commands, the fallback of a control plane without the Session protocol routes.
+func (f *fakeControlPlane) command(w http.ResponseWriter, r *http.Request, rec fakeRequest, sessionID string) {
+	if handler := f.handlerFor(r.Method, r.URL.Path); handler != nil && handler(w, r, rec) {
+		return
+	}
+	answer(w, 200, map[string]any{"agent_session_id": sessionID, "command_id": rec.body["command_id"]})
 }
 
 func (f *fakeControlPlane) lastSequence(sessionID string) string {

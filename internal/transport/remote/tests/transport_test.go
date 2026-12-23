@@ -406,3 +406,376 @@ func TestWatchClosesWhenTheServerSendsOnTheStream(t *testing.T) {
 		t.Fatal("Watch did not close on the server's frame")
 	}
 }
+
+const callbackID = "33333333-3333-4333-8333-333333333333"
+
+func TestAnswerSendsTheHarnessCallbackResultOnTheRoute(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	var body map[string]any
+	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		body = rec.body
+		answer(w, 200, map[string]any{"last_event_id": "seq-1"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	outcome, err := transport.Answer(context.Background(), sessionID, callbackID, agents.DenyApproval{})
+	require.NoError(t, err)
+	answered, ok := outcome.(agents.Answered)
+	require.True(t, ok, "%T", outcome)
+	assert.Equal(t, callbackID, answered.CallbackID)
+	// The route takes the Harness CallbackResult: the answer is its output, under the callback's id.
+	result, ok := body["result"].(map[string]any)
+	require.True(t, ok, "result: %v", body)
+	assert.Equal(t, callbackID, result["callbackId"])
+	assert.Equal(t, "deny", result["output"].(map[string]any)["decision"])
+}
+
+func TestAnswerFallsBackToCommandsWhenTheRouteIsUnserved(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	routeCalls, commandCalls := 0, 0
+	var fallback map[string]any
+	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		routeCalls++
+		answer(w, 501, map[string]any{"detail": "Not implemented"})
+		return true
+	})
+	f.on("POST /sessions/"+sessionID+"/callbacks/"+callbackID, func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		commandCalls++
+		fallback = rec.body
+		answer(w, 200, map[string]any{"agent_session_id": sessionID, "callback_id": callbackID})
+		return true
+	})
+	transport := openedTransport(t, f)
+	_, err := transport.Answer(context.Background(), sessionID, callbackID, agents.DenyApproval{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, routeCalls)
+	assert.Equal(t, 1, commandCalls)
+	// The fallback takes the control plane's task_result payload, keyed by the callback's id.
+	payload, ok := fallback["result"].(map[string]any)
+	require.True(t, ok, "result: %v", fallback)
+	assert.Equal(t, "task_result", payload["type"])
+	task, ok := payload["payload"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, callbackID, task["task_id"])
+	state, ok := task["result"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "completed", state["output"].(map[string]any)["status"])
+
+	// The route is remembered as unserved for this session: a second answer goes straight to the fallback.
+	_, err = transport.Answer(context.Background(), sessionID, callbackID, agents.DenyApproval{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, routeCalls, "the unserved route is not asked again")
+	assert.Equal(t, 2, commandCalls)
+}
+
+func TestAnswerOfASettledCallbackIsAlreadySettled(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 404, map[string]any{"detail": "Callback is no longer open"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	outcome, err := transport.Answer(context.Background(), sessionID, callbackID, agents.DenyApproval{})
+	require.NoError(t, err)
+	assert.IsType(t, agents.AlreadySettled{}, outcome)
+}
+
+func TestAnswerRefusesANonUUIDCallbackID(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	_, err := transport.Answer(context.Background(), sessionID, "not-a-uuid", agents.DenyApproval{})
+	var sdk *agents.SdkError
+	require.ErrorAs(t, err, &sdk)
+}
+
+func TestSendMessageStartsATurnFromTheRoutesReceipt(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	var body map[string]any
+	f.on("POST /sessions/"+sessionID+"/message/send", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		body = rec.body
+		assert.Equal(t, "", rec.header.Get("X-Mistral-Must-Understand"))
+		answer(w, 200, map[string]any{"turn_id": "t1", "steered": false, "message_entry_id": "e1"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	turnID, started, err := transport.SendMessage(context.Background(), sessionID, agents.UserText("hi"), nil, "key-1")
+	require.NoError(t, err)
+	assert.Equal(t, "t1", turnID)
+	assert.True(t, started)
+	assert.Equal(t, "key-1", body["idempotency_key"])
+	assert.Equal(t, "agents_sdk", body["source"])
+	assert.Equal(t, "hi", body["message"].([]any)[0].(map[string]any)["text"])
+}
+
+func TestSendMessageJoinsTheRunningTurn(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/message/send", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 200, map[string]any{"turn_id": "t1", "steered": true})
+		return true
+	})
+	transport := openedTransport(t, f)
+	_, started, err := transport.SendMessage(context.Background(), sessionID, agents.UserText("more"), nil, "")
+	require.NoError(t, err)
+	assert.False(t, started, "the message joined the running Turn")
+}
+
+func TestSendMessageRetriesAnUnknownOutcomeWithTheSameKey(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	calls := 0
+	var keys []string
+	f.on("POST /sessions/"+sessionID+"/message/send", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		calls++
+		keys = append(keys, rec.body["idempotency_key"].(string))
+		if calls == 1 {
+			answer(w, 503, map[string]any{"detail": "unknown outcome"})
+			return true
+		}
+		answer(w, 200, map[string]any{"turn_id": "t1"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	_, _, err := transport.SendMessage(context.Background(), sessionID, agents.UserText("hi"), nil, "same-key")
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+	assert.Equal(t, []string{"same-key", "same-key"}, keys, "every attempt carries the same key")
+}
+
+func TestSendMessageOfATerminatedSessionIsTerminated(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/message/send", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 410, map[string]any{"detail": "The Session accepts no commands"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	_, _, err := transport.SendMessage(context.Background(), sessionID, agents.UserText("hi"), nil, "")
+	var terminated *agents.SessionTerminatedError
+	require.ErrorAs(t, err, &terminated)
+}
+
+func TestStartTurnUsesItsOwnRouteAndReportsTheBusyTurn(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/turn/start", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 409, map[string]any{"detail": map[string]any{"code": "turn_active", "message": "A Turn is already running",
+			"active_turn_id": "t-other"}})
+		return true
+	})
+	transport := openedTransport(t, f)
+	_, busy, err := transport.StartTurn(context.Background(), sessionID, agents.UserText("hi"), "k", nil)
+	require.NoError(t, err)
+	require.NotNil(t, busy)
+	assert.Equal(t, "t-other", busy.ActiveTurnID)
+}
+
+func TestStartTurnReturnsTheTurnTheRouteOpened(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/turn/start", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 200, map[string]any{"turn": map[string]any{"id": "t1", "status": "running"}, "last_event_id": "seq-1"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	turnID, busy, err := transport.StartTurn(context.Background(), sessionID, agents.UserText("hi"), "k", nil)
+	require.NoError(t, err)
+	assert.Nil(t, busy)
+	assert.Equal(t, "t1", turnID)
+}
+
+func TestSteerAndInterruptReportAStaleTurnAsConflict(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/turn/steer", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 409, map[string]any{"detail": "The expected Turn is not the active Turn"})
+		return true
+	})
+	f.on("POST /sessions/"+sessionID+"/turn/interrupt", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 409, map[string]any{"detail": "The expected Turn is not the active Turn"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	conflict, err := transport.Steer(context.Background(), sessionID, "t-old", agents.UserText("x"))
+	require.NoError(t, err)
+	require.NotNil(t, conflict)
+	assert.Equal(t, "t-old", conflict.ExpectedTurnID)
+	conflict, err = transport.Interrupt(context.Background(), sessionID, "t-old")
+	require.NoError(t, err)
+	require.NotNil(t, conflict)
+}
+
+func TestSteerAndInterruptSucceedOnTheActiveTurn(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	conflict, err := transport.Steer(context.Background(), sessionID, "t1", agents.UserText("x"))
+	require.NoError(t, err)
+	assert.Nil(t, conflict)
+	conflict, err = transport.Interrupt(context.Background(), sessionID, "t1")
+	require.NoError(t, err)
+	assert.Nil(t, conflict)
+}
+
+func TestCancelEndsTheSessionAndToleratesOneAlreadyEnded(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	require.NoError(t, transport.Cancel(context.Background(), sessionID))
+	// The route answers 410 when the Session is gone: it takes no more commands.
+	f.on("POST /sessions/"+sessionID+"/cancel", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 410, map[string]any{"detail": "gone"})
+		return true
+	})
+	var terminated *agents.SessionTerminatedError
+	require.ErrorAs(t, transport.Cancel(context.Background(), sessionID), &terminated)
+}
+
+func TestCancelFallsBackToCommandsAndToleratesOneAlreadyEnded(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	routeCalls, commandCalls := 0, 0
+	f.on("POST /sessions/"+sessionID+"/cancel", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		routeCalls++
+		answer(w, 501, map[string]any{"detail": "Not implemented"})
+		return true
+	})
+	f.on("POST /sessions/"+sessionID+"/commands", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		commandCalls++
+		assert.Equal(t, "cancel_session", rec.body["type"])
+		answer(w, 410, map[string]any{"detail": "gone"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	require.NoError(t, transport.Cancel(context.Background(), sessionID), "a session that already ended is what a cancel ensures")
+	assert.Equal(t, 1, routeCalls)
+	assert.Equal(t, 1, commandCalls)
+	// The unserved route is remembered: a second cancel goes straight to /commands.
+	require.NoError(t, transport.Cancel(context.Background(), sessionID))
+	assert.Equal(t, 1, routeCalls)
+	assert.Equal(t, 2, commandCalls)
+}
+
+func TestSteerFallsBackToCommandsAndReportsAStaleTurn(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.on("POST /sessions/"+sessionID+"/turn/steer", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 404, map[string]any{"detail": "Not Found"})
+		return true
+	})
+	f.on("POST /sessions/"+sessionID+"/commands", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		assert.Equal(t, "t-old", rec.body["expected_turn_id"])
+		answer(w, 409, map[string]any{"detail": "The Session refused the command as stale"})
+		return true
+	})
+	transport := openedTransport(t, f)
+	conflict, err := transport.Steer(context.Background(), sessionID, "t-old", agents.UserText("x"))
+	require.NoError(t, err)
+	require.NotNil(t, conflict)
+	assert.Equal(t, "t-old", conflict.ExpectedTurnID)
+}
+
+func TestUpsertAndDeleteInstructions(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	var upsert, del map[string]any
+	f.on("POST /sessions/"+sessionID+"/instructions/upsert", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		upsert = rec.body
+		answer(w, 200, map[string]any{"accepted": true})
+		return true
+	})
+	f.on("POST /sessions/"+sessionID+"/instructions/delete", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		del = rec.body
+		answer(w, 200, map[string]any{"accepted": true})
+		return true
+	})
+	transport := openedTransport(t, f)
+	require.NoError(t, transport.UpsertInstructions(context.Background(), sessionID, "notes", "be brief", "k1"))
+	require.NoError(t, transport.DeleteInstructions(context.Background(), sessionID, "notes", "k2"))
+	assert.Equal(t, "be brief", upsert["content"])
+	assert.Equal(t, "notes", upsert["key"])
+	assert.Equal(t, "notes", del["key"])
+	assert.Equal(t, "k2", del["idempotency_key"])
+}
+
+func TestStartSessionCreatesTheSessionAndWaitsUntilItIsReady(t *testing.T) {
+	f := newControlPlane(t)
+	transport, err := remote.NewTransport(deployment(t, f))
+	require.NoError(t, err)
+	defer transport.Close()
+	// The control plane answers the create at once; the Session reports idle on its next read.
+	creates := 0
+	f.on("POST /sessions", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		creates++
+		assert.Equal(t, "deployed-agent", rec.body["agent_name"])
+		assert.Equal(t, "session_v1", rec.body["session_protocol"])
+		assert.Equal(t, "start-key", rec.body["idempotency_key"])
+		return false
+	})
+	sessionID, turnID, err := transport.StartSession(context.Background(), nil, agents.StartRequest{IdempotencyKey: "start-key"})
+	require.NoError(t, err)
+	assert.NotEmpty(t, sessionID)
+	assert.Empty(t, turnID, "a start without a message names no Turn")
+	assert.Equal(t, 1, creates)
+	// The transport is bound to the session it started, and reads it.
+	info, err := transport.SessionInfo(context.Background(), sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, sessionID, info.ID)
+	// A second start on the same transport is a conflict.
+	_, _, err = transport.StartSession(context.Background(), nil, agents.StartRequest{})
+	var conflict *agents.RemoteSessionConflictError
+	require.ErrorAs(t, err, &conflict)
+}
+
+func TestStartSessionRefusesHistory(t *testing.T) {
+	f := newControlPlane(t)
+	transport, _ := remote.NewTransport(deployment(t, f))
+	defer transport.Close()
+	_, _, err := transport.StartSession(context.Background(), nil, agents.StartRequest{
+		History: []agents.HistoryImportEntry{agents.HistoryImportMessage{Role: "user", Content: agents.UserText("hi")}}})
+	var unsupported *agents.UnsupportedSessionProcedureError
+	require.ErrorAs(t, err, &unsupported)
+}
+
+func TestStartSessionTimesOutWhenTheSessionNeverBecomesReady(t *testing.T) {
+	f := newControlPlane(t)
+	transport, _ := remote.NewTransport(deployment(t, f))
+	defer transport.Close()
+	// A Session that stays "starting" never reports idle.
+	f.on("POST /sessions", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		row := f.addSession(newStartedID, map[string]any{"status": "starting", "idempotency_key": "k",
+			"keep_starting": true})
+		answer(w, 200, map[string]any{"agent_session": row})
+		return true
+	})
+	transport.SetStartupTimeout(200 * time.Millisecond)
+	_, _, err := transport.StartSession(context.Background(), nil, agents.StartRequest{IdempotencyKey: "k"})
+	var timeout *agents.SessionStartupTimeoutError
+	require.ErrorAs(t, err, &timeout)
+	assert.Equal(t, newStartedID, timeout.SessionID)
+}
+
+func TestStartSessionFailsFastWhenTheSessionEndedAtStartup(t *testing.T) {
+	f := newControlPlane(t)
+	transport, _ := remote.NewTransport(deployment(t, f))
+	defer transport.Close()
+	f.on("POST /sessions", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		row := f.addSession(newStartedID, map[string]any{"status": "failed", "error": "sandbox error",
+			"idempotency_key": "k", "termination": map[string]any{"outcome": "failed",
+				"error": map[string]any{"code": "session_failed", "message": "sandbox error", "retryable": false}}})
+		answer(w, 200, map[string]any{"agent_session": row})
+		return true
+	})
+	transport.SetStartupTimeout(5 * time.Second)
+	_, _, err := transport.StartSession(context.Background(), nil, agents.StartRequest{IdempotencyKey: "k"})
+	var failed *agents.RemoteSessionStartFailedError
+	require.ErrorAs(t, err, &failed)
+	assert.Contains(t, failed.Message, "sandbox error")
+}
+
+const newStartedID = "00000000-0000-4000-8000-000000000777"

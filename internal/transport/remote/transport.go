@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
@@ -68,7 +69,10 @@ type Transport struct {
 	sessionV1Checked bool
 	contentEncrypted *bool
 	refusedTurnIDs   map[string]bool
-	readProjection   *projection
+	noCallbacksTree  bool
+	// startupTimeoutOverride bounds a session start's wait for the session to be ready, when set.
+	startupTimeoutOverride *time.Duration
+	readProjection         *projection
 	// readSeen are the frames a reader was given, so Watch reports only a change after them.
 	readSeen map[string]bool
 	closed   bool
