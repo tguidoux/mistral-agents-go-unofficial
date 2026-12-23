@@ -11,7 +11,13 @@ mag_go_library(
         "outbound.go",
         "prompts.go",
     ],
-    embedsrcs = glob(["payloads/*.json"]),
+    embedsrcs = [
+        "payloads/issue_comment_created.json",
+        "payloads/issues_opened.json",
+        "payloads/pull_request_opened.json",
+        "payloads/pull_request_review_comment_created.json",
+        "payloads/pull_request_review_submitted.json",
+    ],
     importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/github",
     visibility = ["//visibility:public"],
     deps = [

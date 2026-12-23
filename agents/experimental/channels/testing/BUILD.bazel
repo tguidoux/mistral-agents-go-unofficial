@@ -1,0 +1,13 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["testing.go"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/testing",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/experimental/channels:go_default_library",
+        "//internal/channels:go_default_library",
+    ],
+)

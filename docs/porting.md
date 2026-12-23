@@ -23,6 +23,9 @@ The reference is the Python sdist of the mirrored version (`agents.Version`). Pa
 | `vibe_agents.sdk.assembly.sandbox`, `sandbox_skills`, `workspace_skills` | `agents/builtin_tools.go` (compile + tools), `internal/sandbox/skill_files.go`, `internal/sandbox/workspace_skills.go` |
 | `vibe_agents.sdk.app.*` + `mistralai.agents._cli*` | `internal/app/...` + `cmd/agents` |
 | `mistralai` (Python Mistral client) | `internal/mistral` |
+| `vibe_agents.sdk.authoring.channels.*`, `mistralai.agents.experimental.channels.*` | `agents/experimental/channels` (+ `slack`, `github`, `testing`); the `channels=` option is `agents/channels.go` |
+| `vibe_agents.channel_routing` | `agents/experimental/channels/routing.go` (pure functions over the wire types) |
+| `vibe_agents.sdk.authoring.channels.{handling,sender_scope,session_inbounds,session_outbounds}`, `sdk.channels_local`, `sdk.channels_testing` | `internal/channels` |
 
 ## Go idioms
 

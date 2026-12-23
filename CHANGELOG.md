@@ -54,8 +54,28 @@ The upstream changelog of each version applies; this file lists the Go-specific 
 - `AGENTS_SDK_STRICT_SOURCES`: a start cancels the session and raises `SourcesLeftOutError` when an MCP server or
   a connector was left out.
 
-### Known gaps
+- Channels (`agents/experimental/channels`, `internal/channels`): the inbounds an agent declares with
+  `agents.WithChannels(channels.New(inbounds, outbounds))` and the session each event reaches (`channels.Per`,
+  `NewSessionRule`, `ThisSessionRule`), the Slack built-ins (`slack.NewMentions`, `NewDirectMessages`, `NewMessages`,
+  `NewChannelMessages`, `NewSlashCommands`, `NewReactions`) and the GitHub ones (`github.NewPullRequests`,
+  `NewPullRequestComments`, `NewIssues`, with the agent marker that keeps the agent's own writing from coming back to
+  it), their typed events, prompts, session keys and fixtures, the shared routing module, the handler contract
+  (`internal/channels.RunInboundHandler`, with the served agent's retries), the sender scope behind
+  `ctx.session.channels`, and the testing hub (`channels/testing.NewHub`) that delivers fixture events to an
+  in-process agent's sessions with a `ScriptedModel`. `Agent(channels=)` validates as Python does: a session's own
+  rule and a duplicate id are refused, an agent that acts as the session's user cannot declare inbounds or
+  interactive outbounds, and outbounds are checked then refused as `unsupported`, as in Python 1.2.1. Go adds the
+  outbounds Python only documents (`slack.Thread` with approval cards a click answers, `github.Comments`), the
+  outbound routing (`internal/channels.OutboundSet`) and a webhook `net/http` handler for `agents serve`
+  (`internal/channels.WebhookHandler`) with Slack's and GitHub's HMAC signature verification; the Python SDK ships
+  no webhook endpoint and verifies no signature, which Mistral's Triggers does for it.
 
+### Known gaps
+- Channels: a served agent's inbound events come through the control plane's router and the Temporal worker's
+  inbound activities, which the worker phase ports; in this phase an in-process agent receives events only through
+  the testing hub and the webhook handler. The webhook handler's signature verification is Go-only: the Python SDK
+  verifies none. `ctx.session.channels` raises `not_in_session` outside a tool or hook a host has bound a sender
+  around, and no host binds one yet, as in Python 1.2.1 where no runtime sends a session's outbound calls.
 - Koyeb service pools (`koyeb_service_pools.py`) are not ported: the service pool API is not in the koyeb-sdk the
   Python 1.2.1 ships against. The Koyeb readiness, create-phase, delete and API-error metrics are not emitted.
 - A `run_typescript` program runs once: the Go runtime does not replay a program around a pending tool call, so

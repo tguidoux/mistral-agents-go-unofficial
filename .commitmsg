@@ -1,17 +1,8 @@
-channels: Slack and GitHub outbounds, outbound routing and the webhook handler
+docs: map the channels modules; changelog; the public channels/testing package
 
-The Outbound implementations: slack.Thread posts the model's messages to a thread and
-a card with Allow and Deny buttons for each approval, which a click answers (the class
-is interactive, and only AllowedUsers' clicks count); github.Comments posts the model's
-messages as comments ending with the agent's mark. Both post over net/http through a
-fakeable API client (SlackAPI, GitHubAPI), with the HTTP clients checked against
-httptest.
-
-internal/channels: OutboundSet routes a session's events to its outbounds (messages,
-progress, deltas, approval cards and their resolution, every event), answers a click
-through the outbound whose card it is, and WebhookHandler receives a provider's webhook
-for agents serve, decodes the body as Triggers does and feeds it to the hub. The Python
-SDK verifies no signature (Triggers does); the handler takes an optional verifier per
-provider, with Slack's and GitHub's HMAC signatures ported.
+agents/experimental/channels/testing re-exports the testing hub (Python
+mistralai.agents.experimental.channels.testing). docs/python-mapping.md and
+docs/porting.md map every ported channel name, and the changelog lists what the phase
+adds and what stays a gap.
 
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
