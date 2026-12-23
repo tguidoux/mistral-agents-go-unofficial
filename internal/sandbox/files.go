@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // The sandbox file roots (Python HARNESS_FILES_ROOT, SANDBOX_FILES_ROOT and the previous root).
@@ -71,16 +73,25 @@ const InlineResolver = "inline"
 // ErrUnknownResolver is returned for a source whose resolver is not registered.
 var ErrUnknownResolver = errors.New("no file resolver is registered")
 
+// unknownResolverError names the resolver no one registered, with Python resolve_file_source's message.
+type unknownResolverError struct{ name string }
+
+func (e *unknownResolverError) Error() string {
+	return "no file resolver named " + pyfmt.Repr(e.name) + " is registered on this worker"
+}
+
+func (e *unknownResolverError) Is(target error) bool { return target == ErrUnknownResolver }
+
 // RegisterFileResolver registers the resolver of name. Registering another resolver under a name already taken
 // fails.
 func RegisterFileResolver(name string, resolver FileResolver) error {
 	if name == InlineResolver {
-		return fmt.Errorf("%q names a built-in file resolver", name)
+		return fmt.Errorf("%s names a built-in file resolver", pyfmt.Repr(name))
 	}
 	resolversMu.Lock()
 	defer resolversMu.Unlock()
 	if current, ok := resolvers[name]; ok && fmt.Sprintf("%p", current) != fmt.Sprintf("%p", resolver) {
-		return fmt.Errorf("another file resolver is already registered as %q", name)
+		return fmt.Errorf("another file resolver is already registered as %s", pyfmt.Repr(name))
 	}
 	resolvers[name] = resolver
 	return nil
@@ -115,8 +126,7 @@ func ResolveFileSource(ctx context.Context, source FileSource) (ResolvedFiles, e
 		resolve = resolvers[source.Resolver]
 		resolversMu.RUnlock()
 		if resolve == nil {
-			return ResolvedFiles{}, fmt.Errorf("no file resolver named %q is registered on this worker: %w",
-				source.Resolver, ErrUnknownResolver)
+			return ResolvedFiles{}, &unknownResolverError{name: source.Resolver}
 		}
 	}
 	resolved, err := resolve(ctx, source.Refs)
@@ -131,7 +141,8 @@ func ResolveFileSource(ctx context.Context, source FileSource) (ResolvedFiles, e
 			return ResolvedFiles{}, err
 		}
 		if seen[path] {
-			return ResolvedFiles{}, fmt.Errorf("file source %q returned %q twice", source.Resolver, path)
+			return ResolvedFiles{}, fmt.Errorf("file source %s returned %s twice", pyfmt.Repr(source.Resolver),
+				pyfmt.Repr(path))
 		}
 		seen[path] = true
 		file.Path = path
@@ -155,16 +166,16 @@ func resolveInlineFiles(_ context.Context, refs json.RawMessage) (ResolvedFiles,
 // NormalizedRelativePath checks that path is relative to a root and stays under it (Python normalized_relative_path).
 func NormalizedRelativePath(path string) (string, error) {
 	if path == "" || strings.ContainsRune(path, 0) || strings.Contains(path, "\\") || strings.HasPrefix(path, "/") {
-		return "", fmt.Errorf("file path must be relative to the root: %q", path)
+		return "", fmt.Errorf("file path must be relative to the root: %s", pyfmt.Repr(path))
 	}
 	for _, part := range strings.Split(path, "/") {
 		if part == ".." {
-			return "", fmt.Errorf("file path must stay under the root: %q", path)
+			return "", fmt.Errorf("file path must stay under the root: %s", pyfmt.Repr(path))
 		}
 	}
 	normalized := pathpkg.Clean(path)
 	if normalized == "." {
-		return "", fmt.Errorf("file path must name a file: %q", path)
+		return "", fmt.Errorf("file path must name a file: %s", pyfmt.Repr(path))
 	}
 	return normalized, nil
 }
@@ -172,11 +183,11 @@ func NormalizedRelativePath(path string) (string, error) {
 // NormalizedRoot checks that root is an absolute path without ".." (Python normalized_sandbox_root).
 func NormalizedRoot(root string) (string, error) {
 	if strings.ContainsRune(root, 0) || !strings.HasPrefix(root, "/") {
-		return "", fmt.Errorf("sandbox root must be an absolute path without '..': %q", root)
+		return "", fmt.Errorf("sandbox root must be an absolute path without '..': %s", pyfmt.Repr(root))
 	}
 	for _, part := range strings.Split(root, "/") {
 		if part == ".." {
-			return "", fmt.Errorf("sandbox root must be an absolute path without '..': %q", root)
+			return "", fmt.Errorf("sandbox root must be an absolute path without '..': %s", pyfmt.Repr(root))
 		}
 	}
 	normalized := "/" + strings.TrimPrefix(pathpkg.Clean(root), "/")

@@ -49,6 +49,8 @@ type sandboxRuntime struct {
 	Hooks []sandbox.Hook
 	// SupportsBackgroundProcesses says whether the model may keep commands running.
 	SupportsBackgroundProcesses bool
+	// Session is told when the Session starts and ends, or nil.
+	Session sandbox.SessionLifecycle
 }
 
 // compileSandbox turns the agent's sandbox declaration into what the session runs.
@@ -98,11 +100,19 @@ func compileSandbox(authored Sandbox) (*sandboxRuntime, error) {
 		if err != nil {
 			return nil, err
 		}
+		settings, err := mistral.SettingsFromEnv()
+		if err != nil {
+			return nil, err
+		}
 		compiled.SupportsBackgroundProcesses = s.SupportsBackgroundProcesses()
-		compiled.Build = func() sandbox.Runtime { return mistral.New(def, mistral.Settings{}) }
+		compiled.Build = func() sandbox.Runtime { return mistral.New(def, settings) }
 	case *SocketSandbox:
 		compiled.SupportsBackgroundProcesses = false
 		compiled.Build = func() sandbox.Runtime { return socket.New(s.Path) }
+	case *CustomSandbox:
+		if err := s.compile(compiled); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, NewSdkError("The local runtime does not support sandbox " + sandboxTypeName(authored))
 	}
@@ -356,6 +366,7 @@ func assembleSandboxTools(authored Sandbox, timeout *BashTimeout) ([]*harness.To
 		return nil, nil, err
 	}
 	host := &sandboxHost{manager: sandbox.NewManager(compiled.Build, compiled.Hooks)}
+	host.manager.Session = compiled.Session
 	if access == SandboxAccessNone {
 		return nil, host, nil
 	}

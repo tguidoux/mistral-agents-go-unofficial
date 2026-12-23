@@ -118,6 +118,8 @@ func sandboxName(sandbox Sandbox) string {
 		return "BlokhusSandbox"
 	case *SocketSandbox:
 		return "SocketSandbox"
+	case *CustomSandbox:
+		return sandbox.(*CustomSandbox).Name()
 	case *NoSandbox:
 		return "NoSandbox"
 	}

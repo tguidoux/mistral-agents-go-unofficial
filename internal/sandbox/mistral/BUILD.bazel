@@ -2,11 +2,19 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 
 mag_go_library(
     name = "go_default_library",
-    srcs = ["koyeb.go"],
+    srcs = [
+        "koyeb.go",
+        "metrics.go",
+        "service_pools.go",
+    ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/sandbox/mistral",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/mistral:go_default_library",
+        "//internal/pyfmt:go_default_library",
         "//internal/sandbox:go_default_library",
+        "@io_opentelemetry_go_otel//:go_default_library",
+        "@io_opentelemetry_go_otel//attribute:go_default_library",
+        "@io_opentelemetry_go_otel_metric//:go_default_library",
     ],
 )

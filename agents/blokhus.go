@@ -2,6 +2,8 @@ package agents
 
 import (
 	"path"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
@@ -56,8 +58,14 @@ func NewBlokhusSandbox(options BlokhusSandboxOptions) (*BlokhusSandbox, error) {
 	}
 	volumes := make([]BlokhusVolume, 0, len(options.Volumes))
 	for _, volume := range options.Volumes {
-		if volume.Volume == "" || len(volume.Volume) > 255 || strings.Contains(volume.Volume, "/") ||
-			volume.Volume != strings.TrimSpace(volume.Volume) {
+		// Pydantic's field constraints (min_length=1, max_length=255) run before the name check.
+		if volume.Volume == "" {
+			return nil, NewSdkError("BlokhusVolume volume: String should have at least 1 character")
+		}
+		if len([]rune(volume.Volume)) > 255 {
+			return nil, NewSdkError("BlokhusVolume volume: String should have at most 255 characters")
+		}
+		if strings.Contains(volume.Volume, "/") || volume.Volume != strings.TrimSpace(volume.Volume) {
 			return nil, NewSdkError("BlokhusVolume takes a volume name, not " + pyfmt.Repr(volume.Volume))
 		}
 		if !strings.HasPrefix(volume.Path, "/") || path.Clean(volume.Path) != volume.Path || volume.Path == "/" {
@@ -76,6 +84,14 @@ func NewBlokhusSandbox(options BlokhusSandboxOptions) (*BlokhusSandbox, error) {
 			"pre_provisioned_sandbox_id")
 	}
 	if options.CheckpointTag != nil {
+		if len([]rune(*options.CheckpointTag)) > checkpointTagMaxLength {
+			return nil, sdkErrorf("BlokhusSandbox checkpoint_tag: String should have at most %d characters",
+				checkpointTagMaxLength)
+		}
+		if !checkpointTagPattern.MatchString(*options.CheckpointTag) {
+			return nil, NewSdkError("BlokhusSandbox checkpoint_tag: String should match pattern '" +
+				checkpointTagPattern.String() + "'")
+		}
 		if options.SetupScript == nil {
 			return nil, NewSdkError("BlokhusSandbox runs setup_script when checkpoint_tag is missing: pass a setup_script")
 		}
@@ -101,6 +117,11 @@ func NewBlokhusSandbox(options BlokhusSandboxOptions) (*BlokhusSandbox, error) {
 		CheckpointTag: derefString(options.CheckpointTag)}, nil
 }
 
+// A checkpoint tag's name, as Python's _CheckpointTagName constrains it.
+const checkpointTagMaxLength = 128
+
+var checkpointTagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`)
+
 // checkBlokhusVolumes refuses volumes one sandbox cannot mount together (Python check_volumes).
 func checkBlokhusVolumes(volumes []BlokhusVolume) error {
 	if len(volumes) > 16 {
@@ -124,6 +145,7 @@ func checkBlokhusVolumes(volumes []BlokhusVolume) error {
 			mixed = append(mixed, name)
 		}
 	}
+	sort.Strings(mixed)
 	if len(mixed) > 0 {
 		return NewSdkError("BlokhusSandbox mounts every mount of a volume read-only, or every one read-write: " +
 			strings.Join(mixed, ", "))

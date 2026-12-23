@@ -10,12 +10,15 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"math"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -143,9 +146,9 @@ func (d *Definition) FillDefaults() {
 
 // Settings are the runtime settings of the Koyeb backend (Python KoyebSandboxRuntimeSettings).
 type Settings struct {
-	// Token is the API token; "" reads EnvToken.
+	// Token is the API token; "" reads KOYEB_API_TOKEN and the other names Python reads.
 	Token string
-	// Host is the API host; "" reads EnvAPIHost, else DefaultAPIHost.
+	// Host is the API host; "" reads AGENTS_SDK_MISTRAL_SANDBOX_API_HOST and its older names, else DefaultAPIHost.
 	Host string
 	// GatewayURL overrides the sandbox gateway.
 	GatewayURL string
@@ -169,7 +172,7 @@ type APIAccess struct {
 func (s Settings) APIAccess(host string) (APIAccess, error) {
 	token := strings.TrimSpace(s.Token)
 	if token == "" {
-		token = strings.TrimSpace(os.Getenv(EnvToken))
+		token = strings.TrimSpace(firstEnv(tokenEnvNames))
 	}
 	if token == "" {
 		return APIAccess{}, &sandbox.RefusedError{Type: sandbox.RefusalAccessDenied,
@@ -179,7 +182,7 @@ func (s Settings) APIAccess(host string) (APIAccess, error) {
 		host = s.Host
 	}
 	if host == "" {
-		host = strings.TrimSpace(os.Getenv(EnvAPIHost))
+		host = strings.TrimSpace(firstEnv(hostEnvNames))
 	}
 	if host == "" {
 		host = DefaultAPIHost
@@ -199,6 +202,8 @@ type Sandbox struct {
 	Bootstrap *sandbox.BootstrapClient
 	// Metrics observes creates and executions.
 	Metrics sandbox.Metrics
+	// KoyebMetrics observes the Koyeb calls; nil uses the process's (SetKoyebMetrics).
+	KoyebMetrics KoyebMetrics
 	// Now makes times deterministic in tests.
 	Now func() time.Time
 	// Sleep waits between two readiness probes; nil uses time.Sleep.
@@ -253,6 +258,40 @@ func (s *Sandbox) now() time.Time {
 	return time.Now()
 }
 
+// monotonic is the clock of caches and durations.
+func (s *Sandbox) monotonic() time.Time { return s.now() }
+
+func (s *Sandbox) koyebMetrics() KoyebMetrics {
+	if s.KoyebMetrics != nil {
+		return s.KoyebMetrics
+	}
+	return CurrentKoyebMetrics()
+}
+
+func (s *Sandbox) since(started time.Time) float64 { return s.now().Sub(started).Seconds() }
+
+// recordAPIError records a classified Koyeb API error of operation (Python _record_koyeb_api_error).
+func (s *Sandbox) recordAPIError(operation string, err error) {
+	if kind := apiErrorKind(err); kind != "" {
+		s.koyebMetrics().RecordAPIError(operation, kind)
+	}
+}
+
+// timedPhase runs one create phase and records its duration (Python _timed_create_phase).
+func (s *Sandbox) timedPhase(phase string, run func() error) error {
+	started := s.now()
+	if err := run(); err != nil {
+		s.koyebMetrics().RecordCreatePhase(phase, "failed", s.since(started))
+		return err
+	}
+	s.koyebMetrics().RecordCreatePhase(phase, "completed", s.since(started))
+	return nil
+}
+
+func (s *Sandbox) koyebAPI(access APIAccess) koyebAPI {
+	return koyebAPI{http: s.client(), access: access, timeout: s.apiTimeout(), sleep: s.sleep}
+}
+
 func (s *Sandbox) sleep(d time.Duration) {
 	if s.Sleep != nil {
 		s.Sleep(d)
@@ -302,9 +341,12 @@ func (s *Sandbox) Start(ctx context.Context, identity sandbox.ProvisioningIdenti
 		}
 		return err
 	}
-	source := "fresh"
-	if result.claimed {
-		source = "pool"
+	source := result.source
+	if source == "" {
+		source = "fresh"
+		if result.claimed {
+			source = "pool"
+		}
 	}
 	s.Metrics.RecordSandboxCreate("mistral", source, "success", "none", identity.Generation > 1,
 		s.now().Sub(started).Seconds())
@@ -319,6 +361,8 @@ func (s *Sandbox) Start(ctx context.Context, identity sandbox.ProvisioningIdenti
 type createResult struct {
 	state   sandbox.State
 	claimed bool
+	// source is "service_pool_warm" or "service_pool_cold" for a service pool claim, else "".
+	source string
 }
 
 func (s *Sandbox) create(ctx context.Context, identity sandbox.ProvisioningIdentity, ttl int) (createResult, error) {
@@ -336,14 +380,33 @@ func (s *Sandbox) create(ctx context.Context, identity sandbox.ProvisioningIdent
 		}
 	}
 	name := sandbox.SandboxName(s.def.NamePrefix, identity, s.RootSessionID, SandboxNameMaxLength)
-	service, err := s.createService(ctx, access, name, ttl)
+	if claim, err := s.claimFromServicePool(ctx, s.koyebAPI(access), name); err != nil {
+		return createResult{}, err
+	} else if claim != nil {
+		opened, err := s.openServicePoolSandbox(ctx, access, *claim, ttl)
+		if err != nil {
+			return createResult{}, err
+		}
+		if opened != nil {
+			return *opened, nil
+		}
+	}
+	started := s.now()
+	phase := PhaseSDKCreate
+	var service *koyebService
+	err = s.timedPhase(PhaseSDKCreate, func() error {
+		created, err := s.createService(ctx, access, name, ttl)
+		service = created
+		return err
+	})
+	if err == nil {
+		err = s.prepare(ctx, access, service, &phase)
+	}
 	if err != nil {
+		s.recordCreate("failure", phase, started)
 		return createResult{}, err
 	}
-	if err := s.prepare(ctx, access, service); err != nil {
-		_ = s.deleteService(ctx, access, service)
-		return createResult{}, err
-	}
+	s.recordCreate("success", PhaseNone, started)
 	state := sandbox.State{}
 	state.Set("sandbox_id", name)
 	state.Set("app_id", service.appID)
@@ -354,6 +417,7 @@ func (s *Sandbox) create(ctx context.Context, identity sandbox.ProvisioningIdent
 }
 
 type koyebService struct {
+	name         string
 	appID        string
 	serviceID    string
 	sandboxURL   []string
@@ -377,14 +441,11 @@ func (s *Sandbox) createService(ctx context.Context, access APIAccess, name stri
 	if err != nil {
 		return nil, err
 	}
-	env := map[string]string{"SANDBOX_SECRET": secret}
-	for key, value := range s.settings.ExtraEnv {
-		env[key] = value
+	definition, err := deploymentDefinition(koyebServiceSpec(s.def, s.settings), name, &secret,
+		s.def.IdleTimeoutSeconds, s.def.EnableLightSleep)
+	if err != nil {
+		return nil, err
 	}
-	if s.def.LimitRuntimeMemory {
-		env = sandbox.WithRuntimeMemoryLimits(env, s.def.InstanceType)
-	}
-	definition := s.deploymentDefinition(env)
 	var service struct {
 		Service struct {
 			ID string `json:"id"`
@@ -392,72 +453,10 @@ func (s *Sandbox) createService(ctx context.Context, access APIAccess, name stri
 	}
 	if err := s.api(ctx, access, http.MethodPost, "/v1/services", map[string]any{
 		"app_id": app.App.ID, "definition": definition, "name": name,
-		"life_cycle": map[string]any{"delete_after_create": ttl}}, &service); err != nil {
+		"life_cycle": map[string]any{"delete_after_create": ttl, "delete_after_sleep": 0}}, &service); err != nil {
 		return nil, s.createRefusal(ctx, access, err)
 	}
 	return &koyebService{appID: app.App.ID, serviceID: service.Service.ID, secret: secret}, nil
-}
-
-// deploymentDefinition is the Koyeb deployment definition of the sandbox (Python create_deployment_definition).
-func (s *Sandbox) deploymentDefinition(env map[string]string) map[string]any {
-	envVars := make([]map[string]string, 0, len(env))
-	for key, value := range env {
-		envVars = append(envVars, map[string]string{"key": key, "value": value})
-	}
-	ports := []map[string]any{{"port": 3030, "protocol": "http"}, {"port": 3031, "protocol": "http"}}
-	routes := []map[string]any{{"port": 3030, "path": "/koyeb-sandbox/"}, {"port": 3031, "path": "/"}}
-	minScale := 1
-	var targets []map[string]any
-	if s.def.IdleTimeoutSeconds > 0 {
-		minScale = 0
-		delay := map[string]any{"deep_sleep_value": s.def.IdleTimeoutSeconds}
-		if s.def.EnableLightSleep {
-			delay = map[string]any{"light_sleep_value": s.def.IdleTimeoutSeconds, "deep_sleep_value": 3900}
-		}
-		targets = []map[string]any{{"sleep_idle_delay": delay}}
-	}
-	scalings := []map[string]any{{"min": minScale, "max": 1}}
-	if targets != nil {
-		scalings[0]["targets"] = targets
-	}
-	mesh := "auto"
-	switch s.def.EnableMesh {
-	case true:
-		mesh = "enabled"
-	case false:
-		mesh = "disabled"
-	}
-	docker := map[string]any{"image": s.def.Image}
-	if s.def.Privileged || s.def.DockerDaemonEnabled {
-		docker["privileged"] = true
-	}
-	if s.settings.RegistrySecret != "" {
-		docker["image_registry_secret"] = s.settings.RegistrySecret
-	}
-	if s.def.Entrypoint != nil {
-		docker["entrypoint"] = s.def.Entrypoint
-	}
-	if s.def.Cmd != nil {
-		docker["args"] = s.def.Cmd
-	}
-	definition := map[string]any{
-		"name": s.def.NamePrefix + "-" + hex.EncodeToString([]byte(s.def.Image))[:8], "type": "SANDBOX",
-		"docker": docker, "env": envVars, "ports": ports, "routes": routes,
-		"instance_types": []map[string]any{{"type": s.def.InstanceType}}, "scalings": scalings,
-		"regions": []string{s.def.Region}, "mesh": mesh,
-	}
-	if s.def.Egress.Mode != "allow_all" {
-		network := map[string]any{"egress": map[string]any{"mode": "EGRESS_POLICY_MODE_DENY_ALL"}}
-		if s.def.Egress.Mode == "custom" {
-			allow := make([]map[string]any, 0, len(s.def.Egress.AllowCIDRs))
-			for _, cidr := range s.def.Egress.AllowCIDRs {
-				allow = append(allow, map[string]any{"cidr": cidr})
-			}
-			network["egress"].(map[string]any)["allow_list"] = allow
-		}
-		definition["network_policy"] = network
-	}
-	return definition
 }
 
 // createRefusal turns a refused create into the refusal the session ends with (Python _raise_if_koyeb_*).
@@ -535,13 +534,95 @@ func (s *Sandbox) quotaExhausted(ctx context.Context, access APIAccess) string {
 		strings.Join(exhausted, ", "))
 }
 
+func (s *Sandbox) recordCreate(outcome, failurePhase string, started time.Time) {
+	s.koyebMetrics().RecordCreate(PathWorkflow, outcome, failurePhase, s.def.Region, s.since(started))
+}
+
+// openServicePoolSandbox readies a sandbox claimed from a service pool, as a created one; nil when it is already
+// gone (Python _open_service_pool_sandbox).
+func (s *Sandbox) openServicePoolSandbox(ctx context.Context, access APIAccess, claim ServicePoolClaim,
+	ttl int) (*createResult, error) {
+	service, err := s.getService(ctx, access, claim.ServiceID)
+	if err != nil {
+		var status *APIError
+		// A retried claim replays a sandbox an earlier attempt deleted: create one instead.
+		if (errors.As(err, &status) && status.StatusCode == 404) || strings.Contains(strings.ToLower(err.Error()),
+			"not found") {
+			slog.Warn("koyeb_service_pool_sandbox_gone", "service_id", claim.ServiceID)
+			return nil, nil
+		}
+		return nil, err
+	}
+	started := s.now()
+	phase := PhaseSDKCreate
+	fail := func(err error) (*createResult, error) {
+		s.recordCreate("failure", phase, started)
+		return nil, err
+	}
+	status, createdAt := s.serviceStatus(ctx, access, service.serviceID)
+	// Koyeb still lists a sandbox while it deletes it.
+	if status == "DELETING" || status == "DELETED" {
+		slog.Warn("koyeb_service_pool_sandbox_gone", "service_id", claim.ServiceID)
+		return nil, nil
+	}
+	// First, so Koyeb deletes the sandbox even if this process dies: a pool sandbox has no lifetime.
+	if err := s.extendLifecycle(ctx, access, service.serviceID, deleteAfterDelay(ttl, createdAt, s.now())); err != nil {
+		s.recordAPIError(OperationExtendTTL, err)
+		_ = s.deleteKoyeb(ctx, access, service)
+		return fail(err)
+	}
+	if err := s.prepare(ctx, access, service, &phase); err != nil {
+		return fail(err)
+	}
+	s.recordCreate("success", PhaseNone, started)
+	state := sandbox.State{}
+	state.Set("sandbox_id", service.name)
+	state.Set("app_id", service.appID)
+	state.Set("service_id", service.serviceID)
+	state.Set("sandbox_url", service.sandboxURL)
+	state.Set("api_host", access.Host)
+	state.Set("claim_id", claim.ClaimID)
+	source := "service_pool_cold"
+	if claim.Prewarmed {
+		source = "service_pool_warm"
+	}
+	return &createResult{state: state, source: source}, nil
+}
+
+// serviceStatus reads a service's status and creation time; "" and nil when it cannot (Python _koyeb_service).
+func (s *Sandbox) serviceStatus(ctx context.Context, access APIAccess, serviceID string) (string, *time.Time) {
+	var reply struct {
+		Service struct {
+			Status    string     `json:"status"`
+			CreatedAt *time.Time `json:"created_at"`
+		} `json:"service"`
+	}
+	if err := s.api(ctx, access, http.MethodGet, "/v1/services/"+serviceID, nil, &reply); err != nil {
+		return "", nil
+	}
+	return reply.Service.Status, reply.Service.CreatedAt
+}
+
+// deleteAfterDelay is the lifetime that ends ttl seconds from now for a service created at createdAt (Python
+// _koyeb_delete_after_delay).
+func deleteAfterDelay(ttl int, createdAt *time.Time, now time.Time) int {
+	if createdAt == nil {
+		return ttl
+	}
+	age := int(math.Ceil(now.Sub(*createdAt).Seconds()))
+	return max(0, age) + ttl
+}
+
 // claimPreProvisioned claims the sandbox the definition names (Python _claim_koyeb_sandbox).
 func (s *Sandbox) claimPreProvisioned(ctx context.Context, access APIAccess) (*createResult, error) {
 	service, err := s.getService(ctx, access, s.def.PreProvisionedSandboxID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.extendLifecycle(ctx, access, service.serviceID, s.def.TTLSeconds); err != nil {
+	_, createdAt := s.serviceStatus(ctx, access, service.serviceID)
+	if err := s.extendLifecycle(ctx, access, service.serviceID, deleteAfterDelay(s.def.TTLSeconds, createdAt,
+		s.now())); err != nil {
+		s.recordAPIError(OperationExtendTTL, err)
 		return nil, err
 	}
 	state := sandbox.State{}
@@ -553,28 +634,68 @@ func (s *Sandbox) claimPreProvisioned(ctx context.Context, access APIAccess) (*c
 	return &createResult{state: state, claimed: true}, nil
 }
 
-// prepare waits until a new sandbox runs commands and starts what its definition asks for (Python
-// _prepare_new_koyeb_sandbox).
-func (s *Sandbox) prepare(ctx context.Context, access APIAccess, service *koyebService) error {
-	if err := s.waitReady(ctx, access, service); err != nil {
-		return s.deploymentFailure(ctx, access, service, err)
+// prepare waits until a new sandbox runs commands and starts what its definition asks for, and deletes it on
+// failure (Python _prepare_new_koyeb_sandbox). phase follows the step it is at.
+func (s *Sandbox) prepare(ctx context.Context, access APIAccess, service *koyebService, phase *string) error {
+	err := s.prepareSteps(ctx, access, service, phase)
+	if err != nil {
+		_ = s.deleteKoyeb(ctx, access, service)
+		return err
 	}
+	*phase = PhaseSDKCreate
+	return nil
+}
+
+func (s *Sandbox) prepareSteps(ctx context.Context, access APIAccess, service *koyebService, phase *string) error {
+	*phase = PhaseGatewayCheck
+	if err := s.checkGatewayResolves(ctx, access, service); err != nil {
+		return err
+	}
+	*phase = PhaseWaitReady
+	err := s.timedPhase(PhaseWaitReady, func() error {
+		if err := s.waitReady(ctx, access, service); err != nil {
+			if errors.Is(err, errWaitReadyTimedOut) {
+				*phase = PhaseWaitReadyTimeout
+			} else {
+				*phase = PhaseWaitReadyError
+			}
+			return s.deploymentFailure(ctx, access, service, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	*phase = PhaseReadinessProbe
 	if err := s.probe(ctx, service, false); err != nil {
 		return err
 	}
-	if _, err := s.exec(ctx, service, "mkdir -p "+sandbox.ShellQuote(sandbox.DefaultWorkspace), "", nil,
-		s.def.ReadinessProbeTimeoutSeconds); err != nil {
-		return fmt.Errorf("MistralSandbox workspace setup failed: %w", err)
+	*phase = PhaseWorkspace
+	result, err := s.exec(ctx, service, "mkdir -p "+sandbox.ShellQuote(sandbox.DefaultWorkspace), "", nil,
+		s.def.ReadinessProbeTimeoutSeconds)
+	if err != nil {
+		return err
+	}
+	if result.ExitCode != 0 {
+		return fmt.Errorf("MistralSandbox workspace setup failed: %s", outputOf(result))
 	}
 	if s.def.DockerDaemonEnabled {
-		command := "sudo -n start-dockerd " + sandbox.ShellQuote(s.def.DockerDaemonNetworkMode)
-		result, err := s.exec(ctx, service, command, "", nil, s.def.SetupScriptTimeoutSeconds)
+		*phase = PhaseDockerDaemonStart
+		err := s.timedPhase(PhaseDockerDaemonStart, func() error {
+			command := "sudo -n start-dockerd " + sandbox.ShellQuote(s.def.DockerDaemonNetworkMode)
+			result, err := s.exec(ctx, service, command, "", nil, s.def.SetupScriptTimeoutSeconds)
+			if err != nil {
+				return err
+			}
+			if result.ExitCode != 0 {
+				return fmt.Errorf("MistralSandbox Docker daemon startup failed: %s", outputOf(result))
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}
-		if result.ExitCode != 0 {
-			return fmt.Errorf("MistralSandbox Docker daemon startup failed: %s", outputOf(result))
-		}
+		*phase = PhaseDockerProbe
 		if err := s.probe(ctx, service, true); err != nil {
 			return err
 		}
@@ -610,8 +731,52 @@ func (s *Sandbox) waitReady(ctx context.Context, access APIAccess, service *koye
 		s.sleep(interval)
 		interval = min(interval*2, time.Duration(s.def.ReadinessIntervalSeconds*float64(time.Second)))
 	}
-	return fmt.Errorf("MistralSandbox wait_ready timed out")
+	return errWaitReadyTimedOut
 }
+
+// LookupHost resolves a gateway's host name; tests replace it.
+var LookupHost = net.DefaultResolver.LookupHost
+
+// checkGatewayResolves stops the create for good when a self-hosted install hands out a sandbox gateway this process
+// cannot resolve (Python _raise_if_sandbox_gateway_unresolvable): the readiness wait would poll it until its
+// timeout, on every attempt.
+func (s *Sandbox) checkGatewayResolves(ctx context.Context, access APIAccess, service *koyebService) error {
+	if !s.settings.SelfHosted {
+		return nil
+	}
+	gatewayURL := os.Getenv(EnvGateway)
+	if gatewayURL == "" {
+		deployment, err := s.latestDeployment(ctx, access, service.serviceID)
+		if err != nil || deployment == nil || deployment.SandboxURL == "" {
+			return nil
+		}
+		gatewayURL = deployment.SandboxURL
+	}
+	parsed, err := url.Parse(gatewayURL)
+	if err != nil || parsed.Hostname() == "" {
+		return nil
+	}
+	host := parsed.Hostname()
+	// The HTTP client sends the gateway through the proxy of its scheme, which may resolve what this host cannot.
+	if proxy, err := http.ProxyFromEnvironment(&http.Request{URL: parsed}); err == nil && proxy != nil {
+		return nil
+	}
+	if _, err := LookupHost(ctx, host); err != nil {
+		var dnsErr *net.DNSError
+		if !errors.As(err, &dnsErr) || !dnsErr.IsNotFound {
+			return nil
+		}
+		return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: fmt.Sprintf(
+			"MistralSandbox cannot reach its sandbox gateway %s: %s does not resolve where this agent runs. A "+
+				"self-hosted install may serve its default gateway only inside its cluster. Set "+
+				"AGENTS_SDK_MISTRAL_SANDBOX_GATEWAY_URL in the agent's environment to the install's public sandbox "+
+				"gateway, such as https://sandboxes.<domain>, then restart the agent.", gatewayURL, host)}
+	}
+	return nil
+}
+
+// errWaitReadyTimedOut is wait_ready ending at its timeout.
+var errWaitReadyTimedOut = errors.New("MistralSandbox wait_ready timed out")
 
 // deploymentFailure stops the create for good when Koyeb reports the deployment failed (Python
 // _raise_if_koyeb_deployment_failed).
@@ -708,22 +873,33 @@ func (s *Sandbox) probe(ctx context.Context, service *koyebService, docker bool)
 		probes = append(probes, [2]string{"test -S /var/run/docker.sock && docker info >/dev/null && echo docker-ok",
 			"docker-ok"})
 	}
+	probeKind := "basic"
+	if docker {
+		probeKind = "docker"
+	}
+	started := s.now()
 	for attempt := 1; attempt <= s.def.ReadinessMaxRetries; attempt++ {
 		passed := true
 		for _, probe := range probes {
 			result, err := s.exec(ctx, service, probe[0], "", nil, s.def.ReadinessProbeTimeoutSeconds)
-			if err != nil || result.ExitCode != 0 || strings.TrimSpace(result.Stdout) != probe[1] {
+			if err != nil {
+				s.koyebMetrics().RecordReadiness("exhausted", probeKind, s.since(started))
+				return err
+			}
+			if result.ExitCode != 0 || strings.TrimSpace(result.Stdout) != probe[1] {
 				passed = false
 				break
 			}
 		}
 		if passed {
+			s.koyebMetrics().RecordReadiness("ready", probeKind, s.since(started))
 			return nil
 		}
 		if attempt < s.def.ReadinessMaxRetries {
 			s.sleep(time.Duration(s.def.ReadinessIntervalSeconds * float64(time.Second)))
 		}
 	}
+	s.koyebMetrics().RecordReadiness("exhausted", probeKind, s.since(started))
 	name := "MistralSandbox readiness"
 	if docker {
 		name = "Docker readiness"
@@ -750,14 +926,16 @@ func (s *Sandbox) RunSetupScript(ctx context.Context) error {
 	if claimed {
 		return nil
 	}
-	result, err := s.execState(ctx, s.def.SetupScript, "", nil, s.def.SetupScriptTimeoutSeconds)
-	if err != nil {
-		return err
-	}
-	if result.ExitCode != 0 {
-		return sandbox.NewSetupScriptFailedError("MistralSandbox", result.ExitCode, outputOf(result))
-	}
-	return nil
+	return s.timedPhase(PhaseSetupScript, func() error {
+		result, err := s.execState(ctx, s.def.SetupScript, "", nil, s.def.SetupScriptTimeoutSeconds, OperationExec)
+		if err != nil {
+			return err
+		}
+		if result.ExitCode != 0 {
+			return sandbox.NewSetupScriptFailedError("MistralSandbox", result.ExitCode, outputOf(result))
+		}
+		return nil
+	})
 }
 
 func outputOf(result sandbox.ExecuteResult) string {
@@ -809,7 +987,8 @@ func (s *Sandbox) configureProxy(ctx context.Context, integration sandbox.ProxyI
 		return 0, err
 	}
 	command, env := sandbox.BootstrapCommand(integration, bootstrap, operation)
-	result, err := s.execState(ctx, command, sandbox.DefaultWorkspace, env, sandbox.ProxySetupTimeoutSeconds)
+	result, err := s.execState(ctx, command, sandbox.DefaultWorkspace, env, sandbox.ProxySetupTimeoutSeconds,
+		OperationExec)
 	if err != nil {
 		return 0, err
 	}
@@ -841,7 +1020,41 @@ func (s *Sandbox) Stop(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.api(ctx, access, http.MethodDelete, "/v1/apps/"+appID, nil, nil)
+	return s.deleteKoyeb(ctx, access, &koyebService{appID: appID})
+}
+
+// deleteKoyeb deletes a sandbox's app and records the attempt (Python _delete_koyeb_sandbox): a sandbox Koyeb
+// already deleted is not an error.
+func (s *Sandbox) deleteKoyeb(ctx context.Context, access APIAccess, service *koyebService) error {
+	started := s.now()
+	err := s.api(ctx, access, http.MethodDelete, "/v1/apps/"+service.appID, nil, nil)
+	if err != nil {
+		absent := isConfirmedAbsence(err)
+		outcome := "failed"
+		if absent {
+			outcome = "already_deleted"
+		}
+		s.koyebMetrics().RecordDelete(PathWorkflow, outcome, s.since(started))
+		if absent {
+			return nil
+		}
+		return err
+	}
+	s.koyebMetrics().RecordDelete(PathWorkflow, "success", s.since(started))
+	return nil
+}
+
+// isConfirmedAbsence reports whether a control-plane error proves the sandbox absent: a 404 whose code is
+// "not_found" (Python _is_confirmed_koyeb_sandbox_absence).
+func isConfirmedAbsence(err error) bool {
+	var status *APIError
+	if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
+		return false
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	return json.Unmarshal([]byte(status.Body), &body) == nil && body.Code == "not_found"
 }
 
 // Execute runs a command in the sandbox.
@@ -868,12 +1081,36 @@ func (s *Sandbox) execute(ctx context.Context, request sandbox.ExecuteRequest) (
 	if timeout <= 0 {
 		timeout = s.def.DefaultExecTimeoutSeconds
 	}
-	return s.execState(ctx, command, request.Cwd, request.Env, timeout)
+	apiOperation := OperationExec
+	if request.OperationName == "read_file" {
+		apiOperation = OperationReadFile
+	}
+	started := s.now()
+	result, remote, err := s.execStateTimed(ctx, command, request.Cwd, request.Env, timeout, apiOperation)
+	if err != nil {
+		s.koyebMetrics().RecordExec(request.OperationName, execFailureOutcome(err), "na", s.since(started))
+		return sandbox.ExecuteResult{}, err
+	}
+	if result.ExitCode == TimeoutExitCode && remote < 0 {
+		s.koyebMetrics().RecordExec(request.OperationName, "timeout", "nonzero", s.since(started))
+	} else {
+		s.koyebMetrics().RecordExecRemoteDuration(request.OperationName, remote)
+		s.koyebMetrics().RecordExec(request.OperationName, "success", exitCodeClass(result.ExitCode), s.since(started))
+	}
+	return result, nil
 }
 
 // execState runs a command on the sandbox State names.
 func (s *Sandbox) execState(ctx context.Context, command, cwd string, env map[string]string,
-	timeout int) (sandbox.ExecuteResult, error) {
+	timeout int, apiOperation string) (sandbox.ExecuteResult, error) {
+	result, _, err := s.execStateTimed(ctx, command, cwd, env, timeout, apiOperation)
+	return result, err
+}
+
+// execStateTimed is execState that also returns the duration the executor measured, or -1 for a command stopped
+// at its timeout.
+func (s *Sandbox) execStateTimed(ctx context.Context, command, cwd string, env map[string]string,
+	timeout int, apiOperation string) (sandbox.ExecuteResult, float64, error) {
 	s.mu.Lock()
 	state := s.state.Clone()
 	s.mu.Unlock()
@@ -881,30 +1118,64 @@ func (s *Sandbox) execState(ctx context.Context, command, cwd string, env map[st
 		sandboxURL: state.Strings("sandbox_url")}
 	secret, err := s.secret(ctx, state.String("service_id"))
 	if err != nil {
-		return sandbox.ExecuteResult{}, err
+		s.recordAPIError(OperationResolveSandbox, err)
+		return sandbox.ExecuteResult{}, 0, err
 	}
 	service.secret = secret
-	result, err := s.exec(ctx, service, command, cwd, env, timeout)
+	result, duration, err := s.execTimed(ctx, service, command, cwd, env, timeout)
 	if err != nil {
 		if s.confirmAbsence(ctx, state) {
-			return sandbox.ExecuteResult{}, &sandbox.LostError{Message: "MistralSandbox no longer exists"}
+			s.koyebMetrics().RecordAPIError(apiOperation, "not_found")
+			return sandbox.ExecuteResult{}, 0, &sandbox.LostError{Message: "MistralSandbox no longer exists"}
 		}
-		return sandbox.ExecuteResult{}, err
+		s.recordAPIError(apiOperation, err)
+		return sandbox.ExecuteResult{}, 0, err
 	}
-	return result, nil
+	// The deadline ends a request to a sandbox that is gone before Koyeb's own timeout, which would have failed.
+	if duration < 0 && s.confirmAbsence(ctx, state) {
+		s.koyebMetrics().RecordAPIError(apiOperation, "not_found")
+		return sandbox.ExecuteResult{}, 0, &sandbox.LostError{Message: "MistralSandbox no longer exists"}
+	}
+	return result, duration, nil
 }
 
 // exec runs a command on the sandbox's executor, streaming its output over SSE (Python _exec_within_timeout).
 func (s *Sandbox) exec(ctx context.Context, service *koyebService, command, cwd string, env map[string]string,
 	timeout int) (sandbox.ExecuteResult, error) {
+	result, _, err := s.execTimed(ctx, service, command, cwd, env, timeout)
+	return result, err
+}
+
+// execTimed is exec that also returns how long the command ran, as koyeb-sdk measures it, or -1 when it was stopped
+// at its timeout.
+func (s *Sandbox) execTimed(ctx context.Context, service *koyebService, command, cwd string, env map[string]string,
+	timeout int) (sandbox.ExecuteResult, float64, error) {
+	started := s.now()
+	result, err := s.execStream(ctx, service, command, cwd, env, timeout)
+	if err != nil {
+		return sandbox.ExecuteResult{}, 0, err
+	}
+	if result.timedOut {
+		return result.ExecuteResult, -1, nil
+	}
+	return result.ExecuteResult, s.since(started), nil
+}
+
+type streamResult struct {
+	sandbox.ExecuteResult
+	timedOut bool
+}
+
+func (s *Sandbox) execStream(ctx context.Context, service *koyebService, command, cwd string, env map[string]string,
+	timeout int) (streamResult, error) {
 	if len(service.sandboxURL) == 0 || service.sandboxURL[0] == "" {
-		return sandbox.ExecuteResult{}, &sandbox.LostError{Message: "Sandbox URL is not available"}
+		return streamResult{}, &sandbox.LostError{Message: "Sandbox URL is not available"}
 	}
 	body, _ := json.Marshal(map[string]any{"cmd": command, "cwd": cwd, "env": env})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(service.sandboxURL[0], "/")+
 		"/run_streaming", bytes.NewReader(body))
 	if err != nil {
-		return sandbox.ExecuteResult{}, err
+		return streamResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+service.secret)
@@ -916,18 +1187,18 @@ func (s *Sandbox) exec(ctx context.Context, service *koyebService, command, cwd 
 	resp, err := s.client().Do(req.WithContext(runCtx))
 	if err != nil {
 		if runCtx.Err() != nil {
-			return timedOut(timeout, "", ""), nil
+			return streamResult{timedOut(timeout, "", ""), true}, nil
 		}
-		return sandbox.ExecuteResult{}, err
+		return streamResult{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 500 {
 		raw, _ := io.ReadAll(resp.Body)
-		return sandbox.ExecuteResult{}, &APIError{StatusCode: resp.StatusCode, Body: string(raw)}
+		return streamResult{}, &APIError{StatusCode: resp.StatusCode, Body: string(raw)}
 	}
 	if resp.StatusCode >= 400 {
 		raw, _ := io.ReadAll(resp.Body)
-		return sandbox.ExecuteResult{}, &APIError{StatusCode: resp.StatusCode, Body: string(raw)}
+		return streamResult{}, &APIError{StatusCode: resp.StatusCode, Body: string(raw)}
 	}
 	var stdout, stderr strings.Builder
 	scanner := bufio.NewScanner(resp.Body)
@@ -952,22 +1223,22 @@ func (s *Sandbox) exec(ctx context.Context, service *koyebService, command, cwd 
 		case event.Stream == "stderr":
 			stderr.WriteString(event.Data)
 		case event.Code != nil:
-			return sandbox.ExecuteResult{ExitCode: *event.Code, Stdout: sandbox.MaskProxyTokens(stdout.String()),
-				Stderr: sandbox.MaskProxyTokens(stderr.String())}, nil
+			return streamResult{ExecuteResult: sandbox.ExecuteResult{ExitCode: *event.Code,
+				Stdout: sandbox.MaskProxyTokens(stdout.String()), Stderr: sandbox.MaskProxyTokens(stderr.String())}}, nil
 		case event.Error != nil:
-			return sandbox.ExecuteResult{ExitCode: 1, Stderr: fmt.Sprint(event.Error)}, nil
+			return streamResult{ExecuteResult: sandbox.ExecuteResult{ExitCode: 1, Stderr: fmt.Sprint(event.Error)}}, nil
 		}
 	}
 	if runCtx.Err() != nil {
-		return timedOut(timeout, stdout.String(), stderr.String()), nil
+		return streamResult{timedOut(timeout, stdout.String(), stderr.String()), true}, nil
 	}
 	if err := scanner.Err(); err != nil {
 		if runCtx.Err() != nil {
-			return timedOut(timeout, stdout.String(), stderr.String()), nil
+			return streamResult{timedOut(timeout, stdout.String(), stderr.String()), true}, nil
 		}
-		return sandbox.ExecuteResult{}, err
+		return streamResult{}, err
 	}
-	return sandbox.ExecuteResult{}, fmt.Errorf("MistralSandbox command returned an incomplete result")
+	return streamResult{}, fmt.Errorf("MistralSandbox command returned an incomplete result")
 }
 
 func timedOut(timeout int, stdout, stderr string) sandbox.ExecuteResult {
@@ -1018,7 +1289,7 @@ func (s *Sandbox) getService(ctx context.Context, access APIAccess, serviceID st
 	if err := s.api(ctx, access, http.MethodGet, "/v1/services/"+serviceID, nil, &service); err != nil {
 		return nil, err
 	}
-	out := &koyebService{serviceID: service.Service.ID, appID: service.Service.AppID}
+	out := &koyebService{name: service.Service.Name, serviceID: service.Service.ID, appID: service.Service.AppID}
 	deploymentID := service.Service.ActiveDeploymentID
 	if deploymentID == "" {
 		deploymentID = service.Service.LatestDeploymentID
@@ -1168,6 +1439,7 @@ func (s *Sandbox) WriteFiles(ctx context.Context, request sandbox.WriteFilesRequ
 	}
 	secret, err := s.secret(ctx, state.String("service_id"))
 	if err != nil {
+		s.recordAPIError(OperationResolveSandbox, err)
 		return sandbox.WriteFilesResult{}, err
 	}
 	service := &koyebService{serviceID: state.String("service_id"), sandboxURL: state.Strings("sandbox_url"), secret: secret}
@@ -1177,6 +1449,14 @@ func (s *Sandbox) WriteFiles(ctx context.Context, request sandbox.WriteFilesRequ
 		return s.writeFile(service, ctx, part, string(encoded))
 	}
 	if parts, err = sandbox.UploadParts(ctx, compressed.Bytes(), prefix, write); err != nil {
+		if len(parts) > 0 {
+			_, _ = s.exec(ctx, service, sandbox.ShellJoin(append([]string{"rm", "-f", "--"}, parts...)...), "/", nil, 60)
+		}
+		if s.confirmAbsence(ctx, state) {
+			s.koyebMetrics().RecordAPIError(OperationWriteFiles, "not_found")
+			return sandbox.WriteFilesResult{}, &sandbox.LostError{Message: "MistralSandbox no longer exists"}
+		}
+		s.recordAPIError(OperationWriteFiles, err)
 		return sandbox.WriteFilesResult{}, err
 	}
 	bundleDirectory := ""
@@ -1184,9 +1464,11 @@ func (s *Sandbox) WriteFiles(ctx context.Context, request sandbox.WriteFilesRequ
 		bundleDirectory = publication.Directory
 	}
 	command := sandbox.ExtractFilesCommand(prefix, len(parts), root, request.Replace, bundleDirectory)
-	result, err := s.exec(ctx, service, command, "/", nil, UploadStepTimeoutSeconds)
+	result, _, err := s.execStateTimed(ctx, command, "/", nil, UploadStepTimeoutSeconds, OperationWriteFiles)
 	if err != nil {
-		_, _ = s.exec(ctx, service, sandbox.ShellJoin(append([]string{"rm", "-f", "--"}, parts...)...), "/", nil, 60)
+		if !sandbox.IsLost(err) {
+			_, _ = s.exec(ctx, service, sandbox.ShellJoin(append([]string{"rm", "-f", "--"}, parts...)...), "/", nil, 60)
+		}
 		return sandbox.WriteFilesResult{}, err
 	}
 	if result.ExitCode != 0 {
@@ -1285,10 +1567,6 @@ func newSecret() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
-}
-
-func (s *Sandbox) deleteService(ctx context.Context, access APIAccess, service *koyebService) error {
-	return s.api(ctx, access, http.MethodDelete, "/v1/apps/"+service.appID, nil, nil)
 }
 
 type noopMetrics struct{}

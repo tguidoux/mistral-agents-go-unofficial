@@ -6,6 +6,7 @@ mag_go_test(
         "agent_test.go",
         "api_test.go",
         "channels_test.go",
+        "custom_sandbox_test.go",
         "errors_test.go",
         "from_settings_test.go",
         "runtime_test.go",
@@ -20,6 +21,7 @@ mag_go_test(
     ],
     deps = [
         "//agents:go_default_library",
+        "//agents/experimental:go_default_library",
         "//agents/experimental/channels:go_default_library",
         "//agents/experimental/channels/github:go_default_library",
         "//agents/experimental/channels/slack:go_default_library",

@@ -31,6 +31,7 @@ type fakeKoyeb struct {
 	// Exec answers each command.
 	exec   func(command string) (stdout string, code int)
 	server *httptest.Server
+	mux    *http.ServeMux
 }
 
 func newKoyeb(t *testing.T) *fakeKoyeb {
@@ -75,7 +76,8 @@ func newKoyeb(t *testing.T) *fakeKoyeb {
 	})
 	mux.HandleFunc("GET /v1/services/{id}", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"service": map[string]any{
-			"id": r.PathValue("id"), "app_id": "app-1", "active_deployment_id": "dep-1"}})
+			"id": r.PathValue("id"), "app_id": "app-1", "name": "svc-name", "active_deployment_id": "dep-1",
+			"latest_deployment_id": "dep-1", "status": "HEALTHY", "created_at": "1970-01-12T13:46:30Z"}})
 	})
 	mux.HandleFunc("PUT /v1/services/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /v1/deployments/{id}", func(w http.ResponseWriter, _ *http.Request) {
@@ -119,6 +121,7 @@ func newKoyeb(t *testing.T) *fakeKoyeb {
 	mux.HandleFunc("POST /koyeb-sandbox/write_file", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
 	})
+	k.mux = mux
 	k.server = httptest.NewServer(mux)
 	t.Cleanup(k.server.Close)
 	return k
