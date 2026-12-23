@@ -128,6 +128,40 @@ The upstream changelog of each version applies; this file lists the Go-specific 
 - `LoadSession` carries a `Deprecated:` marker, as Python's `Agent.load_session` is deprecated for
   `LoadFrom(...).Session(id)`.
 
+### Security
+
+- Built with Go 1.26.12 (`toolchain go1.26.12` in `go.mod`, the same SDK under Bazel): the binaries of the first
+  `v1.2.1` upload were built with Go 1.26.0, which `govulncheck` reports as affected by 32 reachable standard
+  library vulnerabilities (net/http, crypto/tls, crypto/x509, ...). CI and the release now run `govulncheck`.
+- `DangerousLocalSandbox` and `LocalDockerSandbox` never follow a symlink or `..` out of the workspace when they
+  read or write host files (`os.Root`): a symlink a container planted in the bind mount could read any host file.
+- The webhook handler fails closed: a provider with no verifier, or a provider name in another case, is refused
+  instead of skipping the signature check.
+- `agents init` reads the pasted API key without echo.
+- The `agents app-server` session socket is created under umask `0o177`, so only its owner can connect.
+- `read_file` cuts a long file on a UTF-8 character boundary.
+- `ProcessWait` on the local host returns the running status after its timeout instead of waiting for the exit.
+- Koyeb and Blokhus bound each API call by its own deadline: a command is no longer cut by a client-wide timeout,
+  and its exit code and partial output are kept.
+- The Slack and GitHub outbounds default to an HTTP client with a 30 s timeout.
+
+### Network and remote sessions
+
+- Retried requests resend their body, only requests that never reached the server are retried, and streams fail
+  after 30 s without a byte instead of at a fixed attempt timeout.
+- Remote event streams use an idle timeout and their lost-stream budget restarts after a working stream drops, so
+  a quiet deployed session is no longer reported as `RemoteStreamLostError` after about 90 s.
+- Resuming from a cursor pages through the whole history instead of the first 200 frames.
+- The OpenAI-compatible and Anthropic providers jitter their retries and honour `Retry-After` up to 60 s.
+- `Turn.Answer` on a deployed agent reads the session first and refuses an answer the local transport refuses; an
+  encrypted session's answer or content is never sent in clear. Callback IDs are accepted in any UUID form.
+
+### Tooling
+
+- `release tag` refuses a tag that already exists locally or on origin (a pushed tag is never moved); the PyPI
+  mapping rejects `.postN`/`.devN` releases explicitly; the upstream watch orders versions by PEP 440, reports
+  pre-releases and never proposes an older version. The release workflow builds `windows/arm64` too.
+
 ### Conformance tests
 
 `conformance/` checks the port against the behaviour the Python SDK documents (see `conformance/README.md`):
@@ -149,8 +183,9 @@ the Python package does not publish its own test suite.
   (`worker.InboundRouter`, `worker.OutboundSink`) has no adapter to `agents/experimental/channels` yet, so a
   served agent receives no channel event. The OTLP gRPC exporters are not shipped: with
   `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, datalake events stay log lines, as Python's do without their exporter.
-- The socket transport calls the app server's procedures and maps its errors, but does not yet adapt the harness
-  wire models (camelCase by alias) to the `agents.Transport` seam.
+- Over the `agents app-server` socket, `Subagents` and `ListSessions` return `UnsupportedSessionProcedureError`:
+  the app server serves no such procedure.
 - The webhook handler's signature verification is Go-only: the Python SDK verifies none.
 - The tests that build a Go project (`agents init`, `agents info`, the loader) need a `go` command and a module
-  cache: they run under `go test` and skip under the Bazel sandbox.
+  cache: `bazel test` excludes them (`-test.skip` in their `BUILD.bazel`) and CI's Go job runs them with
+  `go test ./...`.
