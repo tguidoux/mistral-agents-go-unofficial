@@ -100,6 +100,8 @@ type ToolSpec struct {
 	// ProgrammaticOnly keeps the tool out of the model's tool list: with programmatic tool calling on, the model
 	// reaches it only inside run_typescript, as tools.<namespace>.<name>.
 	ProgrammaticOnly bool
+	// AlsoProgrammatic makes a direct tool reachable inside run_typescript too (model access "both").
+	AlsoProgrammatic bool
 	// Run runs the tool in-process; nil for a client tool.
 	Run func(ctx context.Context, call ToolInvocation) ToolOutcome
 }

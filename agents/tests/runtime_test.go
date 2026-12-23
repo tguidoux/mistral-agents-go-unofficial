@@ -91,8 +91,8 @@ func TestRunTextReply(t *testing.T) {
 	require.NoError(t, model.AssertConsumed())
 	transcript := model.Transcript(0)
 	require.Len(t, transcript, 2)
-	assert.Contains(t, transcript[0], "You help users get complex tasks done.")
-	assert.Contains(t, transcript[0], "Be brief.")
+	assert.NotContains(t, transcript[0], "You help users get complex tasks done.", "Python has no default preamble")
+	assert.Contains(t, transcript[0], "## Use-case instructions\n\nBe brief.")
 	assert.Equal(t, "user: Hi", transcript[1])
 }
 
@@ -153,18 +153,17 @@ func TestStructuredOutput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, answer{City: "Paris", Score: 3}, value)
 
-	// An invalid answer is asked again once, then reported as InvalidOutput.
-	agent, model := scripted(t, newAgent(t, agents.WithOutputType[answer]()),
-		script.Reply(`{"city":"Paris"}`), script.Reply(`{"city":"Paris","score":"high"}`))
+	// An invalid answer is reported as InvalidOutput at once, with its text, as Python does.
+	agent, model := scripted(t, newAgent(t, agents.WithOutputType[answer]()), script.Reply(`{"city":"Paris"}`))
 	state, err = agent.Run(ctx, agents.UserText("Rate"))
 	require.NoError(t, err)
 	done := completed(t, state)
 	require.NotNil(t, done.InvalidOutput)
 	assert.Contains(t, done.InvalidOutput.Error, "score")
-	assert.JSONEq(t, `{"city":"Paris","score":"high"}`, string(done.InvalidOutput.Raw))
+	assert.JSONEq(t, `"{\"city\":\"Paris\"}"`, string(done.InvalidOutput.Raw))
 	assert.Nil(t, done.Output)
 	require.NoError(t, model.AssertConsumed())
-	assert.Contains(t, model.Transcript(1)[3], "does not match the required output format")
+	assert.Equal(t, 1, model.Used())
 
 	// RunAs validates against its own type.
 	agent, _ = scripted(t, newAgent(t), script.Reply(`{"city":"Rome","score":5}`))
@@ -213,7 +212,7 @@ func TestApprovals(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "Denied.", text(completed(t, state)))
 		last := model.Transcript(1)
-		assert.Contains(t, last[len(last)-1], "Tool call was rejected during approval. Reason: not now")
+		assert.Equal(t, "tool: not now", last[len(last)-1], "the model reads the reason alone")
 	})
 
 	t.Run("deny mode refuses", func(t *testing.T) {
@@ -319,7 +318,7 @@ func TestHooks(t *testing.T) {
 		require.NotNil(t, done.StopReason)
 		assert.Equal(t, agents.StopSkipped, *done.StopReason)
 		assert.Equal(t, "Not today.", text(done))
-		assert.Nil(t, done.Output)
+		assert.JSONEq(t, `"Not today."`, string(done.Output), "the output is the text, as in Python")
 		assert.Equal(t, 0, model.Used())
 	})
 
@@ -338,7 +337,9 @@ func TestHooks(t *testing.T) {
 		done := completed(t, state)
 		assert.Equal(t, agents.StopRejected, *done.StopReason)
 		assert.Equal(t, "Still wrong.", text(done))
-		assert.Contains(t, model.Transcript(1)[3], "Say it in French.")
+		retried := model.Transcript(1)
+		require.Len(t, retried, 3, "the retried reply is out of the model's view")
+		assert.Equal(t, "user: Say it in French.", retried[2])
 	})
 
 	t.Run("pre_tool_call skip and argument rewrite, post_tool_call result", func(t *testing.T) {
@@ -417,7 +418,7 @@ func TestMaxIterations(t *testing.T) {
 	require.NoError(t, err)
 	done := completed(t, state)
 	assert.Equal(t, agents.StopIterationLimit, *done.StopReason)
-	assert.Nil(t, done.Output)
+	assert.JSONEq(t, `""`, string(done.Output), "the output is the text or \"\", as in Python")
 	assert.Len(t, done.ToolCalls, 2)
 	require.NoError(t, model.AssertConsumed())
 }
@@ -463,9 +464,10 @@ func TestSubagentRun(t *testing.T) {
 		},
 	}
 	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher), agents.WithHooks(order)),
-		script.Call("agents_spawn", map[string]any{"name": "r1", "message": "Find X", "config_name": "researcher"}),
+		script.RunTypescript("async function main() { return await tools.agents.spawn({name: 'r1', message: 'Find X', "+
+			"config_name: 'researcher'}); }"),
 		script.Reply("X is 42."),
-		script.Call("agent_wait", map[string]any{}),
+		script.Call("wait", map[string]any{"timeout_ms": 200}),
 		script.Reply("The answer is 42."))
 	session, err := agent.StartSession(ctx)
 	require.NoError(t, err)
@@ -476,7 +478,8 @@ func TestSubagentRun(t *testing.T) {
 	require.NoError(t, model.AssertConsumed())
 	assert.Contains(t, model.Transcript(1)[0], "Research the question.")
 	assert.Contains(t, model.Transcript(1)[1], "spawned by another agent /root")
-	assert.Contains(t, model.Transcript(3)[len(model.Transcript(3))-1], "X is 42.")
+	// The child's result reaches the parent's model as a user message, before or after the wait.
+	assert.Contains(t, model.Transcript(3), "user: Agent result from /root/r1:\n\nStatus: completed\nOutput: X is 42.")
 
 	children, err := session.Subagents(ctx)
 	require.NoError(t, err)
@@ -616,8 +619,11 @@ func TestEventStreamOrder(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	done := completed(t, state)
-	want := []string{"turn_started", "entry_added", "entry_completed", "entry_added", "entry_completed",
-		"entry_added", "entry_completed", "entry_added", "text_delta", "entry_completed", "turn_ended"}
+	// Python's order: the user message, the turn's start, the session running, the call opened with the arguments
+	// the model wrote, completed, its result opened then completed, and the reply.
+	want := []string{"entry_added", "entry_completed", "turn_started", "session_updated", "entry_added",
+		"tool_call_arguments_delta", "entry_completed", "entry_added", "entry_completed", "entry_added", "text_delta",
+		"entry_completed", "turn_ended"}
 	assert.Equal(t, want, seen)
 
 	session, err := agent.Session(done.SessionID)
@@ -660,12 +666,16 @@ func TestKeyedInstructions(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = session.Run(ctx, agents.UserText("Hi"))
 	require.NoError(t, err)
-	assert.Contains(t, model.Transcript(0)[0], "<Instructions key=\"repo\">\nRepository: acme/web.\n</Instructions>")
+	// Python: keyed instructions and their changes come as <Context> blocks before the next user message.
+	assert.Equal(t, "user: <Context>\n\n<Instructions key=\"repo\">\nRepository: acme/web.\n</Instructions>\n\n"+
+		"</Context>\nHi", model.Transcript(0)[1])
 	require.NoError(t, session.UpsertInstructions(ctx, "repo", "Repository: acme/api."))
 	_, _, err = session.Run(ctx, agents.UserText("Again"))
 	require.NoError(t, err)
 	transcript := model.Transcript(1)
-	assert.Contains(t, transcript[len(transcript)-2], "Instructions `repo` have been overwritten")
+	assert.Equal(t, "user: <Context>\n\nInstructions `repo` have been overwritten: the previous text no longer "+
+		"applies.\n<Instructions key=\"repo\">\nRepository: acme/api.\n</Instructions>\n\n</Context>\nAgain",
+		transcript[len(transcript)-1])
 	assert.EqualError(t, session.UpsertInstructions(ctx, "core.x", "y"), "invalid instructions: key: Value error, "+
 		"instructions keys starting with 'core.' or 'core:', in any letter case, are reserved for the harness")
 }
@@ -778,8 +788,9 @@ func TestRunTypescript(t *testing.T) {
 	require.Len(t, done.ToolCalls, 1)
 	assert.Equal(t, "run_typescript", done.ToolCalls[0].Name)
 	require.NoError(t, model.AssertConsumed())
-	// The programmatic tool is not offered directly; run_typescript and search_tool_functions are.
-	assert.Equal(t, []string{"run_typescript", "search_tool_functions"}, model.ToolNames(0))
+	// The programmatic tool is not offered directly; search_tool_functions and run_typescript are, in Python's
+	// order.
+	assert.Equal(t, []string{"search_tool_functions", "run_typescript"}, model.ToolNames(0))
 	transcript := model.Transcript(1)
 	assert.Contains(t, transcript[len(transcript)-1], `"value":"Sunny in Paris"`)
 

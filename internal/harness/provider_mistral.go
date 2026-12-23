@@ -117,7 +117,7 @@ func (p *MistralProvider) chatRequest(request *CompletionRequest) mistral.ChatCo
 func mistralMessage(message Message) mistral.Message {
 	switch message.Role {
 	case RoleAssistant:
-		out := mistral.Message{Role: mistral.RoleAssistant, Content: mistral.TextContent(joinedText(message.Content))}
+		out := mistral.Message{Role: mistral.RoleAssistant, Content: mistral.TextContent(blocksJoined(message.Content))}
 		for _, call := range message.ToolCalls {
 			index := 0
 			out.ToolCalls = append(out.ToolCalls, mistral.ToolCall{ID: call.ID, Type: "function", Index: &index,
@@ -147,13 +147,13 @@ func mistralContent(content Content) mistral.Content {
 		chunks = append(chunks, &mistral.TextChunk{Text: renderBlockText(block)})
 	}
 	if allText {
-		return mistral.TextContent(joinedText(content))
+		return mistral.TextContent(blocksJoined(content))
 	}
 	return mistral.ChunksContent(chunks...)
 }
 
-// joinedText is the text of the blocks, joined by newlines.
-func joinedText(content Content) string {
+// blocksJoined is the text of the blocks, joined by newlines.
+func blocksJoined(content Content) string {
 	texts := make([]string, 0, len(content))
 	for _, block := range content {
 		texts = append(texts, renderBlockText(block))

@@ -229,17 +229,19 @@ func TestMaxIdenticalToolFailuresStopsTheTurn(t *testing.T) {
 
 // Agent: "output_type: A Pydantic model that the final answer of every turn must match."
 func TestAnAnswerOutsideTheOutputSchemaIsInvalidOutput(t *testing.T) {
-	agent, model := scripted(t, agentstesting.Reply("just a string"), agentstesting.Reply(`{"name":"Ada","age":36}`))
+	agent, model := scripted(t, agentstesting.Reply("just a string"))
 	agent, err := agent.With(agents.WithOutputSchema(mustSchema(t, `{"type":"object","properties":{"name":{"type":"string"},`+
 		`"age":{"type":"integer"}},"required":["name","age"],"additionalProperties":false}`)))
 	require.NoError(t, err)
 
 	state, err := agent.Run(context.Background(), agents.UserText("who"))
 	require.NoError(t, err)
-	// The invalid answer is retried once with feedback, then the valid one is accepted.
-	who, err := agents.CompletedOutput[person](state.(agents.Completed))
-	require.NoError(t, err)
-	assert.Equal(t, person{Name: "Ada", Age: 36}, who)
+	// Python asks no second answer: the invalid one is the turn's InvalidOutput, with its text.
+	completed, ok := state.(agents.Completed)
+	require.True(t, ok, "%T", state)
+	require.NotNil(t, completed.InvalidOutput)
+	assert.JSONEq(t, `"just a string"`, string(completed.InvalidOutput.Raw))
+	assert.Nil(t, completed.Output)
 	require.NoError(t, model.AssertConsumed())
 }
 

@@ -17,12 +17,15 @@ const (
 	subagentInterruptID   = "agents.interrupt"
 	subagentListID        = "agents.list"
 	subagentListConfigsID = "agents.list_configs"
-	subagentWaitID        = "subagent.wait"
+	subagentWaitID        = "wait"
 )
 
-const maxWaitSeconds = 3600
+const maxWaitMillis = 3_600_000
 
-func (l *loop) subagentTools() []*ToolSpec {
+// subagentFunctions are the agents.* functions a program reaches as tools.agents.<function> (Python harness
+// features::subagents::tools): spawn, send_message, interrupt, list, and list_configs when named configurations
+// exist.
+func (l *loop) subagentFunctions() []*ToolSpec {
 	object := func(properties string, required ...string) json.RawMessage {
 		req, _ := json.Marshal(required)
 		if len(required) == 0 {
@@ -32,31 +35,36 @@ func (l *loop) subagentTools() []*ToolSpec {
 			`,"additionalProperties":false}`)
 	}
 	tools := []*ToolSpec{
-		{ID: subagentSpawnID, ModelName: "agents_spawn", Kind: "builtin", Description: subagentSpawnDescription,
+		{ID: subagentSpawnID, ModelName: "spawn", Kind: "builtin", Description: subagentSpawnDescription,
+			ProgrammaticOnly: true,
 			InputSchema: object(`"name":{"type":"string","description":"One path segment, unique for this Session."},`+
 				`"message":{"type":"string","description":"The child's task: its first message."},`+
 				`"config_name":{"type":"string","description":"A named configuration of list_configs."},`+
 				`"instructions":{"type":"string","description":"Instructions for a child without config_name."}`,
 				"name", "message"),
 			Run: l.spawn},
-		{ID: subagentSendID, ModelName: "agents_send_message", Kind: "builtin", Description: subagentSendDescription,
-			InputSchema: object(`"agent_path":{"type":"string"},"message":{"type":"string"}`, "agent_path", "message"),
-			Run:         l.sendToChild},
-		{ID: subagentInterruptID, ModelName: "agents_interrupt", Kind: "builtin",
+		{ID: subagentSendID, ModelName: "send_message", Kind: "builtin", Description: subagentSendDescription,
+			ProgrammaticOnly: true,
+			InputSchema:      object(`"agent_path":{"type":"string"},"message":{"type":"string"}`, "agent_path", "message"),
+			Run:              l.sendToChild},
+		{ID: subagentInterruptID, ModelName: "interrupt", Kind: "builtin", ProgrammaticOnly: true,
 			Description: subagentInterruptDescription, InputSchema: object(`"agent_path":{"type":"string"}`, "agent_path"),
 			Run: l.interruptChild},
-		{ID: subagentListID, ModelName: "agents_list", Kind: "builtin", Description: subagentListDescription,
-			InputSchema: object(""), Run: l.listChildren},
-		{ID: subagentWaitID, ModelName: "agent_wait", Kind: "builtin", Description: subagentWaitDescription,
-			InputSchema: object(`"agent_paths":{"type":"array","items":{"type":"string"}},` +
-				`"timeout_seconds":{"type":"number","minimum":0,"maximum":3600}`),
-			Run: l.waitChildren},
+		{ID: subagentListID, ModelName: "list", Kind: "builtin", Description: subagentListDescription,
+			ProgrammaticOnly: true, InputSchema: object(""), Run: l.listChildren},
 	}
 	if len(l.config.Subagents) > 0 {
-		tools = append(tools, &ToolSpec{ID: subagentListConfigsID, ModelName: "agents_list_configs", Kind: "builtin",
-			Description: subagentListConfigsDescription, InputSchema: object(""), Run: l.listConfigs})
+		tools = append(tools, &ToolSpec{ID: subagentListConfigsID, ModelName: "list_configs", Kind: "builtin",
+			Description: subagentListConfigsDescription, ProgrammaticOnly: true, InputSchema: object(""),
+			Run: l.listConfigs})
 	}
 	return tools
+}
+
+// waitTool is the direct wait tool: it returns once new input, such as a child's result, is there to read.
+func (l *loop) waitTool() *ToolSpec {
+	return &ToolSpec{ID: subagentWaitID, ModelName: subagentWaitID, Kind: "builtin", Description: waitDescription,
+		InputSchema: json.RawMessage(waitSchema), Run: l.waitForInput}
 }
 
 func jsonOutcome(value any) ToolOutcome {
@@ -122,9 +130,10 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 	if input.ConfigName != nil {
 		child.configName = *input.ConfigName
 	}
-	message := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.session.path}) +
-		fill(subagentCurrentTask, map[string]string{"recipient_agent_path": child.path, "sender_agent_path": l.session.path}) +
-		input.Message
+	message := strings.Join([]string{
+		fill(subagentHeader, map[string]string{"kind": "task", "sender_agent_path": l.session.path}),
+		fill(subagentCurrentTask, map[string]string{"recipient_agent_path": child.path, "sender_agent_path": l.session.path}),
+		input.Message}, "\n")
 	rt.startTurn(child, TextContent(message), nil, "user", nil, "")
 	return jsonOutcome(map[string]any{"agent_path": child.path, "session_id": child.id, "status": "running"})
 }
@@ -153,10 +162,10 @@ func (l *loop) sendToChild(ctx context.Context, call ToolInvocation) ToolOutcome
 	if child == nil {
 		return ErrorOutcome(CodeSubagentNotFound, fmt.Sprintf("No agent at %q", input.AgentPath))
 	}
-	text := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.session.path}) + input.Message
+	text := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": l.session.path}) + "\n" +
+		input.Message
 	if t := child.activeTurn; t != nil {
-		t.steer = append(t.steer, TextContent(text))
-		rt.broadcast()
+		child.steerTurn(t, TextContent(text))
 		return jsonOutcome(map[string]any{"agent_path": child.path, "status": "delivered"})
 	}
 	if child.status == SessionTerminated {
@@ -215,78 +224,32 @@ func (l *loop) listConfigs(ctx context.Context, call ToolInvocation) ToolOutcome
 	return jsonOutcome(map[string]any{"configs": configs})
 }
 
-// waitChildren waits until the named children, or every running child, ended their turns, and returns their
-// results.
-func (l *loop) waitChildren(ctx context.Context, call ToolInvocation) ToolOutcome {
+// waitForInput waits until input arrives for the model (a child's result or a steering message) or until
+// timeout_ms ends (Python wait): the input reaches the model in its context, not in the result.
+func (l *loop) waitForInput(ctx context.Context, call ToolInvocation) ToolOutcome {
 	var input struct {
-		AgentPaths     []string `json:"agent_paths"`
-		TimeoutSeconds *float64 `json:"timeout_seconds"`
+		TimeoutMs int64 `json:"timeout_ms"`
 	}
 	if err := json.Unmarshal(call.Arguments, &input); err != nil {
 		return ErrorOutcome(CodeInvalidToolCall, err.Error())
 	}
-	timeout := float64(maxWaitSeconds)
-	if input.TimeoutSeconds != nil {
-		timeout = min(*input.TimeoutSeconds, maxWaitSeconds)
-	}
-	deadline := time.NewTimer(time.Duration(timeout * float64(time.Second)))
+	timeout := min(max(input.TimeoutMs, 1), maxWaitMillis)
+	deadline := time.NewTimer(time.Duration(timeout) * time.Millisecond)
 	defer deadline.Stop()
 	rt := l.runtime
-	rt.mu.Lock()
-	var children []*session
-	if len(input.AgentPaths) == 0 {
-		for _, child := range l.session.children {
-			if child.activeTurn != nil || child.childResultPending(l.session) {
-				children = append(children, child)
-			}
-		}
-	} else {
-		for _, path := range input.AgentPaths {
-			child := l.resolveChild(path)
-			if child == nil {
-				rt.mu.Unlock()
-				return ErrorOutcome(CodeSubagentNotFound, fmt.Sprintf("No direct child at %q", path))
-			}
-			children = append(children, child)
-		}
-	}
-	rt.mu.Unlock()
 	for {
 		rt.mu.Lock()
-		running := false
-		for _, child := range children {
-			if child.activeTurn != nil {
-				running = true
-			}
-		}
+		available := len(l.session.notifications) > 0 || l.turn.steered > 0
 		changed := rt.changed
-		if !running {
-			results := []map[string]any{}
-			for _, child := range children {
-				results = append(results, map[string]any{"agent_path": child.path, "status": "idle",
-					"result": l.session.childResults[child.path]})
-				l.session.dropNotification(child.path)
-			}
-			rt.mu.Unlock()
-			return jsonOutcome(map[string]any{"results": results})
-		}
 		rt.mu.Unlock()
+		if available {
+			return jsonOutcome(map[string]any{"reason": "input_available"})
+		}
 		select {
 		case <-ctx.Done():
 			return ErrorOutcome(CodeToolCallCancelled, "The turn ended before the wait did.")
 		case <-deadline.C:
-			rt.mu.Lock()
-			results := []map[string]any{}
-			for _, child := range children {
-				status := "idle"
-				if child.activeTurn != nil {
-					status = "running"
-				}
-				results = append(results, map[string]any{"agent_path": child.path, "status": status,
-					"result": l.session.childResults[child.path]})
-			}
-			rt.mu.Unlock()
-			return jsonOutcome(map[string]any{"results": results, "timed_out": true})
+			return jsonOutcome(map[string]any{"reason": "timeout"})
 		case <-changed:
 		}
 	}
@@ -297,23 +260,23 @@ func (l *loop) waitChildren(ctx context.Context, call ToolInvocation) ToolOutcom
 func (s *session) childResult(child *session, t *turn) {
 	entries := child.visibleEntries(t.id)
 	text, _ := TurnText(t.term, entries)
+	status := "Status: completed\nOutput: " + text
 	switch t.term.Outcome {
 	case OutcomeCancelled:
-		text = "The agent's turn was interrupted." + suffix(text)
+		status = "Status: cancelled"
 	case OutcomeFailed:
-		text = "The agent's turn failed: " + t.term.Error.Message
+		status = "Status: failed\nDetails: " + t.term.Error.Message
 	}
 	s.childResults[child.path] = text
-	note := fill(subagentHeader, map[string]string{"kind": "result", "sender_agent_path": child.path}) + text
-	s.notifications = append(s.notifications, notification{path: child.path, content: TextContent(note)})
-	s.rt.broadcast()
-}
-
-func suffix(text string) string {
-	if text == "" {
-		return ""
+	note := fill(subagentHeader, map[string]string{"kind": "result", "sender_agent_path": child.path}) + "\n" + status
+	if active := s.activeTurn; active != nil && !active.ending {
+		s.addEntry(Entry{ID: s.rt.idFunc(), TurnID: active.idPtr(), Type: EntryMessage, Role: RoleContext,
+			Kind: resultKind, Content: TextContent(note)}, false)
+		active.steered++
+	} else {
+		s.notifications = append(s.notifications, notification{path: child.path, content: TextContent(note)})
 	}
-	return " Its last text: " + text
+	s.rt.broadcast()
 }
 
 func (s *session) dropNotification(path string) {

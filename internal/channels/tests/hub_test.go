@@ -61,10 +61,11 @@ func TestHubMentionStartsASessionAndAReplyContinuesIt(t *testing.T) {
 	state, err := session.Turn(turnID).Result(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "On it.", *state.Record().Text)
+	// Python folds the context into the user message as a <Context> block before the prompt.
 	transcript := model.Transcript(0)
-	require.Len(t, transcript, 3)
-	assert.Contains(t, transcript[1], "deploy please", "the context comes before the prompt")
-	assert.Contains(t, transcript[2], "mentioned you in Slack, in <#C0000000001>")
+	require.Len(t, transcript, 2)
+	assert.Contains(t, transcript[1], "<Context>\n\nWritten by Slack user")
+	assert.Contains(t, transcript[1], "deploy please\n\n</Context>\n<@U0000000001> mentioned you in Slack, in <#C0000000001>")
 
 	// A reply in the thread reaches the session the mention started.
 	ts := mention.Body["event"].(map[string]any)["ts"].(string)

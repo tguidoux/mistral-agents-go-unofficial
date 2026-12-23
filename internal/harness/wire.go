@@ -41,6 +41,7 @@ const (
 	EntryMessage    = "message"
 	EntryToolCall   = "tool_call"
 	EntryToolResult = "tool_result"
+	EntryCheckpoint = "checkpoint"
 	RoleContext     = "context"
 )
 
@@ -62,6 +63,9 @@ type Entry struct {
 	IsError           bool                       `json:"is_error,omitempty"`
 	Meta              map[string]json.RawMessage `json:"meta,omitempty"`
 	Error             *ProtocolError             `json:"error,omitempty"`
+	// Discarded marks a reply the model no longer reads: one a hook asked again, or one the output token limit
+	// cut. The history keeps it.
+	Discarded bool `json:"discarded,omitempty"`
 }
 
 // MarshalJSON writes the entry in the shape of its type.
@@ -83,6 +87,11 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		out["tool_call_id"] = e.ToolCallID
 		out["name"] = stringValue(e.Name)
 		out["arguments"] = rawOrNull(e.Arguments)
+		if e.Kind != "" {
+			out["kind"] = e.Kind
+		}
+	case EntryCheckpoint:
+		out["checkpoint_kind"] = "compaction"
 	case EntryToolResult:
 		out["tool_call_id"] = e.ToolCallID
 		out["name"] = e.Name
@@ -97,6 +106,12 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		if e.Error != nil {
 			out["error"] = e.Error
 		}
+		if e.Kind != "" {
+			out["kind"] = e.Kind
+		}
+	}
+	if e.Discarded {
+		out["discarded"] = true
 	}
 	return json.Marshal(out)
 }

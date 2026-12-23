@@ -123,7 +123,7 @@ func TestStalledStreamIsNotRetriedOnceShown(t *testing.T) {
 func TestAutoCompaction(t *testing.T) {
 	provider := &funcProvider{fn: func(ctx context.Context, call int, request *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
 		if request.Purpose == harness.PurposeCompaction {
-			reply(yield, "<summary>The user said hi twice.</summary>", 0)
+			reply(yield, "<summary>The user said hi.</summary>", 0)
 			return
 		}
 		reply(yield, "ok", 500)
@@ -137,18 +137,37 @@ func TestAutoCompaction(t *testing.T) {
 	waitTurn(t, rt, sessionID, turnID)
 	turnID, err = rt.StartTurn(sessionID, nil, harness.TextContent("Hi again"), "", nil)
 	require.NoError(t, err)
-	waitTurn(t, rt, sessionID, turnID)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, "ok", read.Termination.Output.Text(), "the summary is not the turn's answer")
 
 	require.Len(t, provider.requests, 3)
 	compaction := provider.requests[1]
 	assert.Equal(t, harness.PurposeCompaction, compaction.Purpose)
+	assert.Equal(t, []string{"user: Hi", "assistant: ok"}, roles(compaction.Messages[1:3]),
+		"the summary covers the history before the new user message")
 	assert.Contains(t, compaction.Messages[len(compaction.Messages)-1].Content.Text(), "CONTEXT CHECKPOINT COMPACTION")
+	// Python's view after a compaction: the preface, the previous user messages one by one, the summary, the
+	// last reply, then the new message.
 	after := provider.requests[2]
-	require.Len(t, after.Messages, 2, "the history before the compaction is replaced by its summary")
-	summary := after.Messages[1].Content.Text()
-	assert.Contains(t, summary, "You are continuing a trajectory after a context compaction.")
-	assert.Contains(t, summary, "<compaction_summary>\nThe user said hi twice.\n</compaction_summary>")
-	assert.Contains(t, summary, "Hi again")
+	assert.Equal(t, []string{
+		"user: You are continuing a trajectory after a context compaction.\n\nHere are some of the most recent " +
+			"previous user messages, preserved verbatim where possible. Treat them as prior context, not as new " +
+			"requests.\n\n<previous_user_messages>",
+		"user: Hi",
+		"user: </previous_user_messages>\n\nHere is a summary of what has happened so far:\n\n<compaction_summary>\n" +
+			"The user said hi.\n</compaction_summary>",
+		"assistant: ok",
+		"user: Hi again",
+	}, roles(after.Messages[1:]))
+}
+
+// roles renders messages as "role: text" lines.
+func roles(messages []harness.Message) []string {
+	lines := make([]string, len(messages))
+	for i, message := range messages {
+		lines[i] = message.Role + ": " + message.Content.Text()
+	}
+	return lines
 }
 
 func TestPolicyDecide(t *testing.T) {
@@ -194,8 +213,10 @@ func TestJournalsAndEventLog(t *testing.T) {
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(log)), "\n")
 	assert.Contains(t, lines[0], `"type":"session_start"`)
-	assert.Contains(t, lines[1], `"type":"turn_started"`)
+	// Python's order: the user message's entry comes before the turn's start.
+	assert.Contains(t, lines[1], `"type":"entry_added"`)
 	assert.Contains(t, lines[1], `"id":"local:`+sessionID+`:1"`)
+	assert.Contains(t, lines[3], `"type":"turn_started"`)
 
 	reopened := harness.NewRuntime(harness.RuntimeOptions{Journals: journals.Factory()})
 	defer reopened.Close()
@@ -417,11 +438,8 @@ func TestOutputLimitRetryEndsWithTheShorterReply(t *testing.T) {
 	assert.Nil(t, read.Termination.StopReason)
 	assert.Equal(t, "short", read.Termination.Output.Text())
 	assert.Equal(t, 2, provider.calls)
-	history, err := rt.History(sessionID)
-	require.NoError(t, err)
-	for _, entry := range history {
-		assert.NotEqual(t, "far too long", entry.Content.Text(), "the cut-off reply is not in the history")
-	}
+	// Python keeps the cut-off reply in the history but out of the model's next call.
+	assert.NotContains(t, requestText(provider.requests[1]), "far too long")
 }
 
 func TestRequestMetadataNamesTheSessionAndCallType(t *testing.T) {

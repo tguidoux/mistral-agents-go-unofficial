@@ -133,7 +133,7 @@ func providerFor(provider string, completion CompletionConfig, model string) (ha
 
 // assembleConfig builds the configuration of the agent, or of one of its subagents when sub is set.
 func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harness.AgentConfig) (*harness.AgentConfig, error) {
-	cfg := &harness.AgentConfig{Name: a.name, Model: a.model, Provider: provider, OutputRetries: 1,
+	cfg := &harness.AgentConfig{Name: a.name, Model: a.model, Provider: provider,
 		CompletionMetadata: telemetryEnabled()}
 	if a.instructions != nil {
 		cfg.Instructions = *a.instructions
@@ -364,7 +364,8 @@ func assembleTools(tools []Tool, hooks []*Hook, toolErrors ToolErrors) ([]*harne
 		spec := &harness.ToolSpec{ID: tool.ToolID(), ModelName: names[tool.ToolID()], Description: definition.Description,
 			Title: definition.DisplayTitle(), Kind: string(ApprovalToolClient), InputSchema: definition.InputSchema,
 			OutputSchema: definition.OutputSchema, Annotations: annotations,
-			ProgrammaticOnly: tool.ModelAccess() == ToolAccessProgrammatic}
+			ProgrammaticOnly: tool.ModelAccess() == ToolAccessProgrammatic,
+			AlsoProgrammatic: tool.ModelAccess() == ToolAccessBoth}
 		switch t := tool.(type) {
 		case *FuncTool:
 			spec.Run = funcToolRunner(t, toolErrors)
