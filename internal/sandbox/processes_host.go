@@ -116,25 +116,11 @@ func (p *HostProcesses) ProcessOutput(ctx context.Context, id string, wait time.
 		return ProcessStatus{}, err
 	}
 	if wait > 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		select {
-		case <-entry.done:
-		case <-timer.C:
-		case <-ctx.Done():
-			return ProcessStatus{}, ctx.Err()
+		if err := waitEnded(ctx, entry, wait); err != nil {
+			return ProcessStatus{}, err
 		}
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for !entry.settled && !entry.status.Running {
-		entry.cond.Wait()
-	}
-	status := entry.status
-	if status.Running {
-		status.Stdout, status.Stderr, entry.read = liveOutput(entry)
-	}
-	return status, nil
+	return p.currentStatus(entry), nil
 }
 
 // ProcessWait waits for the process to end, or for wait.
@@ -143,33 +129,48 @@ func (p *HostProcesses) ProcessWait(ctx context.Context, id string, wait time.Du
 	if err != nil {
 		return ProcessStatus{}, err
 	}
+	if err := waitEnded(ctx, entry, wait); err != nil {
+		return ProcessStatus{}, err
+	}
+	return p.currentStatus(entry), nil
+}
+
+// waitEnded waits for the process to end, for wait (no limit when zero), or for ctx.
+func waitEnded(ctx context.Context, entry *hostProcess, wait time.Duration) error {
+	var timeout <-chan time.Time
 	if wait > 0 {
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
-		select {
-		case <-entry.done:
-		case <-timer.C:
-		case <-ctx.Done():
-			return ProcessStatus{}, ctx.Err()
-		}
-	} else {
-		select {
-		case <-entry.done:
-		case <-ctx.Done():
-			return ProcessStatus{}, ctx.Err()
-		}
+		timeout = timer.C
+	}
+	select {
+	case <-entry.done:
+	case <-timeout:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return nil
+}
+
+// currentStatus is the process's status: the final one once it ended, else its output so far.
+func (p *HostProcesses) currentStatus(entry *hostProcess) ProcessStatus {
+	ended := false
+	select {
+	case <-entry.done:
+		ended = true
+	default:
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	// After wait, a process that still runs is reported running, as ProcessOutput does.
-	for !entry.settled && !entry.status.Running {
+	// done closes before the final status is recorded: wait for it rather than report a running process.
+	for ended && !entry.settled {
 		entry.cond.Wait()
 	}
 	status := entry.status
 	if status.Running {
 		status.Stdout, status.Stderr, entry.read = liveOutput(entry)
 	}
-	return status, nil
+	return status
 }
 
 // StopProcess ends the process.
