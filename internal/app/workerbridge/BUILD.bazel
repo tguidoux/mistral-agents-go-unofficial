@@ -11,6 +11,7 @@ mag_go_library(
         "//internal/app:go_default_library",
         "//internal/app/worker:go_default_library",
         "//internal/app/workerrunner:go_default_library",
+        "//internal/channels/workerchannels:go_default_library",
         "//internal/harness:go_default_library",
     ],
 )
