@@ -9,7 +9,7 @@ The reference is the Python sdist of the mirrored version (`agents.Version`). Pa
 | `mistralai.agents.experimental.*` | `agents/experimental/...` |
 | `mistralai.agents.redaction` | `agents/redaction` |
 | `mistralai.agents.testing` (`ScriptedModel`) | `agents/testing` |
-| `vibe_agents.sdk.authoring.*` | `agents` (public) + `internal/authoring` (helpers) |
+| `vibe_agents.sdk.authoring.*` | `agents` |
 | `vibe_agents.sdk.client.*` (Session, Turn, events, records, approvals, waits) | `agents` (`handles.go`, `waits.go`, `run.go`, `local_runtime.go`, `client.go`, `uploads.go`) |
 | `vibe_agents.sdk.assembly.*` | `agents/assembly.go`, `agents/builtin_tools.go` (they read the Agent's unexported fields) |
 | `vibe_agents.sdk.transport.local` | `agents/local_transport.go` behind the `agents.Transport` interface |

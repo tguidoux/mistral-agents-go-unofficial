@@ -66,7 +66,7 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `Agent(channels=)` | `agents.WithChannels(declared)` with `declared` a `*channels.Channels` (`channels.New(inbounds, outbounds)`); `agent.Channels()` |
 | `Agent.run` | `agent.Run(ctx, content, opts...) (agents.TurnState, error)`; `Agent.run(output_type=T)` is `agents.RunAs[T](ctx, agent, content, opts...)` or `agents.WithOutput(schema)` / `agents.WithOutputOf[T]()` |
 | `Agent.run(on_approval=, on_sign_in=, on_client_tool=, on_event=, idempotency_key=, timeout=)` | `agents.OnApproval`, `agents.OnSignIn`, `agents.OnClientTool` / `agents.OnClientToolFunc`, `agents.OnEvent`, `agents.WithIdempotencyKey`, `agents.WithTimeout` |
-| `Agent.start_session` | `agent.StartSession(ctx, opts...)` (+ `agents.WithHistory(...)`); `channels=` is `agents.WithSessionChannels(declared)` (checked; a local session holds them through a testing hub); `session_inputs=` and `agent=` are TODO |
+| `Agent.start_session` | `agent.StartSession(ctx, opts...)` (+ `agents.WithHistory(...)`); `channels=` is `agents.WithSessionChannels(declared)` (checked; a local session holds them through a testing hub); `session_inputs=` and `agent=` are not ported yet |
 | `Agent.session` | `agent.Session(id, opts...)` (sends nothing); `agent.GetSession(ctx, id, opts...)` also checks it exists |
 | `Agent.override(model=)` | `agent.Override(*testing.ScriptedModel)` (`SdkError` on a deployment handle) |
 | `Agent.model_copy(update=)` | `agent.With(opts...)` / `agent.WithModel(model, opts...)` (a handle stays a handle to its deployment) |
@@ -133,7 +133,7 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `ToolCallbackContext` | `*agents.ToolCallbackContext` |
 | `Depends` | `agents.Depends[T]()` with `agents.ToolDepends(...)`; read with `agents.SessionInputValue[T](ctx, ...)` |
 | `SessionInput` | `agents.SessionInput` (interface: `InputID() string`) |
-| `State` | TODO (serialized unified state, later phase) |
+| `State` | not ported yet (serialized unified state) |
 
 ## Hooks and callbacks
 
@@ -177,15 +177,15 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `RegistrySkill` | `*agents.RegistrySkill` |
 | `AllRegistrySkills` | `*agents.AllRegistrySkills` |
 | `all_registry_skills` | `agents.NewAllRegistrySkills()` |
-| `SandboxWorkspaceSkills` | `*agents.SandboxWorkspaceSkills` (`agents.NewSandboxWorkspaceSkills`); the sandbox search is `sandbox.FindWorkspaceSkills` |
+| `SandboxWorkspaceSkills` | `*agents.SandboxWorkspaceSkills` (`agents.NewSandboxWorkspaceSkills`) |
 | `MistralSecret` | `agents.MistralSecret` (`agents.WorkspaceSecret(name, workerEnv)`) |
 | `experimental.BlokhusSandbox` | `*agents.BlokhusSandbox` (`agents.NewBlokhusSandbox`), re-exported as `experimental.BlokhusSandbox` |
 | `experimental.BlokhusVolume` | `agents.BlokhusVolume`, re-exported as `experimental.BlokhusVolume` |
 | `experimental.SocketSandbox` | `*agents.SocketSandbox` (`agents.NewSocketSandbox`), re-exported as `experimental.SocketSandbox` |
-| `experimental.CustomSandbox*` (execute/read/write requests) | `sandbox.ExecuteRequest`, `sandbox.ReadFileRequest`, `sandbox.WriteFilesRequest` and their results; a custom sandbox implements `sandbox.Runtime` |
-| `experimental.SandboxPreparationFailedError` | `*sandbox.ProvisioningError` |
-| `experimental.resolve_file_source` | `sandbox.ResolveFileSource` |
-| `experimental.sandbox_exists` | `sandbox.Runtime.Workspace() != ""` after `Start` |
+| `experimental.CustomSandbox*` (execute/read/write requests) | not ported: `agents.Sandbox` is sealed, so there is no public custom-sandbox seam |
+| `experimental.SandboxPreparationFailedError` | `*agents.SandboxPreparationFailedError` (`agents.NewSandboxPreparationFailedError(message, code)`; `Code` is an `agents.GitProviderFailureCode`) |
+| `experimental.resolve_file_source` | not ported (no public custom-sandbox seam) |
+| `experimental.sandbox_exists` | not ported (no public custom-sandbox seam) |
 
 ### The sandbox runtime (`internal/sandbox`, Python `vibe_agents.sdk.sandbox` and the harness sandbox port)
 
@@ -207,10 +207,10 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `file_names.py`, `paths.py` | `sandbox.NormalizedRelativePath`, `sandbox.NormalizedRoot`, `sandbox.PathsOverlap`, `sandbox.ManagedFilesRoot` |
 | `instance_types.py` | `sandbox.InstanceTypes`, `sandbox.WithRuntimeMemoryLimits` |
 | `refusal.py` | `sandbox.RefusedError`, `sandbox.IsRefusal`, `sandbox.CreateFailureReason` |
-| `metrics.py` `SandboxMetrics` | `sandbox.Metrics` (`RecordSandboxCreate`, `RecordSandboxExec`); the Koyeb readiness, create-phase, delete and API-error metrics are TODO |
+| `metrics.py` `SandboxMetrics` | `sandbox.Metrics` (`RecordSandboxCreate`, `RecordSandboxExec`); the Koyeb readiness, create-phase, delete and API-error metrics are not ported yet |
 | `assembly/workspace_skills.py` `find_workspace_skills` | `sandbox.FindWorkspaceSkills` |
 | `assembly/sandbox_skills.py` `SandboxSkillFiles` | `sandbox.SkillFiles` (`Provision`, `Rewrite`); the skill catalog (frontmatter parsing) is the skills layer's |
-| `koyeb_service_pools.py` | TODO: the service pool API is not in the koyeb-sdk the Python 1.2.1 ships against |
+| `koyeb_service_pools.py` | not ported: the service pool API is not in the koyeb-sdk the Python 1.2.1 ships against |
 | `koyeb_secrets.py` | the per-process secret cache of `internal/sandbox/mistral` |
 
 ## Approvals and sign-ins
@@ -291,6 +291,7 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `AuthenticationError` / `PermissionDeniedError` / `RateLimitError` / `InternalServerError` | same names (embed `APIStatusError`) |
 | `APIConnectionError` | `*agents.APIConnectionError`, sentinel `agents.ErrAPIConnection` |
 | `APITimeoutError` | `*agents.APITimeoutError` (embeds `APIConnectionError`) |
+| `SandboxPreparationFailedError` (experimental) | `*agents.SandboxPreparationFailedError` (embeds `AgentsError`; `Code`) |
 | `ExperimentalWarning` | `agents.ExperimentalWarning` (slog category; `AGENTS_SDK_EXPERIMENTAL_WARNINGS=0` hides it) |
 | (not exported in Python `__all__`, ported for completeness) `FileUploadError`, `SessionEncryptionMismatchError`, `SessionEncryptionRequiredError`, `SessionDecryptionError` | same names |
 
@@ -341,10 +342,9 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | (agents serve webhook endpoint; Python has none, Triggers owns it) | `internal/channels.WebhookHandler` (`Hub`, `Verifiers`, `Providers`), `SlackSignatureVerifier`, `GitHubSignatureVerifier`, `TriggersHeaders` |
 | `experimental.session_protocol.attach(session)` | `experimental.Attach(session)` (`agents/experimental`): `Info`, `ReadSession`, `ListHistory`, `ListTurns`, `Rename`, `Archive`, `AnswerCallback`, `AnswerApproval`, `UploadFile`, `Events`, `LastEventID`, `Close` |
 | `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `testing.ReplyWithUsage(text, testing.Usage{...})`, `AssertConsumed`, `Transcript`, `ToolNames`) |
-| `State` | TODO (later phase) |
-| `pattern` | TODO (later phase, `agents/pattern`) |
+| `pattern` | `agents/pattern` (`tool`, `connector`, `hook`, `sandboxhook`) |
 | `mistralai.agents.experimental` (sandboxes) | `agents/experimental` (`BlokhusSandbox`, `BlokhusVolume`, `SocketSandbox`); the other experimental names come with their phase |
-| `redaction` (module) | TODO (later phase, `agents/redaction`) |
+| `redaction` (module) | `agents/redaction` |
 | `pattern.tool.web_fetch` | `patternTool.WebFetch()` |
 | `pattern.tool.web_search` | `patternTool.WebSearch(opts...)` (+ `WebSearchBaseURL`, Go only, for a fake service) |
 | `pattern.connector.WebSearch` | `patternConnector.WebSearch()` |
