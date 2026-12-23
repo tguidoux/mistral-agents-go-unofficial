@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -191,9 +193,10 @@ func TestApprovals(t *testing.T) {
 		outcome, err := turn.Answer(ctx, approval.ID, agents.AllowApproval{})
 		require.NoError(t, err)
 		assert.IsType(t, agents.Answered{}, outcome)
-		again, err := turn.Answer(ctx, approval.ID, agents.AllowApproval{})
+		// Any UUID form names the callback, in its canonical form.
+		again, err := turn.Answer(ctx, "{"+strings.ToUpper(approval.ID)+"}", agents.AllowApproval{})
 		require.NoError(t, err)
-		assert.IsType(t, agents.AlreadySettled{}, again)
+		assert.Equal(t, agents.AlreadySettled{SessionID: approval.SessionID, CallbackID: approval.ID}, again)
 		final, err := turn.Result(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, "Done.", text(completed(t, final)))
@@ -874,4 +877,17 @@ func TestRunTypescriptScriptedStepNamesTheTool(t *testing.T) {
 	assert.Contains(t, failed.Error.Message, "async function main() {")
 	assert.Contains(t, failed.Error.Message, "return await tools.client.get_weather(")
 	assert.EqualError(t, model.AssertConsumed(), "ScriptedModel used 0 of 1 step(s); 1 were never used")
+}
+
+// An internal error of the runtime, such as a journal that does not read, is an error of the SDK.
+func TestACorruptJournalIsAnAgentsError(t *testing.T) {
+	dir := t.TempDir()
+	sessionID := "0199c5e1-8a3b-7d42-9f20-3c5e7a2b1d84"
+	require.NoError(t, os.MkdirAll(dir+"/"+sessionID, 0o700))
+	require.NoError(t, os.WriteFile(dir+"/"+sessionID+"/session.json", []byte("not json"), 0o600))
+	base, err := newAgent(t).Override(script.NewScriptedModel())
+	require.NoError(t, err)
+	_, err = base.OnRuntime(newRuntime(t, agents.LocalRuntimeOptions{JournalDir: dir})).GetSession(ctx, sessionID)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, agents.ErrAgents, "%T: %v", err, err)
 }

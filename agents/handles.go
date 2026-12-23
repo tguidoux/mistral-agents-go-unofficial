@@ -479,12 +479,12 @@ func (t *Turn) Steer(ctx context.Context, content []ContentBlock) (*TurnConflict
 // Answer answers any open callback of this turn's session or of its subagents, by its ID: AllowApproval or
 // DenyApproval, a SignInAnswer, or a client tool's result.
 func (t *Turn) Answer(ctx context.Context, callbackID string, answer any) (AnswerOutcome, error) {
-	if _, ok := answer.(KeepCallbackOpen); ok {
-		return nil, NewSdkError("turn.answer answers the callback: agents.KeepCallbackOpen() is what a handler " +
-			"returns to leave it open. To leave it open here, do not answer it")
+	if err := RefuseKeepOpen(answer); err != nil {
+		return nil, err
 	}
-	if !uuidPattern.MatchString(callbackID) {
-		return nil, sdkErrorf("A callback id is a UUID, not %s", pyRepr(callbackID))
+	callbackID, err := CanonicalCallbackID(callbackID)
+	if err != nil {
+		return nil, err
 	}
 	if err := t.session.open(ctx); err != nil {
 		return nil, err

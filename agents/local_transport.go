@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -196,6 +197,10 @@ func (t *localTransport) Cancel(ctx context.Context, sessionID string) error {
 }
 
 func (t *localTransport) Answer(ctx context.Context, sessionID, callbackID string, answer any) (AnswerOutcome, error) {
+	callbackID, err := CanonicalCallbackID(callbackID)
+	if err != nil {
+		return nil, err
+	}
 	open, found, err := t.Callback(ctx, sessionID, callbackID)
 	if err != nil {
 		return nil, err
@@ -226,53 +231,26 @@ func (t *localTransport) Answer(ctx context.Context, sessionID, callbackID strin
 
 // callbackAnswer checks answer against the callback's kind and builds its wire answer.
 func callbackAnswer(open OpenCallback, answer any) (harness.CallbackAnswer, error) {
-	if _, ok := answer.(KeepCallbackOpen); ok {
-		return harness.CallbackAnswer{}, NewSdkError("KeepCallbackOpen() is a handler's return, never an answer: to " +
-			"leave a callback open, do not answer it")
+	if err := CheckCallbackAnswer(open, answer); err != nil {
+		return harness.CallbackAnswer{}, err
 	}
-	switch callback := open.(type) {
-	case OpenApproval:
-		switch a := answer.(type) {
-		case AllowApproval:
-			if err := a.Validate(); err != nil {
-				return harness.CallbackAnswer{}, err
-			}
-			if a.Scope == ApprovalScopeSession && callback.Request.Hook != nil {
-				return harness.CallbackAnswer{}, NewSdkError("a hook's approval cannot be allowed for the whole " +
-					"session: answer it with AllowApproval{} (scope once)")
-			}
-			scope := string(a.Scope)
-			if scope == "" {
-				scope = string(ApprovalScopeOnce)
-			}
-			return harness.CallbackAnswer{Decision: harness.DecisionAllow, Scope: scope}, nil
-		case DenyApproval:
-			if err := a.Validate(); err != nil {
-				return harness.CallbackAnswer{}, err
-			}
-			return harness.CallbackAnswer{Decision: harness.DecisionDeny, Reason: a.Reason}, nil
+	switch a := answer.(type) {
+	case AllowApproval:
+		scope := string(a.Scope)
+		if scope == "" {
+			scope = string(ApprovalScopeOnce)
 		}
-		return harness.CallbackAnswer{}, sdkErrorf("approval %s takes AllowApproval or DenyApproval, not %T",
-			callback.ID, answer)
-	case OpenSignIn:
-		a, ok := answer.(SignInAnswer)
-		if !ok {
-			return harness.CallbackAnswer{}, sdkErrorf("sign-in %s takes a SignInAnswer, not %T", callback.ID, answer)
-		}
-		if err := a.CheckAnswers(callback.ID, callback.Requests); err != nil {
-			return harness.CallbackAnswer{}, err
-		}
+		return harness.CallbackAnswer{Decision: harness.DecisionAllow, Scope: scope}, nil
+	case DenyApproval:
+		return harness.CallbackAnswer{Decision: harness.DecisionDeny, Reason: a.Reason}, nil
+	case SignInAnswer:
 		return harness.CallbackAnswer{Connected: a.Connected, Denied: a.Denied}, nil
-	case OpenClientToolCall:
-		result, err := toToolOutcome(answer)
-		if err != nil {
-			return harness.CallbackAnswer{}, NewSdkError("the answer to client tool call " + callback.ID +
-				" is not a tool result: " + err.Error())
-		}
-		return harness.CallbackAnswer{Result: &result}, nil
 	}
-	return harness.CallbackAnswer{}, sdkErrorf("callback %s is not an approval, a sign-in or a client tool call",
-		open.Header().ID)
+	result, err := toToolOutcome(answer)
+	if err != nil {
+		return harness.CallbackAnswer{}, err
+	}
+	return harness.CallbackAnswer{Result: &result}, nil
 }
 
 func (t *localTransport) Callback(ctx context.Context, sessionID, callbackID string) (OpenCallback, bool, error) {
@@ -635,7 +613,12 @@ func (t *localTransport) publicError(err error, sessionID, detail string) error 
 	}
 	procedure := harness.AsError(err)
 	if procedure == nil {
-		return err
+		// The SDK's own errors and the caller's context pass as they are; an internal error of the runtime is
+		// wrapped so errors.Is(err, ErrAgents) holds (Python as_agents_error).
+		if errors.Is(err, ErrAgents) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		return &AgentsError{Message: err.Error(), Err: err}
 	}
 	switch procedure.Code {
 	case harness.ErrSessionNotFound:
