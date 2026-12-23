@@ -6,8 +6,8 @@ import (
 )
 
 // Transport is where sessions run: the seam between the handles (Session, Turn) and a host. The local transport
-// runs them in this process (Python transport.local); a remote transport, for deployed agents, comes in a later
-// phase and implements the same procedures over the Agents API (Python transport.remote).
+// runs them in this process (Python transport.local); the remote transport, for deployed agents, implements the
+// same procedures over the Agents API (Python transport.remote, internal/transport/remote).
 //
 // Every method takes the context of the call. A handle calls Open once before its first other call on a session,
 // so that a host may reopen a saved session with the agent that runs it.

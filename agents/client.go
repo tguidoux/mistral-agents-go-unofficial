@@ -7,8 +7,8 @@ import (
 )
 
 // Client mirrors vibe_agents.sdk.client.api_client.Client: a connection to the Mistral API with one API key, for
-// deployed agents. This phase runs agents in-process only, so a Client lists the sessions of its local runtime;
-// Agent.LoadFrom and the remote transport (a Transport over the Agents API) come in a later phase.
+// deployed agents. It lists, binds and creates the sessions of its API key on the Agents control plane; with
+// ClientOptions.Runtime it is a local client, listing the sessions of that runtime.
 type Client struct {
 	apiKey    string
 	serverURL string
