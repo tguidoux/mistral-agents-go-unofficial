@@ -1,0 +1,17 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "events.go",
+        "fixtures.go",
+        "inbounds.go",
+        "keys.go",
+        "marker.go",
+        "prompts.go",
+    ],
+    embedsrcs = glob(["payloads/*.json"]),
+    importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/github",
+    visibility = ["//visibility:public"],
+    deps = ["//agents/experimental/channels:go_default_library"],
+)
