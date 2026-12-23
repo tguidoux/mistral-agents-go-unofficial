@@ -267,6 +267,7 @@ func RegisterActivities(registry ActivityRegistrar, a *activities) {
 	registry.RegisterActivityWithOptions(a.PublishEvents, activity.RegisterOptions{Name: activityPublishEvents})
 	registry.RegisterActivityWithOptions(a.ControlPlane, activity.RegisterOptions{Name: activityControlPlane})
 	registry.RegisterActivityWithOptions(a.CloseSession, activity.RegisterOptions{Name: activityCloseSession})
+	registry.RegisterActivityWithOptions(a.ReleaseSandbox, activity.RegisterOptions{Name: activityReleaseSandbox})
 }
 
 // runWithClient serves on an existing client, so tests can use the test framework's client.

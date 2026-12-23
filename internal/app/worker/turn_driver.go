@@ -108,6 +108,8 @@ type TurnDriver interface {
 	Cancel(ctx context.Context, sessionID string) error
 	// State is the Session's saved state, carried across Continue-As-New.
 	State(ctx context.Context, sessionID string) (json.RawMessage, error)
+	// ReleaseSandbox frees the Session's sandbox while the Session stays open, or does nothing when it holds none.
+	ReleaseSandbox(ctx context.Context, sessionID string) error
 	// Close releases the Session's resources.
 	Close(ctx context.Context, sessionID string) error
 }
@@ -401,6 +403,12 @@ func (d *HarnessTurnDriver) State(ctx context.Context, sessionID string) (json.R
 		return nil, err
 	}
 	return json.Marshal(driverState{SessionID: sessionID, History: history})
+}
+
+// ReleaseSandbox frees the Session's sandbox. The in-process harness releases a Session's sandbox when the
+// Session ends and provisions it again on a tool's next call, so the release here is the same call.
+func (d *HarnessTurnDriver) ReleaseSandbox(ctx context.Context, sessionID string) error {
+	return d.rt().ReleaseSandbox(sessionID)
 }
 
 // Close releases the Session.

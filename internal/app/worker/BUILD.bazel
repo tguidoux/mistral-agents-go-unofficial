@@ -8,6 +8,7 @@ mag_go_library(
         "controlplane.go",
         "lifecycle.go",
         "options.go",
+        "session_limits.go",
         "testing.go",
         "turn_driver.go",
         "usage_telemetry.go",

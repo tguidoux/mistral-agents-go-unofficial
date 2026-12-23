@@ -2,7 +2,10 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 
 mag_go_test(
     name = "go_default_test",
-    srcs = ["workflow_test.go"],
+    srcs = [
+        "session_limits_test.go",
+        "workflow_test.go",
+    ],
     deps = [
         "//agents:go_default_library",
         "//agents/testing:go_default_library",

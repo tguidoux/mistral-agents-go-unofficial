@@ -33,6 +33,7 @@ const (
 	activityPublishEvents  = "publish_events"
 	activityControlPlane   = "control_plane"
 	activityCloseSession   = "close_session"
+	activityReleaseSandbox = "release_sandbox"
 )
 
 // sessionWorkflow is the Session Workflow (Python _UnifiedHarnessControlPlaneWorkflow): it serves one Session from
@@ -285,6 +286,8 @@ type sessionServe struct {
 	turnFinished bool
 	// idleSince is when the Session last became idle, in workflow milliseconds; 0 while a Turn runs.
 	idleSince int64
+	// clock tracks the Session's limits and its sandbox idle point (Python SessionLimitClock).
+	clock SessionLimitClock
 	// turnErr is the failure of the Turn that just ended, when it failed the Session.
 	turnErr error
 }
@@ -439,6 +442,13 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 		state.binding.limits.LifetimeDeadlineUnixMs = state.carried.StartedAtUnixMs + result.Limits.LifetimeLimitMs
 	}
 	serve.idleSince = result.IdleSinceUnixMs
+	serve.clock = SessionLimitClock{LifetimeDeadlineUnixMs: state.binding.limits.LifetimeDeadlineUnixMs,
+		IdleLimitMs: result.Limits.IdleLimitMs, SandboxReleaseAfterIdleMs: result.Limits.SandboxReleaseAfterIdleMs}
+	if state.carried != nil {
+		serve.clock.IdleSinceUnixMs = state.carried.IdleSinceUnixMs
+		serve.clock.SandboxIdleHandled = state.carried.SandboxIdleHandled
+		serve.clock.FreeSinceUnixMs = state.carried.FreeSinceUnixMs
+	}
 	state.phase = phaseAcceptingCommands
 	serve.publish(ctx, sessionInitializedEntry(params))
 	if params.InitialCommand == nil && params.InitialTurn == nil {
@@ -1316,6 +1326,7 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 			continue
 		}
 		if state.binding.turnRunning {
+			serve.clock.SessionWasBusy()
 			// A Turn runs: take its start answer, poll it, and take the signals that arrive meanwhile.
 			if state.binding.startFuture != nil {
 				if err := serve.takeTurnStart(ctx); err != nil {
@@ -1348,23 +1359,37 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 			}
 			continue
 		}
-		if serve.idleSince == 0 {
-			serve.idleSince = now
-		}
-		remaining := state.binding.limits.IdleLimitMs - (now - serve.idleSince)
-		if remaining <= 0 {
-			serve.stopAtLimit(ctx, sessionworkflow.LimitIdle)
+		event, wait := serve.clock.Next(now, true, true, "")
+		switch event {
+		case sessionworkflow.LimitLifetime, sessionworkflow.LimitIdle:
+			serve.stopAtLimit(ctx, string(event))
+			continue
+		case SandboxIdle:
+			serve.releaseSandbox(ctx)
+			serve.clock.SandboxIdleActed()
 			continue
 		}
-		// Wait for a command or the idle limit. A command that starts a Turn runs it here, so the loop sees the
-		// Turn through binding.turnFuture on its next pass.
+		if serve.clock.IdleSinceUnixMs != nil {
+			serve.idleSince = *serve.clock.IdleSinceUnixMs
+		}
+		// Wait for a command or the next limit point. A command that starts a Turn runs it here, so the loop
+		// sees the Turn through binding.turnRunning on its next pass.
 		selector := workflow.NewSelector(ctx)
 		selector.AddReceive(serve.signal, func(c workflow.ReceiveChannel, more bool) {
 			serve.takeSignal(ctx, c)
 		})
-		selector.AddFuture(workflow.NewTimer(ctx, time.Duration(remaining)*time.Millisecond), func(f workflow.Future) {})
+		selector.AddFuture(workflow.NewTimer(ctx, wait), func(f workflow.Future) {})
 		selector.Select(ctx)
 	}
+}
+
+// releaseSandbox frees the Session's sandbox once it has been idle long enough (Python the sandbox idle point).
+func (serve *sessionServe) releaseSandbox(ctx workflow.Context) {
+	state := serve.state
+	releaseCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute,
+		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
+	_ = workflow.ExecuteActivity(releaseCtx, activityReleaseSandbox, state.binding.driverSessionID).Get(releaseCtx, nil)
+	workflow.GetLogger(ctx).Info("session sandbox released after idle", "session_id", serve.params.SessionID)
 }
 
 // maxHistoryUpdates is the number of accepted Updates after which the Workflow continues as new.
@@ -1399,7 +1424,8 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 		OriginReleased: state.originReleased, Outbounds: state.outbounds, OutboundOrder: state.outboundOrder,
 		DeclaredOutboundIDs: state.declaredOutboundIDs, TurnSeen: state.turnSeen, StopRequested: state.stopRequested,
 		EndCause: state.endCause, StartedAtUnixMs: state.binding.limits.LifetimeDeadlineUnixMs - state.binding.limits.LifetimeLimitMs,
-		IdleSinceUnixMs: optionalInt64(serve.idleSince)}
+		IdleSinceUnixMs: serve.clock.IdleSinceUnixMs, SandboxIdleHandled: serve.clock.SandboxIdleHandled,
+		FreeSinceUnixMs: serve.clock.FreeSinceUnixMs}
 	for key := range state.handledInboundEvents {
 		carried.HandledInboundEvents = append(carried.HandledInboundEvents, key)
 	}

@@ -328,6 +328,11 @@ func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (js
 	return state, nil
 }
 
+// ReleaseSandbox frees the Session's sandbox while the Session stays open (Python the sandbox idle point).
+func (a *activities) ReleaseSandbox(ctx context.Context, sessionID string) error {
+	return a.driver.ReleaseSandbox(ctx, sessionID)
+}
+
 // nonRetryable marks an error no retry can fix.
 func nonRetryable(err error) error {
 	return temporal.NewApplicationError(err.Error(), "agents_sdk_non_retryable")

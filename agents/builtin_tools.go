@@ -37,6 +37,9 @@ type sandboxHost struct {
 // Stop releases the sandbox: the hooks' on_destroy, then the sandbox's own deletion.
 func (h *sandboxHost) Stop(ctx context.Context) error { return h.manager.Stop(ctx) }
 
+// Release frees the sandbox while its Session stays open; the next tool call provisions a new one.
+func (h *sandboxHost) Release(ctx context.Context) error { return h.manager.Release(ctx) }
+
 // sandboxRuntime is what one sandbox declaration compiles to (Python compile_sandbox).
 type sandboxRuntime struct {
 	// Build returns a fresh runtime; it is called once per generation of the sandbox.
