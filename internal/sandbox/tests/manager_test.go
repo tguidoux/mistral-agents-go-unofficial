@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -149,3 +151,55 @@ func TestMaterializerCaches(t *testing.T) {
 }
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
+
+func toolsByName(t *testing.T, manager *sandbox.Manager) map[string]sandbox.Tool {
+	t.Helper()
+	byName := map[string]sandbox.Tool{}
+	for _, tool := range sandbox.NewTools(manager, sandbox.AccessFull, sandbox.BashTimeouts{}).Specs() {
+		byName[tool.Name] = tool
+	}
+	return byName
+}
+
+func TestReadFileTruncatesOnACharacterBoundary(t *testing.T) {
+	manager := newHost(t)
+	workspace, err := manager.WorkspaceOf(context.Background())
+	require.NoError(t, err)
+	content := strings.Repeat("a", sandbox.MaxReadBytes-1) + "é"
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "big.txt"), []byte(content), 0o644))
+
+	outcome := toolsByName(t, manager)["read_file"].Run(context.Background(), raw(`{"file_path":"big.txt"}`))
+	require.False(t, outcome.IsError, outcome.Content)
+	assert.True(t, utf8.ValidString(outcome.Content))
+	assert.Len(t, outcome.Content, sandbox.MaxReadBytes-1)
+	var structured struct {
+		Content       string `json:"content"`
+		FileSizeBytes int    `json:"file_size_bytes"`
+		WasTruncated  bool   `json:"was_truncated"`
+	}
+	require.NoError(t, json.Unmarshal(outcome.Structured, &structured))
+	assert.Equal(t, outcome.Content, structured.Content)
+	assert.Equal(t, sandbox.MaxReadBytes+1, structured.FileSizeBytes)
+	assert.True(t, structured.WasTruncated)
+}
+
+func TestFileToolsRefusePathsOutOfTheWorkspace(t *testing.T) {
+	manager := newHost(t)
+	workspace, err := manager.WorkspaceOf(context.Background())
+	require.NoError(t, err)
+	parent := filepath.Dir(workspace)
+	tools := toolsByName(t, manager)
+	for _, file := range []string{"../x", "a/../../x", "../" + filepath.Base(workspace) + "-evil/x"} {
+		arguments, _ := json.Marshal(map[string]string{"file_path": file, "content": "pwned"})
+		outcome := tools["write_file"].Run(context.Background(), arguments)
+		assert.True(t, outcome.IsError, file)
+		assert.Contains(t, outcome.Content, "escapes the workspace", file)
+
+		arguments, _ = json.Marshal(map[string]string{"file_path": file, "old_string": "a", "new_string": "b"})
+		outcome = tools["edit"].Run(context.Background(), arguments)
+		assert.True(t, outcome.IsError, file)
+		assert.Contains(t, outcome.Content, "escapes the workspace", file)
+	}
+	assert.NoFileExists(t, filepath.Join(parent, "x"))
+	assert.NoDirExists(t, filepath.Join(parent, filepath.Base(workspace)+"-evil"))
+}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"unicode/utf8"
 )
 
 // The built-in file and shell tools of a sandbox (Python harness runtime/tools/sandbox.py: file_system.*). They run
@@ -468,9 +469,12 @@ func truncateUTF8(value string, maxBytes int) string {
 	if maxBytes <= 0 {
 		return ""
 	}
-	encoded := []byte(value)
-	if len(encoded) <= maxBytes {
+	if len(value) <= maxBytes {
 		return value
 	}
-	return string(encoded[:maxBytes])
+	// Drop the character the cut falls in, like Python's decode("utf-8", errors="ignore").
+	for maxBytes > 0 && !utf8.RuneStart(value[maxBytes]) {
+		maxBytes--
+	}
+	return value[:maxBytes]
 }
