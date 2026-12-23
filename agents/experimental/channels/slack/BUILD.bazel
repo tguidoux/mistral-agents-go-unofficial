@@ -1,0 +1,15 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "events.go",
+        "fixtures.go",
+        "inbounds.go",
+        "keys.go",
+        "prompts.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/slack",
+    visibility = ["//visibility:public"],
+    deps = ["//agents/experimental/channels:go_default_library"],
+)
