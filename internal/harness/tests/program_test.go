@@ -326,3 +326,69 @@ func TestRunTypescriptWithoutProgrammaticToolsOffersNoDiscovery(t *testing.T) {
 		}
 	}
 }
+
+func TestRunTypescriptBudgetEndsAProgramThatAwaits(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			programToolCall(yield, "c1", "async function main() { await tools.self.sleep(20); return 'slept'; }")
+			return
+		}
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	cfg.ProgramSleep = true
+	cfg.ProgramTimeout = 200 * time.Millisecond
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	started := time.Now()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Less(t, time.Since(started), 3*time.Second, "the budget ends the program, not the sleep")
+	assert.Contains(t, toolResultText(t, rt, sessionID, 0), "ProgramBudgetExceeded")
+}
+
+func TestInterruptEndsAProgramThatAwaits(t *testing.T) {
+	sleeping := make(chan struct{})
+	slow := &harness.ToolSpec{ID: "client.slow", ModelName: "slow", Kind: "client", ProgrammaticOnly: true,
+		Description: "Never returns.", InputSchema: json.RawMessage(`{"type":"object"}`),
+		Run: func(_ context.Context, _ harness.ToolInvocation) harness.ToolOutcome {
+			close(sleeping)
+			select {} // a tool that ignores its context
+		}}
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			programToolCall(yield, "c1", "async function main() { await tools.client.slow({}); return 'x'; }")
+			return
+		}
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	cfg.ProgramTimeout = time.Minute
+	cfg.Tools = []*harness.ToolSpec{slow}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	select {
+	case <-sleeping:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the program did not call the tool")
+	}
+	interrupted := make(chan struct{})
+	go func() {
+		_, _, _ = rt.Interrupt(sessionID, turnID)
+		close(interrupted)
+	}()
+	select {
+	case <-interrupted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Interrupt still blocked while the program awaits")
+	}
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCancelled, read.Termination.Outcome)
+}

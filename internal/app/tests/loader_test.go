@@ -179,3 +179,41 @@ func TestDescribeReadsTheAgentItself(t *testing.T) {
 	assert.Equal(t, "A weather agent.", *description.Description)
 	assert.Equal(t, agents.Version, description.SDKVersion)
 }
+
+// fakeGo writes a go command whose build writes a binary that describes an agent named name.
+func fakeGo(t *testing.T, name string) string {
+	t.Helper()
+	dir := t.TempDir()
+	binary := "#!/bin/sh\necho '{\"name\":\"" + name + "\",\"model\":\"mistral-large-latest\"}'\n"
+	script := "#!/bin/sh\n# go build -o <binary> .\ncat > \"$3\" <<'EOF_BINARY'\n" + binary + "EOF_BINARY\nchmod +x \"$3\"\n"
+	path := filepath.Join(dir, "go")
+	require.NoError(t, os.WriteFile(path, []byte(script), 0o755))
+	return path
+}
+
+// TestLoadedAppRemovesItsBuildDirectory checks that the binary the loader builds goes with the loaded app, and
+// that a load that fails after the build leaves nothing behind.
+func TestLoadedAppRemovesItsBuildDirectory(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	project := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(project, "main.go"), []byte("package main\n"), 0o644))
+	builds := func() []string {
+		matches, err := filepath.Glob(filepath.Join(tmp, "agents-project-*"))
+		require.NoError(t, err)
+		return matches
+	}
+
+	loaded, err := (&app.Loader{Go: fakeGo(t, "hello")}).Load(context.Background(), project)
+	require.NoError(t, err)
+	assert.Equal(t, "hello", loaded.Name)
+	assert.FileExists(t, loaded.Binary)
+	assert.Len(t, builds(), 1)
+	loaded.Close()
+	loaded.Close()
+	assert.Empty(t, builds(), "Close removes the build directory")
+
+	_, err = (&app.Loader{Go: fakeGo(t, "")}).Load(context.Background(), project)
+	require.Error(t, err)
+	assert.Empty(t, builds(), "a refused agent leaves no build behind")
+}

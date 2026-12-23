@@ -1,15 +1,18 @@
 package harness
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,6 +23,18 @@ type Journal interface {
 	Load() ([]byte, error)
 	// Save replaces the saved state.
 	Save(state []byte) error
+}
+
+// EventJournal is a Journal that keeps the session tree's events in an append-only log next to the saved state,
+// so a save writes only the events emitted since the last one. The saved state records the log's size at each
+// save: a log longer than that (a save that appended its events but not its state) is cut back to it.
+type EventJournal interface {
+	Journal
+	// AppendEvents writes data, JSON lines, at offset, dropping whatever the log holds after offset, and returns
+	// the log's new size.
+	AppendEvents(offset int64, data []byte) (int64, error)
+	// LoadEvents returns the log's first size bytes.
+	LoadEvents(size int64) ([]byte, error)
 }
 
 // JournalFactory returns the journal of a root session.
@@ -59,6 +74,50 @@ func (j FileJournal) Save(state []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), j.Path)
+}
+
+// eventsPath is the event log of the journal: session.json keeps its events in session.events.jsonl.
+func (j FileJournal) eventsPath() string {
+	return strings.TrimSuffix(j.Path, filepath.Ext(j.Path)) + ".events.jsonl"
+}
+
+// AppendEvents writes data at offset of the journal's event log and syncs it.
+func (j FileJournal) AppendEvents(offset int64, data []byte) (int64, error) {
+	if err := os.MkdirAll(filepath.Dir(j.Path), 0o755); err != nil {
+		return 0, err
+	}
+	file, err := os.OpenFile(j.eventsPath(), os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	if err := file.Truncate(offset); err != nil {
+		return 0, err
+	}
+	if _, err := file.WriteAt(data, offset); err != nil {
+		return 0, err
+	}
+	if err := file.Sync(); err != nil {
+		return 0, err
+	}
+	return offset + int64(len(data)), nil
+}
+
+// LoadEvents reads the first size bytes of the journal's event log.
+func (j FileJournal) LoadEvents(size int64) ([]byte, error) {
+	if size == 0 {
+		return nil, nil
+	}
+	file, err := os.Open(j.eventsPath())
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data := make([]byte, size)
+	if _, err := io.ReadFull(file, data); err != nil {
+		return nil, fmt.Errorf("the event log is shorter than its saved size: %w", err)
+	}
+	return data, nil
 }
 
 // CheckSessionDirName refuses a session ID that cannot name a directory.
@@ -121,19 +180,23 @@ func (j memoryJournal) Save(state []byte) error {
 
 // savedSession is the JSON a journal holds for a session and, nested, its subagents.
 type savedSession struct {
-	Version       int               `json:"version"`
-	ID            string            `json:"id"`
-	Path          string            `json:"path"`
-	Name          string            `json:"name"`
-	ConfigName    string            `json:"config_name,omitempty"`
-	Fingerprint   string            `json:"fingerprint"`
-	Title         *string           `json:"title"`
-	Status        string            `json:"status"`
-	CreatedAt     time.Time         `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
-	Termination   *Termination      `json:"termination,omitempty"`
-	Entries       []Entry           `json:"entries"`
-	Events        []Event           `json:"events"`
+	Version     int          `json:"version"`
+	ID          string       `json:"id"`
+	Path        string       `json:"path"`
+	Name        string       `json:"name"`
+	ConfigName  string       `json:"config_name,omitempty"`
+	Fingerprint string       `json:"fingerprint"`
+	Title       *string      `json:"title"`
+	Status      string       `json:"status"`
+	CreatedAt   time.Time    `json:"created_at"`
+	UpdatedAt   time.Time    `json:"updated_at"`
+	Termination *Termination `json:"termination,omitempty"`
+	Entries     []Entry      `json:"entries"`
+	Events      []Event      `json:"events"`
+	// EventsInLog says the tree's events live in the journal's event log (EventJournal), whose size was
+	// EventsSize at the save, instead of in Events.
+	EventsInLog   bool              `json:"events_in_log,omitempty"`
+	EventsSize    int64             `json:"events_size,omitempty"`
 	Turns         []savedTurn       `json:"turns"`
 	Instructions  map[string]string `json:"instructions"`
 	InstrOrder    []string          `json:"instructions_order"`
@@ -189,7 +252,7 @@ func (rt *Runtime) snapshot(s *session) savedSession {
 }
 
 // save writes the session's root tree to its journal; the caller holds the lock. A failure is logged: the session
-// keeps running in this process.
+// keeps running in this process. An EventJournal gets only the events emitted since the last save.
 func (rt *Runtime) save(s *session) {
 	if rt.journals == nil {
 		return
@@ -200,12 +263,84 @@ func (rt *Runtime) save(s *session) {
 		slog.Warn("session journal unavailable", "session_id", root.id, "error", err)
 		return
 	}
-	data, err := json.Marshal(rt.snapshot(root))
+	saved := rt.snapshot(root)
+	events, appendsEvents := journal.(EventJournal)
+	size := root.journalSize
+	if appendsEvents {
+		var lines []byte
+		forTree(root, func(node *session) {
+			for _, event := range node.events[node.journaledEvents:] {
+				if line, err := json.Marshal(event); err == nil {
+					lines = append(append(lines, line...), '\n')
+				}
+			}
+		})
+		if len(lines) > 0 {
+			if size, err = events.AppendEvents(root.journalSize, lines); err != nil {
+				slog.Warn("session journal not saved", "session_id", root.id, "error", err)
+				return
+			}
+		}
+		withoutEvents(&saved)
+		saved.EventsInLog, saved.EventsSize = true, size
+	}
+	data, err := json.Marshal(saved)
 	if err == nil {
 		err = journal.Save(data)
 	}
 	if err != nil {
 		slog.Warn("session journal not saved", "session_id", root.id, "error", err)
+		return
+	}
+	if appendsEvents {
+		root.journalSize = size
+		forTree(root, func(node *session) { node.journaledEvents = len(node.events) })
+	}
+}
+
+// withoutEvents drops the events of a saved tree whose events live in the journal's event log.
+func withoutEvents(saved *savedSession) {
+	saved.Events = nil
+	for i := range saved.Children {
+		withoutEvents(&saved.Children[i])
+	}
+}
+
+// withLoggedEvents puts the events of the journal's event log back in the saved tree, by session.
+func withLoggedEvents(saved *savedSession, data []byte) error {
+	bySession := map[string][]Event{}
+	for line := range bytes.Lines(data) {
+		var event Event
+		if err := json.Unmarshal(line, &event); err != nil {
+			return err
+		}
+		bySession[event.SessionID] = append(bySession[event.SessionID], event)
+	}
+	var fill func(*savedSession)
+	fill = func(node *savedSession) {
+		node.Events = bySession[node.ID]
+		for i := range node.Children {
+			fill(&node.Children[i])
+		}
+	}
+	fill(saved)
+	return nil
+}
+
+// savedEventCounts counts the events of each session of a saved tree.
+func savedEventCounts(saved *savedSession, counts map[string]int) map[string]int {
+	counts[saved.ID] = len(saved.Events)
+	for i := range saved.Children {
+		savedEventCounts(&saved.Children[i], counts)
+	}
+	return counts
+}
+
+// forTree calls fn on the session and each of its descendants.
+func forTree(s *session, fn func(*session)) {
+	fn(s)
+	for _, child := range s.children {
+		forTree(child, fn)
 	}
 }
 
@@ -233,7 +368,27 @@ func (rt *Runtime) reopen(id string, cfg *AgentConfig) (*session, error) {
 		return nil, &Error{Code: ErrConfigMismatch, SessionID: id, Message: fmt.Sprintf("Session %s was saved by "+
 			"an agent with other tools, hooks or sandbox", id)}
 	}
+	if saved.EventsInLog {
+		events, ok := journal.(EventJournal)
+		if !ok {
+			return nil, fmt.Errorf("reading the journal of session %s: its events are in an event log the journal "+
+				"does not keep", id)
+		}
+		logged, err := events.LoadEvents(saved.EventsSize)
+		if err == nil {
+			err = withLoggedEvents(&saved, logged)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading the journal of session %s: %w", id, err)
+		}
+	}
+	journaled := savedEventCounts(&saved, map[string]int{})
 	s := rt.restore(saved, cfg, nil, 0)
+	if saved.EventsInLog {
+		// The log holds the saved events; the ones restore emitted are appended at the next save.
+		s.journalSize = saved.EventsSize
+		forTree(s, func(node *session) { node.journaledEvents = journaled[node.id] })
+	}
 	return s, nil
 }
 
@@ -307,32 +462,54 @@ func orEmpty[V any](m map[string]V) map[string]V {
 	return m
 }
 
-// logEvent appends the event to the session's event log; the caller holds the lock.
+// logEvent appends the event to the session's event log; the caller holds the lock. The session's log file is
+// opened at its first event and stays open until the runtime closes or forgets the session, so an event costs
+// one write.
 func (rt *Runtime) logEvent(s *session, event Event) {
-	if rt.eventLogDir == "" {
+	if rt.eventLogDir == "" || s.logOff {
 		return
 	}
-	if err := CheckSessionDirName(s.id, "an event log directory"); err != nil {
+	if s.logFile == nil && !rt.openEventLog(s) {
+		s.logOff = true
 		return
-	}
-	path := filepath.Join(rt.eventLogDir, s.id, "events.jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		slog.Warn("event log unavailable", "path", path, "error", err)
-		return
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		slog.Warn("event log unavailable", "path", path, "error", err)
-		return
-	}
-	defer file.Close()
-	if info, err := file.Stat(); err == nil && info.Size() == 0 {
-		start, _ := json.Marshal(map[string]any{"type": "session_start", "state": s.info()})
-		_, _ = file.Write(append(start, '\n'))
 	}
 	line, err := json.Marshal(event)
 	if err != nil {
 		return
 	}
-	_, _ = file.Write(append(line, '\n'))
+	if _, err := s.logFile.Write(append(line, '\n')); err != nil {
+		slog.Warn("event log not written", "path", s.logFile.Name(), "error", err)
+	}
+}
+
+// openEventLog opens the session's event log, and starts it with a session_start line when it is new.
+func (rt *Runtime) openEventLog(s *session) bool {
+	if err := CheckSessionDirName(s.id, "an event log directory"); err != nil {
+		return false
+	}
+	path := filepath.Join(rt.eventLogDir, s.id, "events.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		slog.Warn("event log unavailable", "path", path, "error", err)
+		return false
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		slog.Warn("event log unavailable", "path", path, "error", err)
+		return false
+	}
+	if info, err := file.Stat(); err == nil && info.Size() == 0 {
+		start, _ := json.Marshal(map[string]any{"type": "session_start", "state": s.info()})
+		_, _ = file.Write(append(start, '\n'))
+	}
+	s.logFile = file
+	return true
+}
+
+// closeEventLog closes the session's event log, which takes no more events; the caller holds the lock.
+func (s *session) closeEventLog() {
+	s.logOff = true
+	if s.logFile != nil {
+		_ = s.logFile.Close()
+		s.logFile = nil
+	}
 }

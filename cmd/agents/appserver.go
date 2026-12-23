@@ -30,6 +30,8 @@ func newAppServerCommand() *cobra.Command {
 			if err != nil {
 				return fail(err.Error())
 			}
+			// The project's agent is described; its binary is not run again.
+			loaded.Close()
 			agent, err := projectAgent(loaded)
 			if err != nil {
 				return fail("Cannot serve agent: " + err.Error())

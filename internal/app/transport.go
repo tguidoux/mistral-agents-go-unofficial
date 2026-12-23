@@ -23,6 +23,9 @@ type socketTransport struct {
 	client *socket.Transport
 	stop   func()
 	once   sync.Once
+	// cursors holds, by session, the last event ReadEvents returned: Watch long-polls for the events after it.
+	cursorsMu sync.Mutex
+	cursors   map[string]string
 }
 
 // Backend names the host.
@@ -238,18 +241,30 @@ func (t *socketTransport) ReadEvents(ctx context.Context, sessionID, after strin
 		}
 		events = append(events, event)
 	}
+	if len(events) > 0 {
+		t.cursorsMu.Lock()
+		if t.cursors == nil {
+			t.cursors = map[string]string{}
+		}
+		t.cursors[sessionID] = events[len(events)-1].Header().ID
+		t.cursorsMu.Unlock()
+	}
 	return events, read.StreamEnded, nil
 }
 
-// Watch returns a channel closed at the session's next change: the app server long-polls its events, so the
-// channel closes once a read answers, whether with events or after its wait.
+// Watch returns a channel closed at the session's next change: the app server long-polls the events after the
+// last one ReadEvents returned, so the channel closes once a newer event exists, or after the poll's wait.
 func (t *socketTransport) Watch(ctx context.Context, sessionID string) (<-chan struct{}, error) {
+	params := map[string]any{"sessionId": sessionID, "waitSeconds": DefaultEventsWaitSeconds}
+	t.cursorsMu.Lock()
+	if after := t.cursors[sessionID]; after != "" {
+		params["afterEventId"] = after
+	}
+	t.cursorsMu.Unlock()
 	changed := make(chan struct{})
 	go func() {
 		defer close(changed)
-		_, err := t.client.Call(ctx, socket.EventsReadMethod, map[string]any{"sessionId": sessionID,
-			"waitSeconds": DefaultEventsWaitSeconds})
-		_ = err
+		_, _ = t.client.Call(ctx, socket.EventsReadMethod, params)
 	}()
 	return changed, nil
 }

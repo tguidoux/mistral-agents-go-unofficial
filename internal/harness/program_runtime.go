@@ -116,7 +116,8 @@ func (l *loop) evaluateProgram(ctx context.Context, javascript string, budget ti
 	programCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	eventLoop := eventloop.NewEventLoop()
-	var program *programRuntime
+	// programRef is written on the loop and read by the caller when the budget ends.
+	var programRef atomic.Pointer[programRuntime]
 	// resultState guards the outcome the event loop goroutine writes and the caller reads.
 	var resultState struct {
 		sync.Mutex
@@ -137,7 +138,14 @@ func (l *loop) evaluateProgram(ctx context.Context, javascript string, budget ti
 		resultState.Unlock()
 	}
 	eventLoop.RunOnLoop(func(vm *goja.Runtime) {
-		program = &programRuntime{loop: l, vm: vm, eventLoop: eventLoop, ctx: programCtx, call: call}
+		program := &programRuntime{loop: l, vm: vm, eventLoop: eventLoop, ctx: programCtx, call: call}
+		programRef.Store(program)
+		// Terminate runs a job the loop did not reach yet: a program whose budget already ran out does not start.
+		if programCtx.Err() != nil {
+			setFailure(programBudgetError{})
+			finish()
+			return
+		}
 		program.install()
 		if _, err := vm.RunString(javascript); err != nil {
 			setFailure(err)
@@ -156,31 +164,31 @@ func (l *loop) evaluateProgram(ctx context.Context, javascript string, budget ti
 			finish()
 			return
 		}
-		promise, ok := value.Export().(*goja.Promise)
-		if !ok {
+		if _, ok := value.Export().(*goja.Promise); !ok {
 			collected, _ := program.collected(value, nil)
 			setCollected(collected)
 			finish()
 			return
 		}
-		// Keep the loop alive while main()'s promise is pending: a tool call resolves it from another goroutine,
-		// and the loop would otherwise stop as soon as it runs out of jobs.
-		var settle func(vm *goja.Runtime)
-		settle = func(vm *goja.Runtime) {
-			if promise.State() == goja.PromiseStatePending {
-				eventLoop.SetTimeout(settle, time.Millisecond)
-				return
-			}
-			if promise.State() == goja.PromiseStateRejected {
-				collected, _ := program.collected(nil, promise.Result())
-				setCollected(collected)
-			} else {
-				collected, _ := program.collected(promise.Result(), nil)
-				setCollected(collected)
-			}
+		// main()'s promise settles through its own reactions; the loop, started in the background, stays alive
+		// until it is terminated, so a tool call can resolve the promise from another goroutine.
+		then, _ := goja.AssertFunction(value.ToObject(vm).Get("then"))
+		onFulfilled := func(c goja.FunctionCall) goja.Value {
+			collected, _ := program.collected(c.Argument(0), nil)
+			setCollected(collected)
+			finish()
+			return goja.Undefined()
+		}
+		onRejected := func(c goja.FunctionCall) goja.Value {
+			collected, _ := program.collected(nil, c.Argument(0))
+			setCollected(collected)
+			finish()
+			return goja.Undefined()
+		}
+		if _, err := then(value, vm.ToValue(onFulfilled), vm.ToValue(onRejected)); err != nil {
+			setFailure(err)
 			finish()
 		}
-		eventLoop.SetTimeout(settle, time.Millisecond)
 	})
 	eventLoop.Start()
 	timedOut := false
@@ -189,12 +197,14 @@ func (l *loop) evaluateProgram(ctx context.Context, javascript string, budget ti
 	case <-programCtx.Done():
 		timedOut = true
 		// Interrupt is safe from another goroutine: it makes the VM stop where it runs, a busy loop included.
-		if program != nil && program.vm != nil {
+		// A program that awaits runs no JavaScript: terminating the loop drops its timers, and the late
+		// completions of its tool calls (RunOnLoop then refuses them).
+		if program := programRef.Load(); program != nil {
 			program.vm.Interrupt(programBudgetError{})
 		}
 	}
-	eventLoop.Stop()
-	<-done
+	eventLoop.Terminate()
+	program := programRef.Load()
 	resultState.Lock()
 	failure, collected := resultState.failure, resultState.collected
 	resultState.Unlock()

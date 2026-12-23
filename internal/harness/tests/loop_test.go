@@ -2,12 +2,14 @@ package harness_test
 
 import (
 	"context"
+	"fmt"
 	"encoding/json"
 	"iter"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -219,18 +221,117 @@ func TestJournalsAndEventLog(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dir, "s1", "session.json"))
 }
 
+// countingJournal is a file journal that counts the bytes its snapshots write.
+type countingJournal struct {
+	harness.FileJournal
+	written *atomic.Int64
+}
+
+func (j countingJournal) Save(state []byte) error {
+	j.written.Add(int64(len(state)))
+	return j.FileJournal.Save(state)
+}
+
+// TestFileJournalWritesEachTurnOnce checks that a turn's save does not rewrite the events of earlier turns: the
+// file journal appends the turn's events to its event log instead.
+func TestFileJournalWritesEachTurnOnce(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		for range 200 {
+			if !yield(harness.ContentDelta{Content: harness.TextContent("x")}, nil) {
+				return
+			}
+		}
+		yield(harness.Finished{FinishReason: harness.FinishStop, Usage: &harness.Usage{}}, nil)
+	}}
+	dir := t.TempDir()
+	var written atomic.Int64
+	files := harness.FileJournalsIn(dir)
+	journals := func(sessionID string) (harness.Journal, error) {
+		journal, err := files(sessionID)
+		if err != nil {
+			return nil, err
+		}
+		return countingJournal{FileJournal: journal.(harness.FileJournal), written: &written}, nil
+	}
+	rt := harness.NewRuntime(harness.RuntimeOptions{Journals: journals})
+	cfg := config(provider)
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	diskSize := func() int64 {
+		var size int64
+		entries, _ := os.ReadDir(filepath.Join(dir, sessionID))
+		for _, entry := range entries {
+			if info, err := entry.Info(); err == nil && entry.Name() != "session.json" {
+				size += info.Size()
+			}
+		}
+		return size
+	}
+	perTurn := map[int]int64{}
+	for i := 2; i <= 30; i++ {
+		before, beforeDisk := written.Load(), diskSize()
+		turnID, err = rt.StartTurn(sessionID, cfg, harness.TextContent("again"), "", nil)
+		require.NoError(t, err)
+		waitTurn(t, rt, sessionID, turnID)
+		perTurn[i] = written.Load() - before + diskSize() - beforeDisk
+	}
+	rt.Close()
+	t.Logf("bytes written by turn 2: %d, turn 30: %d", perTurn[2], perTurn[30])
+	// The saved state (entries, turns) grows with the conversation; the events, most of each save, do not.
+	assert.Less(t, perTurn[30], 3*perTurn[2], "a turn's save does not rewrite the session's earlier events")
+
+	reopened := harness.NewRuntime(harness.RuntimeOptions{Journals: files})
+	defer reopened.Close()
+	events, _, _, err := reopened.Events(sessionID, 0, cfg)
+	require.NoError(t, err)
+	assert.Greater(t, len(events), 30*200, "the reopened session holds every event")
+	for i, event := range events {
+		assert.Equal(t, int64(i+1), event.Seq)
+	}
+	read, err := reopened.ReadTurn(sessionID, turnID, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+}
+
+// TestEventLogKeepsItsFileOpen checks that the event log opens each session's file once: once the file is
+// read-only, a writer that reopened it for each event could not log the second turn.
+func TestEventLogKeepsItsFileOpen(t *testing.T) {
+	provider := &funcProvider{fn: func(ctx context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		reply(yield, "logged", 0)
+	}}
+	logDir := t.TempDir()
+	rt := harness.NewRuntime(harness.RuntimeOptions{EventLogDir: logDir})
+	cfg := config(provider)
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	path := filepath.Join(logDir, sessionID, "events.jsonl")
+	require.NoError(t, os.Chmod(path, 0o400))
+	second, err := rt.StartTurn(sessionID, cfg, harness.TextContent("Again"), "", nil)
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, second)
+	rt.Close()
+
+	log, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(log), `"type":"session_start"`))
+	assert.Contains(t, string(log), `"turn_id":"`+second+`"`, "the second turn's events are logged")
+}
+
 func TestParallelToolCalls(t *testing.T) {
-	var mu sync.Mutex
-	running, peak := 0, 0
+	// A barrier: each call waits until all three started, so calls that ran one after the other never finish.
+	var started atomic.Int32
+	allStarted := make(chan struct{})
 	slow := func(ctx context.Context, call harness.ToolInvocation) harness.ToolOutcome {
-		mu.Lock()
-		running++
-		peak = max(peak, running)
-		mu.Unlock()
-		time.Sleep(30 * time.Millisecond)
-		mu.Lock()
-		running--
-		mu.Unlock()
+		if started.Add(1) == 3 {
+			close(allStarted)
+		}
+		select {
+		case <-allStarted:
+		case <-time.After(5 * time.Second):
+			return harness.ErrorOutcome(harness.CodeToolFailed, "the other calls did not start")
+		}
 		return harness.ToolOutcome{Content: harness.TextContent("ok " + string(call.Arguments))}
 	}
 	provider := &funcProvider{fn: func(ctx context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
@@ -253,7 +354,7 @@ func TestParallelToolCalls(t *testing.T) {
 	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
 	require.NoError(t, err)
 	read := waitTurn(t, rt, sessionID, turnID)
-	assert.Equal(t, 3, peak, "the calls of one reply run in parallel")
+	assert.Equal(t, int32(3), started.Load())
 	var results []string
 	for _, entry := range read.Entries {
 		if entry.Type == harness.EntryToolResult {
@@ -261,4 +362,64 @@ func TestParallelToolCalls(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{`ok {"id":"a"}`, `ok {"id":"b"}`, `ok {"id":"c"}`}, results, "results keep the calls' order")
+}
+
+// cutOff yields a reply the output token limit cut.
+func cutOff(yield func(harness.StreamItem, error) bool, text string) {
+	if yield(harness.ContentDelta{Content: harness.TextContent(text)}, nil) {
+		yield(harness.Finished{FinishReason: harness.FinishLength, Usage: &harness.Usage{}}, nil)
+	}
+}
+
+// requestText is the text of every message of a model call.
+func requestText(request *harness.CompletionRequest) string {
+	var b strings.Builder
+	for _, message := range request.Messages {
+		b.WriteString(message.Content.Text())
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestOutputLimitAsksForAShorterReplySixTimes(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		cutOff(yield, fmt.Sprintf("cut %d", call))
+	}}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: config(provider), Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	require.NotNil(t, read.Termination.StopReason)
+	assert.Equal(t, harness.StopOutputLimit, *read.Termination.StopReason)
+	assert.Equal(t, "cut 7", read.Termination.Output.Text(), "the last cut-off reply is the output")
+	assert.Equal(t, 7, provider.calls, "the first reply and 6 asks for a shorter one")
+	second := requestText(provider.requests[1])
+	assert.Contains(t, second, "reached the output token limit")
+	assert.NotContains(t, second, "cut 1", "the cut-off reply is discarded")
+}
+
+func TestOutputLimitRetryEndsWithTheShorterReply(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			cutOff(yield, "far too long")
+			return
+		}
+		reply(yield, "short", 0)
+	}}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: config(provider), Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Nil(t, read.Termination.StopReason)
+	assert.Equal(t, "short", read.Termination.Output.Text())
+	assert.Equal(t, 2, provider.calls)
+	history, err := rt.History(sessionID)
+	require.NoError(t, err)
+	for _, entry := range history {
+		assert.NotEqual(t, "far too long", entry.Content.Text(), "the cut-off reply is not in the history")
+	}
 }

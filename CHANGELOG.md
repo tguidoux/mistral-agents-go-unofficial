@@ -94,6 +94,15 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   `ToolError`, as Python's "the caller ends the turn instead" says.
 - `max_identical_tool_failures` counts the failures of the tools a program calls, across the programs of a turn.
 - `Turn.Answer` refuses a callback ID that is not a UUID before it sends anything, as Python's `ValueError` does.
+- A reply cut at the output token limit is asked again, shorter, up to 6 times before the turn stops with
+  `output_limit`, as Python documents.
+- A `run_typescript` program that awaits a sleep or a slow tool ends at its time budget, and `Interrupt` and
+  `Cancel` no longer wait for it.
+- `agents chat` follows a project's turn with a long poll instead of reading its events in a loop.
+- The worker's `Close` of a Session stops its sandbox and frees the Session from the runtime.
+- The event log keeps each session's file open, and a file journal appends a turn's events to
+  `<session id>/session.events.jsonl` instead of rewriting them all in `session.json`.
+- The CLI removes the binary it builds for a project once it no longer runs it.
 
 ### Conformance tests
 

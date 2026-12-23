@@ -24,7 +24,13 @@ type loop struct {
 	cfg *AgentConfig
 	// outputRetries counts the answers asked again for not matching the output type.
 	outputRetries int
+	// cutOffRetries counts the answers asked again, shorter, for reaching the output token limit.
+	cutOffRetries int
 }
+
+// maxCutOffRetries is how many times a turn asks for a shorter answer than one the output token limit cut
+// (Python: "after up to 6 asks for a shorter one").
+const maxCutOffRetries = 6
 
 func (l *loop) lock()   { l.rt.mu.Lock() }
 func (l *loop) unlock() { l.rt.mu.Unlock() }
@@ -122,6 +128,12 @@ func (l *loop) run(ctx context.Context, message Content, contextInput []Content)
 				continue
 			}
 			if reply.FinishReason == FinishLength {
+				if l.cutOffRetries < maxCutOffRetries {
+					l.cutOffRetries++
+					l.discardReply()
+					l.addFeedback(TextContent(msgCutOffAnswer))
+					continue
+				}
 				return completed(StopOutputLimit, reply.Content)
 			}
 			if output := l.t.outputType; output != nil {
@@ -194,6 +206,17 @@ func (l *loop) addFeedback(content Content) {
 	}
 	l.s.entries = append(l.s.entries, Entry{ID: l.rt.idFunc(), TurnID: l.t.idPtr(), Type: EntryMessage,
 		Role: RoleContext, Kind: hiddenKind, Content: content.Clone()})
+}
+
+// discardReply removes the reply the model just gave from the history the model reads next: the answer the
+// output token limit cut is asked again, shorter.
+func (l *loop) discardReply() {
+	l.lock()
+	defer l.unlock()
+	last := len(l.s.entries) - 1
+	if last >= l.s.compactedAt && l.s.entries[last].Type == EntryMessage && l.s.entries[last].Role == RoleAssistant {
+		l.s.entries = l.s.entries[:last]
+	}
 }
 
 // replaceReply replaces the content of the reply's assistant message, as a hook accepted it.

@@ -88,6 +88,8 @@ const (
 	msgRepeatedFailure    = "Stopped this turn because the same tool call failed repeatedly. Send a new message to try a different approach."
 	msgSchemaMismatch     = "tool arguments do not satisfy the declared input schema: "
 	msgOutputTypeMismatch = "Your answer does not match the required output format: "
+	msgCutOffAnswer       = "Your previous response was discarded because it reached the output token limit. " +
+		"Give a shorter answer; put long content in a file with a tool call if needed."
 )
 
 func fill(template string, values map[string]string) string {

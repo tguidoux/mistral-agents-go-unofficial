@@ -93,11 +93,14 @@ func OpenSession(ctx context.Context, agentName, path string, env Env, loader *L
 		for _, issue := range issues {
 			lines = append(lines, "  - "+issue)
 		}
+		app.Close()
 		return nil, nil, &ChatError{Message: strings.Join(lines, "\n")}
 	}
-	// The project's agent runs in its own process: the chat drives it over the app server's socket.
+	// The project's agent runs in its own process: the chat drives it over the app server's socket. Closing the
+	// session stops that process and removes its binary.
 	session, err := openProjectSession(ctx, app)
 	if err != nil {
+		app.Close()
 		return nil, nil, &ChatError{Message: fmt.Sprintf("Cannot start a session with %s: %v", app.Name, err)}
 	}
 	return session, app, nil
@@ -135,9 +138,13 @@ func RequireReachable(ctx context.Context, agentName string, env Env, httpClient
 
 // openProjectSession starts the project's binary as an app server and opens a Session on it.
 func openProjectSession(ctx context.Context, app *AgentApp) (*agents.Session, error) {
-	socketPath, stop, err := StartProjectServer(ctx, app)
+	socketPath, stopServer, err := StartProjectServer(ctx, app)
 	if err != nil {
 		return nil, err
+	}
+	stop := func() {
+		stopServer()
+		app.Close()
 	}
 	transport := newSocketTransport(socketPath, stop)
 	sessionID, _, err := transport.StartSession(ctx, nil, agents.StartRequest{})

@@ -537,6 +537,48 @@ func (rt *Runtime) Cancel(sessionID string) error {
 	return nil
 }
 
+// Forget removes an ended root session and its subagents from the runtime, so a long-lived host does not keep
+// every session it served: a later read of the session finds none. A session the runtime does not hold is
+// forgotten already. Forget refuses a session with a running turn; Cancel it first.
+func (rt *Runtime) Forget(sessionID string) error {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	s, ok := rt.sessions[sessionID]
+	if !ok {
+		return nil
+	}
+	if s.parentID != nil {
+		return &Error{Code: ErrUnsupported, SessionID: s.id, Message: "forget"}
+	}
+	forgotten := map[string]bool{}
+	var busy bool
+	var visit func(*session)
+	visit = func(node *session) {
+		if node.activeTurn != nil {
+			busy = true
+		}
+		forgotten[node.id] = true
+		for _, child := range node.children {
+			visit(child)
+		}
+	}
+	visit(s)
+	if busy {
+		return &Error{Code: ErrBusy, SessionID: s.id, Message: fmt.Sprintf("Session %s has a running turn", s.id)}
+	}
+	for id := range forgotten {
+		rt.sessions[id].closeEventLog()
+		delete(rt.sessions, id)
+	}
+	rt.order = slices.DeleteFunc(rt.order, func(id string) bool { return forgotten[id] })
+	for key, id := range rt.startKeys {
+		if forgotten[id] {
+			delete(rt.startKeys, key)
+		}
+	}
+	return nil
+}
+
 // Answer answers an open callback of the session or one of its subagents.
 func (rt *Runtime) Answer(sessionID, callbackID string, answer CallbackAnswer) (string, error) {
 	rt.mu.Lock()
@@ -895,6 +937,11 @@ func (rt *Runtime) Close() {
 	rt.broadcast()
 	rt.mu.Unlock()
 	rt.wg.Wait()
+	rt.mu.Lock()
+	for _, node := range rt.sessions {
+		node.closeEventLog()
+	}
+	rt.mu.Unlock()
 	for _, host := range hosts {
 		ctx, cancel := context.WithTimeout(context.Background(), sandboxStopTimeout)
 		if err := host.Stop(ctx); err != nil {
