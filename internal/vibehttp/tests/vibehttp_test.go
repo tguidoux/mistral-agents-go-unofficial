@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -150,11 +152,15 @@ func TestStreamedBodyStaysReadableAfterTheHeaders(t *testing.T) {
 }
 
 func TestRetriedRequestResendsTheBody(t *testing.T) {
+	var mu sync.Mutex
 	var bodies []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
 		bodies = append(bodies, string(body))
-		if len(bodies) == 1 {
+		first := len(bodies) == 1
+		mu.Unlock()
+		if first {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -167,13 +173,15 @@ func TestRetriedRequestResendsTheBody(t *testing.T) {
 		vibehttp.WithRetryStatuses(http.StatusServiceUnavailable))
 	require.NoError(t, err)
 	resp.Body.Close()
+	mu.Lock()
+	defer mu.Unlock()
 	assert.Equal(t, []string{`{"name":"x"}`, `{"name":"x"}`}, bodies)
 }
 
 func TestOnlyUnsentTransportErrorsDoesNotResendAReceivedRequest(t *testing.T) {
-	calls := 0
+	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		_, _ = io.ReadAll(r.Body)
 		// The server read the request, then the connection drops before any answer.
 		conn, _, err := w.(http.Hijacker).Hijack()
@@ -186,13 +194,13 @@ func TestOnlyUnsentTransportErrorsDoesNotResendAReceivedRequest(t *testing.T) {
 		vibehttp.WithRetries(3), vibehttp.WithOnlyUnsentTransportErrors())
 	var transport *vibehttp.TransportError
 	require.ErrorAs(t, err, &transport)
-	assert.Equal(t, 1, calls)
+	assert.Equal(t, int32(1), calls.Load())
 }
 
 func TestOnlyUnsentTransportErrorsDoesNotResendAfterTheAttemptTimeout(t *testing.T) {
-	calls := 0
+	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		<-r.Context().Done()
 	}))
 	defer server.Close()
@@ -201,7 +209,7 @@ func TestOnlyUnsentTransportErrorsDoesNotResendAfterTheAttemptTimeout(t *testing
 		vibehttp.WithOnlyUnsentTransportErrors(), vibehttp.WithRequestTimeout(100*time.Millisecond))
 	var timeout *vibehttp.TimeoutError
 	require.ErrorAs(t, err, &timeout)
-	assert.Equal(t, 1, calls)
+	assert.Equal(t, int32(1), calls.Load())
 }
 
 func TestOnlyUnsentTransportErrorsRetriesAConnectError(t *testing.T) {
@@ -209,10 +217,9 @@ func TestOnlyUnsentTransportErrorsRetriesAConnectError(t *testing.T) {
 		_, _ = io.WriteString(w, "{}")
 	}))
 	defer server.Close()
-	dials := 0
+	var dials atomic.Int32
 	transport := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-		dials++
-		if dials == 1 {
+		if dials.Add(1) == 1 {
 			return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("connection refused")}
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -222,7 +229,7 @@ func TestOnlyUnsentTransportErrorsRetriesAConnectError(t *testing.T) {
 		vibehttp.WithRetries(3), vibehttp.WithOnlyUnsentTransportErrors())
 	require.NoError(t, err)
 	resp.Body.Close()
-	assert.Equal(t, 2, dials)
+	assert.Equal(t, int32(2), dials.Load())
 }
 
 func TestIdleTimeoutKeepsAStreamThatSendsHeartbeats(t *testing.T) {

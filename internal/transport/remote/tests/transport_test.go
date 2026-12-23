@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -854,12 +855,11 @@ func TestWatchKeepsAQuietReopenedStreamPastTheBudget(t *testing.T) {
 	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
 	require.NoError(t, err)
 	// The first stream open is refused; the reopened one only sends heartbeats for longer than the budget.
-	refused := false
+	var refused atomic.Bool
 	f.on("GET /sessions/"+sessionID+"/events", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
-		if refused {
+		if refused.Swap(true) {
 			return false
 		}
-		refused = true
 		answer(w, 503, map[string]any{"detail": "unavailable"})
 		return true
 	})
