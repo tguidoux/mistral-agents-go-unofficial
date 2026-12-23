@@ -198,7 +198,7 @@ func TestOutputType(t *testing.T) {
 		string(agent.OutputSchema()))
 
 	_, err = agents.New("m", agents.WithOutputType[[]string]())
-	assert.Contains(t, sdkMessage(t, err), "output_type must be a Pydantic model class, not []string")
+	assert.Contains(t, sdkMessage(t, err), "output_type must be a struct, not []string")
 }
 
 func TestMCPSourcesMustNotCollide(t *testing.T) {

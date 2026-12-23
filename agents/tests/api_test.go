@@ -81,23 +81,23 @@ func TestSubagentPolicyZeroFieldsTakeTheDefaults(t *testing.T) {
 func TestWithOutputOfSurfacesSchemaErrors(t *testing.T) {
 	agent, model := scripted(t, newAgent(t), script.Reply("{}"))
 	_, err := agent.Run(context.Background(), agents.UserText("hi"), agents.WithOutputOf[chan int]())
-	assert.Contains(t, sdkMessage(t, err), "output_type must be a Pydantic model class")
+	assert.Contains(t, sdkMessage(t, err), "output_type must be a struct")
 	assert.Equal(t, 0, model.Used())
 
 	_, err = agent.Run(context.Background(), agents.UserText("hi"), agents.WithOutputOf[[]string]())
-	assert.Contains(t, sdkMessage(t, err), "output_type must be a Pydantic model class, not []string")
+	assert.Contains(t, sdkMessage(t, err), "output_type must be a struct, not []string")
 	assert.Equal(t, 0, model.Used())
 
 	session, err := agent.StartSession(context.Background())
 	require.NoError(t, err)
 	_, _, err = session.StartTurn(context.Background(), agents.UserText("hi"), agents.WithOutputOf[[]string]())
-	assert.Contains(t, sdkMessage(t, err), "output_type must be a Pydantic model class")
+	assert.Contains(t, sdkMessage(t, err), "output_type must be a struct")
 }
 
 func TestRunAsRefusesANonObjectType(t *testing.T) {
 	agent, model := scripted(t, newAgent(t), script.Reply(`["a"]`))
 	_, _, err := agents.RunAs[[]string](context.Background(), agent, agents.UserText("hi"))
-	assert.Contains(t, sdkMessage(t, err), "output_type must be a Pydantic model class, not []string")
+	assert.Contains(t, sdkMessage(t, err), "output_type must be a struct, not []string")
 	assert.Equal(t, 0, model.Used())
 }
 

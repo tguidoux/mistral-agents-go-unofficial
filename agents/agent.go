@@ -292,17 +292,17 @@ func WithOutputType[T any]() Option {
 	}
 }
 
-// outputSchemaOf is T's JSON Schema as an output type, or the SdkError Python's checked_output_type raises for a
-// type that is not a model (an object).
+// outputSchemaOf is T's JSON Schema as an output type, or an SdkError for a type whose schema is not an object
+// (Python checked_output_type, which asks for a Pydantic model; Go asks for a struct).
 func outputSchemaOf[T any]() (json.RawMessage, error) {
 	schema, err := JSONSchemaOf[T]()
 	if err != nil {
-		return nil, sdkErrorf("output_type must be a Pydantic model class, not %T: wrap the shape in a model, such "+
-			"as `class Answer(BaseModel): items: list[str]` (%v)", *new(T), err)
+		return nil, sdkErrorf("output_type must be a struct, not %T: wrap the shape in a struct, such "+
+			"as `type Answer struct{ Items []string }` (%v)", *new(T), err)
 	}
 	if schema["type"] != "object" {
-		return nil, sdkErrorf("output_type must be a Pydantic model class, not %s: wrap the shape in a model, such "+
-			"as `class Answer(BaseModel): items: list[str]`", typeLabel[T]())
+		return nil, sdkErrorf("output_type must be a struct, not %s: wrap the shape in a struct, such "+
+			"as `type Answer struct{ Items []string }`", typeLabel[T]())
 	}
 	return json.Marshal(schema)
 }
@@ -312,7 +312,7 @@ func WithOutputSchema(schema json.RawMessage) Option {
 	return func(c *agentConfig) error {
 		var decoded map[string]any
 		if err := json.Unmarshal(schema, &decoded); err != nil || decoded["type"] != "object" {
-			return NewSdkError("output_type must be a Pydantic model class: the output schema must be a JSON " +
+			return NewSdkError("output_type must be a struct: the output schema must be a JSON " +
 				"Schema of an object")
 		}
 		c.agent.outputSchema = slices.Clone(schema)
