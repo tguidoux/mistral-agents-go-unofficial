@@ -271,6 +271,24 @@ async def permission_ask_blocked(trace: Trace) -> None:
     await run(trace, agent(tools=[direct_weather], permission_mode="ask"), "Weather?")
 
 
+async def permission_ask_program(trace: Trace) -> None:
+    async def allow(ctx, request):
+        return agents.AllowApproval()
+
+    await run(trace, agent(tools=[get_weather], permission_mode="ask"), "Weather?", on_approval=allow)
+
+
+async def program_ask_deny(trace: Trace) -> None:
+    async def deny(ctx, request):
+        return agents.DenyApproval(reason="not now")
+
+    await run(trace, agent(tools=[get_weather], permission_mode="ask"), "Weather?", on_approval=deny)
+
+
+async def program_hook_skip(trace: Trace) -> None:
+    await run(trace, agent(tools=[get_weather], hooks=[SkipMars()]), "Weather")
+
+
 async def permission_deny(trace: Trace) -> None:
     await run(trace, agent(tools=[direct_weather], permission_mode="deny"), "Weather?")
 

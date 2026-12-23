@@ -209,6 +209,9 @@ func bySession(requests []any) []any {
 
 var (
 	uuidPattern = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	// stackPattern matches the "stack" of a program's error JSON, which is V8's in Python and goja's in Go
+	// (parity/README.md, "Accepted differences").
+	stackPattern = regexp.MustCompile(`"stack":"(?:[^"\\]|\\.)*"`)
 	// idKeys hold generated ids: each distinct value becomes <key:N>, numbered by first appearance.
 	idKeys = map[string]bool{"tool_call_id": true, "id": true, "session_id": true, "turn_id": true, "cursor": true,
 		"entry_id": true, "callback_id": true}
@@ -250,6 +253,7 @@ func normalize(trace any) any {
 			if idKeys[key] && v != "" {
 				return placeholder("id", v)
 			}
+			v = stackPattern.ReplaceAllString(v, `"stack":"<stack>"`)
 			return uuidPattern.ReplaceAllStringFunc(v, func(match string) string { return placeholder("id", match) })
 		}
 		return value

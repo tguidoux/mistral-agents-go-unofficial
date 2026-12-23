@@ -345,6 +345,31 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 		run(ctx, t, newAgent(agents.WithTools(weather(agents.ToolAccessDirect)),
 			agents.WithPermissionMode(agents.PermissionModeAsk)), "Weather?")
 	},
+	"permission_ask_program": func(ctx context.Context, t *trace) {
+		allow := func(ctx context.Context, cc *agents.ApprovalCallbackContext, request agents.ApprovalRequest) (agents.ApprovalResponse, error) {
+			return agents.AllowApproval{}, nil
+		}
+		run(ctx, t, newAgent(agents.WithTools(weather("")), agents.WithPermissionMode(agents.PermissionModeAsk)),
+			"Weather?", agents.OnApproval(allow))
+	},
+	"program_ask_deny": func(ctx context.Context, t *trace) {
+		reason := "not now"
+		deny := func(ctx context.Context, cc *agents.ApprovalCallbackContext, request agents.ApprovalRequest) (agents.ApprovalResponse, error) {
+			return agents.DenyApproval{Reason: &reason}, nil
+		}
+		run(ctx, t, newAgent(agents.WithTools(weather("")), agents.WithPermissionMode(agents.PermissionModeAsk)),
+			"Weather?", agents.OnApproval(deny))
+	},
+	"program_hook_skip": func(ctx context.Context, t *trace) {
+		hook := &agents.Hook{Name: "SkipMars", PreToolCall: func(ctx context.Context, hc *agents.HookCallbackContext,
+			call agents.PreToolCall) (agents.HookResult, error) {
+			if call.Arguments["city"] == "Mars" {
+				return agents.Skip("No weather on Mars."), nil
+			}
+			return nil, nil
+		}}
+		run(ctx, t, newAgent(agents.WithTools(weather("")), agents.WithHooks(hook)), "Weather")
+	},
 	"permission_deny": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(agents.WithTools(weather(agents.ToolAccessDirect)),
 			agents.WithPermissionMode(agents.PermissionModeDeny)), "Weather?")

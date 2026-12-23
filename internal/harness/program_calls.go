@@ -42,21 +42,18 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 	approvalTool.ModelName, approvalTool.Title = display, display
 	pending := &pendingCall{model: ModelToolCall{ID: op.ID, Name: tool.ModelName}, tool: &approvalTool, toolID: tool.ID,
 		arguments: arguments}
-	// The history and the events show the call the program made, with its result (Python's program projection).
-	record := s.openProgramCall(op.ID, tool.ID, arguments)
-	defer func() { record.close() }()
 
 	s.clock.pause()
 	hook, err := s.loop.runHooks(turnCtx, HookCall{Point: PointPreToolCall, ToolID: tool.ID, ToolName: toolFunction(tool.ID),
 		ToolCallID: op.ID, Arguments: arguments}, tool.ID)
 	s.clock.resume()
 	if err != nil {
-		return record.finish(ToolOutcome{Content: TextContent(err.Error()), IsError: true, FailTurn: true,
-			Error: &ProtocolError{Code: CodeHookFailed, Message: err.Error()}})
+		return s.recordRefused(op.ID, tool.ID, pending.arguments, ToolOutcome{Content: TextContent(err.Error()),
+			IsError: true, FailTurn: true, Error: &ProtocolError{Code: CodeHookFailed, Message: err.Error()}})
 	}
 	if hook.Kind == HookSkip {
-		return record.finish(s.counted(pending, ToolOutcome{Content: hook.Content, IsError: true,
-			Error: &ProtocolError{Code: CodeToolSkipped, Message: hook.Content.Text()}}))
+		return s.recordRefused(op.ID, tool.ID, pending.arguments, s.counted(pending, ToolOutcome{Content: hook.Content,
+			IsError: true, Error: &ProtocolError{Code: CodeToolSkipped, Message: hook.Content.Text()}}))
 	}
 	if hook.Arguments != nil {
 		pending.arguments = hook.Arguments
@@ -66,8 +63,12 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 	refused := s.loop.permit(turnCtx, pending)
 	s.clock.resume()
 	if refused != nil {
-		return record.finish(s.counted(pending, *refused))
+		return s.recordRefused(op.ID, tool.ID, pending.arguments, s.counted(pending, *refused))
 	}
+	// The history and the events show the call the program made, with its result (Python's program projection),
+	// once its hooks and approval have let it run.
+	record := s.openProgramCall(op.ID, tool.ID, pending.arguments)
+	defer record.close()
 	if !tool.Client {
 		started()
 	}
@@ -120,6 +121,20 @@ func (s *programScheduler) openProgramCall(callID, toolID string, arguments json
 	result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: callID,
 		Name: &name, Content: Content{}, Kind: programCallKind}
 	return &programCallRecord{scheduler: s, resultIndex: l.session.openEntry(result, false), result: result}
+}
+
+// recordRefused adds the entries of a call that never ran: its call and its finished result (Python adds the result
+// complete), and returns outcome.
+func (s *programScheduler) recordRefused(callID, toolID string, arguments json.RawMessage, outcome ToolOutcome) ToolOutcome {
+	l := s.loop
+	l.lock()
+	defer l.unlock()
+	name := toolID
+	l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: callID,
+		Name: &name, Arguments: arguments, Kind: programCallKind}, false)
+	l.session.addEntry(resultEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult,
+		ToolCallID: callID, Name: &name, Kind: programCallKind}, outcome), false)
+	return outcome
 }
 
 // finish completes the call's result entry with outcome, and returns outcome.

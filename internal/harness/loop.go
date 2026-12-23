@@ -940,7 +940,10 @@ func (l *loop) runPermitted(ctx context.Context, p *pendingCall) ToolOutcome {
 // permit decides the call by the permission mode and policy, and asks for an approval when they say so. It
 // returns the refused call's result, or nil.
 func (l *loop) permit(ctx context.Context, p *pendingCall) *ToolOutcome {
-	if p.tool.Kind == "builtin" && strings.HasPrefix(p.tool.ID, "agents.list") || p.tool.ID == subagentWaitID {
+	// The program tools ask nothing themselves: the calls a program makes are decided one by one (Python).
+	switch {
+	case p.tool.Kind == "builtin" && strings.HasPrefix(p.tool.ID, "agents.list"),
+		p.tool.ID == subagentWaitID, p.tool.ID == RunTypescriptID, p.tool.ID == SearchToolFunctionsID:
 		return nil
 	}
 	decision := DecisionAllow
