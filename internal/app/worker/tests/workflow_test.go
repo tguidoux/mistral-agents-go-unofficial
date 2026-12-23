@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
@@ -290,13 +291,80 @@ func TestSessionWorkflowRefusesAnUndeclaredInboundEvent(t *testing.T) {
 }
 
 func TestSessionWorkflowContinuesAsNewWhenItsHistoryIsFull(t *testing.T) {
-	agent, _ := scriptedAgent(t, agentstesting.Reply("done"))
-	env := newEnv(t, worker.Options{Agent: agent, IdleTimeoutSeconds: 3600, MaxHistoryUpdates: 1})
-	var output sessionworkflow.SessionWorkflowOutput
-	env.ExecuteWorkflow(testSessionWorkflow, startInput(agent, "hi"))
-	// The Workflow continues as new on its first accepted Update; with none, it ends at the idle limit.
-	require.NoError(t, env.GetWorkflowError())
-	_ = env.GetWorkflowResult(&output)
+	agent, model := scriptedAgent(t, agentstesting.Reply("first"), agentstesting.Reply("second"))
+	plane := &fakeControlPlane{}
+	env := newEnv(t, worker.Options{Agent: agent, ControlPlane: plane, IdleTimeoutSeconds: 3600, MaxHistoryUpdates: 2})
+	// Two accepted Updates spend the history budget: an inbound, then a message whose Turn runs first. Once the
+	// Session is idle again, it continues as new.
+	var inboundErr, messageErr error
+	var verdict sessionworkflow.SessionMessageVerdict
+	env.RegisterDelayedCallback(func() {
+		env.UpdateWorkflow(sessionworkflow.AddSessionInboundUpdateName, "add-1", &testsuite.TestUpdateCallback{
+			OnAccept:   func() {},
+			OnReject:   func(err error) { inboundErr = err },
+			OnComplete: func(_ any, err error) { inboundErr = err },
+		}, sessionworkflow.ClassInbound{Kind: "class", ClassPath: "pkg:Inbound", Fields: map[string]any{"id": "my_inbound"}})
+	}, time.Second)
+	env.RegisterDelayedCallback(func() {
+		env.UpdateWorkflow(sessionworkflow.SendMessageUpdateName, "send-1", &testsuite.TestUpdateCallback{
+			OnAccept: func() {},
+			OnReject: func(err error) { messageErr = err },
+			OnComplete: func(result any, err error) {
+				messageErr = err
+				if err == nil {
+					verdict = result.(sessionworkflow.SessionMessageVerdict)
+				}
+			},
+		}, &sessionworkflow.SendMessageInput{Message: []map[string]any{{"type": "text", "text": "again"}},
+			Source: "agents_sdk", IdempotencyKey: "33333333-3333-4333-8333-333333333333"})
+	}, 2*time.Second)
+	start := startInput(agent, "hi")
+	env.ExecuteWorkflow(testSessionWorkflow, start)
+
+	require.NoError(t, inboundErr)
+	require.NoError(t, messageErr)
+	assert.True(t, verdict.Accepted)
+	require.NoError(t, model.AssertConsumed(), "both Turns ran before the Session continued")
+	err := env.GetWorkflowError()
+	require.Error(t, err, "the run ends by continuing as new")
+	var continued *workflow.ContinueAsNewError
+	require.ErrorAs(t, err, &continued)
+	assert.NotEmpty(t, continued.WorkflowType.Name)
+
+	var next sessionworkflow.SessionWorkflowStartInput
+	require.NoError(t, converter.GetDefaultDataConverter().FromPayloads(continued.Input, &next))
+	assert.Equal(t, start.SessionID, next.SessionID)
+	assert.Equal(t, start.AgentName, next.AgentName)
+	resume, ok := next.InitialCommand.(*sessionworkflow.SystemCommand)
+	require.True(t, ok, "the new run resumes the Session: %T", next.InitialCommand)
+	assert.Equal(t, "resume", resume.Action)
+	require.NotNil(t, resume.Reason)
+	assert.Equal(t, "continue_as_new", *resume.Reason)
+
+	// The carried state holds the conversation the driver saved, the inbound and the message's receipt.
+	var carried struct {
+		DriverState struct {
+			SessionID string          `json:"session_id"`
+			History   []harness.Entry `json:"history"`
+		}
+		Receipts     map[string]json.RawMessage
+		InboundOrder []string
+		TurnSeen     bool
+	}
+	encoded, err := json.Marshal(next.ContinuationState)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(encoded, &carried))
+	assert.NotEmpty(t, carried.DriverState.SessionID)
+	var texts []string
+	for _, entry := range carried.DriverState.History {
+		if entry.Type == harness.EntryMessage {
+			texts = append(texts, entry.Content.Text())
+		}
+	}
+	assert.Equal(t, []string{"hi", "first", "again", "second"}, texts)
+	assert.Equal(t, []string{"my_inbound"}, carried.InboundOrder)
+	assert.Len(t, carried.Receipts, 1, "the message's receipt, which dedupes a retry in the new run")
+	assert.True(t, carried.TurnSeen)
 }
 
 func TestOptionsValidation(t *testing.T) {
