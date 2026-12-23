@@ -16,6 +16,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/mustunderstand"
+	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
 )
 
 // `agents deploy` (Python deploy.py): check the environment and the project, resolve what a deploy sends, then
@@ -617,9 +618,22 @@ func HarnessConfigInput(config *agents.DeployHarnessConfig) *agentsclient.Harnes
 		AutoCompactThreshold: config.AutoCompactThreshold, MaxIterations: config.MaxIterations,
 		Temperature: config.Temperature, Thinking: stringPointer(config.Thinking), FirstOutputTimeoutSeconds: config.FirstOutputTimeoutSeconds,
 		BashTimeout: marshalOrNil(config.BashTimeout), Builtins: builtinsMap(config.Builtins), Provider: stringPointer(config.Provider),
-		KeyedInstructions:        config.KeyedInstructions,
+		ToolErrors:               stringPointer(config.ToolErrors),
+		KeyedInstructions:        keyedInstructionsInput(config.KeyedInstructions),
 		MaxIdenticalToolFailures: config.MaxIdenticalToolFailures, StreamIdleTimeoutSeconds: config.StreamIdleTimeoutSeconds,
 		ProgramTimeoutSeconds: config.ProgramTimeoutSeconds}
+}
+
+// keyedInstructionsInput is the keyed instructions as the control plane takes them, in their order.
+func keyedInstructionsInput(keyed agents.KeyedInstructions) agentsclient.KeyedInstructions {
+	if len(keyed) == 0 {
+		return nil
+	}
+	pairs := make(agentsclient.KeyedInstructions, len(keyed))
+	for i, instruction := range keyed {
+		pairs[i] = orderedjson.Pair{Key: instruction.Key, Value: instruction.Content}
+	}
+	return pairs
 }
 
 // stringPointer is a typed string pointer as a plain one.

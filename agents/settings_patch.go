@@ -263,7 +263,7 @@ type AgentSettingsPatch struct {
 	PermissionMode            *PermissionMode               `json:"permission_mode,omitempty"`
 	PermissionPolicy          *PermissionPolicy             `json:"permission_policy,omitempty"`
 	ToolErrors                *ToolErrors                   `json:"tool_errors,omitempty"`
-	KeyedInstructions         map[string]string             `json:"keyed_instructions,omitempty"`
+	KeyedInstructions         KeyedInstructions             `json:"keyed_instructions,omitempty"`
 	MaxIdenticalToolFailures  *int                          `json:"max_identical_tool_failures,omitempty"`
 	StreamIdleTimeoutSeconds  *float64                      `json:"stream_idle_timeout_seconds,omitempty"`
 	ProgramTimeoutSeconds     *float64                      `json:"program_timeout_seconds,omitempty"`

@@ -31,6 +31,7 @@ mag_go_library(
         "//agents:go_default_library",
         "//internal/agentsclient:go_default_library",
         "//internal/mustunderstand:go_default_library",
+        "//internal/orderedjson:go_default_library",
         "//internal/transport/socket:go_default_library",
         "//internal/transport/unixjsonrpc:go_default_library",
         "//internal/vibehttp:go_default_library",

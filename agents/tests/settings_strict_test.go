@@ -98,3 +98,39 @@ func TestSessionAgentCustomizationDecoding(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "x: Extra inputs are not permitted")
 }
+
+func TestKeyedInstructionsKeepTheDocumentOrder(t *testing.T) {
+	data := `{"model":"m","keyed_instructions":{"zeta":"first","alpha":"second","mid":"third"}}`
+	var settings agents.AgentSettings
+	require.NoError(t, json.Unmarshal([]byte(data), &settings))
+	assert.Equal(t, agents.KeyedInstructions{{Key: "zeta", Content: "first"}, {Key: "alpha", Content: "second"},
+		{Key: "mid", Content: "third"}}, settings.KeyedInstructions)
+	encoded, err := json.Marshal(settings)
+	require.NoError(t, err)
+	assert.Equal(t, data, string(encoded))
+
+	agent, err := agents.NewFromSettings(settings)
+	require.NoError(t, err)
+	_, order := agent.KeyedInstructions()
+	assert.Equal(t, []string{"zeta", "alpha", "mid"}, order)
+
+	deploy := agents.DeployConfigurationOf(agent)
+	encoded, err = json.Marshal(deploy.HarnessConfig.KeyedInstructions)
+	require.NoError(t, err)
+	assert.Equal(t, `{"zeta":"first","alpha":"second","mid":"third"}`, string(encoded))
+}
+
+func TestKeyedInstructionsDuplicateKeyKeepsItsFirstPlace(t *testing.T) {
+	var keyed agents.KeyedInstructions
+	require.NoError(t, json.Unmarshal([]byte(`{"b":"1","a":"2","b":"3"}`), &keyed))
+	assert.Equal(t, agents.KeyedInstructions{{Key: "b", Content: "3"}, {Key: "a", Content: "2"}}, keyed)
+	require.Error(t, json.Unmarshal([]byte(`["a"]`), &keyed))
+}
+
+func TestWithKeyedInstructionsKeepsTheGivenOrder(t *testing.T) {
+	agent, err := agents.New("m", agents.WithKeyedInstructions(agents.KeyedInstructions{{Key: "b", Content: "x"},
+		{Key: "a", Content: "y"}}))
+	require.NoError(t, err)
+	_, order := agent.KeyedInstructions()
+	assert.Equal(t, []string{"b", "a"}, order)
+}

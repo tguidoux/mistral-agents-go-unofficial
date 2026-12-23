@@ -17,7 +17,7 @@ type AgentSettings struct {
 	Model                     *string                       `json:"model,omitempty"`
 	Provider                  *LLMProvider                  `json:"provider,omitempty"`
 	Instructions              *string                       `json:"instructions,omitempty"`
-	KeyedInstructions         map[string]string             `json:"keyed_instructions,omitempty"`
+	KeyedInstructions         KeyedInstructions             `json:"keyed_instructions,omitempty"`
 	Description               *string                       `json:"description,omitempty"`
 	ReasoningEffort           *ReasoningEffort              `json:"reasoning_effort,omitempty"`
 	Temperature               *float64                      `json:"temperature,omitempty"`

@@ -311,7 +311,7 @@ type DeployHarnessConfig struct {
 	Builtins                  *Builtins         `json:"builtins,omitempty"`
 	Provider                  *LLMProvider      `json:"provider,omitempty"`
 	ToolErrors                *ToolErrors       `json:"tool_errors,omitempty"`
-	KeyedInstructions         map[string]string `json:"keyed_instructions,omitempty"`
+	KeyedInstructions         KeyedInstructions `json:"keyed_instructions,omitempty"`
 	MaxIdenticalToolFailures  *int              `json:"max_identical_tool_failures,omitempty"`
 	StreamIdleTimeoutSeconds  *float64          `json:"stream_idle_timeout_seconds,omitempty"`
 	ProgramTimeoutSeconds     *float64          `json:"program_timeout_seconds,omitempty"`
@@ -381,7 +381,7 @@ func DeployConfigurationOf(agent *Agent) *DeployConfiguration {
 		errors := agent.ToolErrors()
 		config.HarnessConfig.ToolErrors = &errors
 	}
-	if keyed, _ := agent.KeyedInstructions(); len(keyed) > 0 {
+	if keyed := agent.OrderedKeyedInstructions(); len(keyed) > 0 {
 		config.HarnessConfig.KeyedInstructions = keyed
 	}
 	for _, connector := range agent.Connectors() {

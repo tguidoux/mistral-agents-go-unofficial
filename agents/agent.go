@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
 )
 
 // Agent mirrors vibe_agents.sdk.authoring.agent.Agent: the declaration of an agent, which the runtime phase runs.
@@ -24,7 +25,7 @@ const DefaultAgentName = "default_agent"
 type Agent struct {
 	model                     string
 	instructions              *string
-	keyedInstructions         []keyedInstruction
+	keyedInstructions         KeyedInstructions
 	provider                  LLMProvider
 	providerSet               bool
 	completion                CompletionConfig
@@ -76,15 +77,89 @@ type Agent struct {
 	remote *RemoteDeployment
 }
 
-type keyedInstruction struct{ key, content string }
+// KeyedInstruction is one keyed instruction: the instructions held under Key.
+type KeyedInstruction struct {
+	Key     string
+	Content string
+}
+
+// KeyedInstructions are instructions by key, in delivery order (Python's dict of keyed_instructions, whose keys
+// keep their order). On the wire they are a JSON object whose keys are written, and read, in that order.
+type KeyedInstructions []KeyedInstruction
+
+// MarshalJSON writes the instructions as one object, its keys in order.
+func (k KeyedInstructions) MarshalJSON() ([]byte, error) {
+	if k == nil {
+		return []byte("null"), nil
+	}
+	pairs := make([]orderedjson.Pair, len(k))
+	for i, instruction := range k {
+		pairs[i] = orderedjson.Pair{Key: instruction.Key, Value: instruction.Content}
+	}
+	return orderedjson.Marshal(pairs)
+}
+
+// UnmarshalJSON reads an object of instructions, its keys in the order of the document. A key that comes again
+// keeps its first place and its last text, as a Python dict does.
+func (k *KeyedInstructions) UnmarshalJSON(data []byte) error {
+	pairs, err := orderedjson.Unmarshal(data)
+	if err != nil {
+		return fmt.Errorf("keyed_instructions: %w", err)
+	}
+	if pairs == nil {
+		*k = nil
+		return nil
+	}
+	instructions := make(KeyedInstructions, len(pairs))
+	for i, pair := range pairs {
+		instructions[i] = KeyedInstruction{Key: pair.Key, Content: pair.Value}
+	}
+	*k = instructions
+	return nil
+}
+
+// Map is the instructions by key.
+func (k KeyedInstructions) Map() map[string]string {
+	values := make(map[string]string, len(k))
+	for _, instruction := range k {
+		values[instruction.Key] = instruction.Content
+	}
+	return values
+}
+
+// Keys are the keys, in delivery order.
+func (k KeyedInstructions) Keys() []string {
+	keys := make([]string, len(k))
+	for i, instruction := range k {
+		keys[i] = instruction.Key
+	}
+	return keys
+}
+
+// deduplicated is k with each key once: in its first place, with its last text.
+func (k KeyedInstructions) deduplicated() KeyedInstructions {
+	if k == nil {
+		return nil
+	}
+	out := make(KeyedInstructions, 0, len(k))
+	index := map[string]int{}
+	for _, instruction := range k {
+		if at, seen := index[instruction.Key]; seen {
+			out[at].Content = instruction.Content
+			continue
+		}
+		index[instruction.Key] = len(out)
+		out = append(out, instruction)
+	}
+	return out
+}
 
 // Option sets an argument of New, the keyword argument of Python's Agent of the same name.
 type Option func(*agentConfig) error
 
 type agentConfig struct {
 	agent           *Agent
-	keyed           map[string]string
-	keyedOrder      []string
+	keyed           KeyedInstructions
 	keyedSet        bool
 	toolsSet        bool
 	environmentSet  bool
@@ -112,26 +187,19 @@ func WithInstructions(instructions string) Option {
 // "core." or "core:".
 func WithKeyedInstruction(key, content string) Option {
 	return func(c *agentConfig) error {
-		if c.keyed == nil {
-			c.keyed = map[string]string{}
-		}
-		if _, ok := c.keyed[key]; !ok {
-			c.keyedOrder = append(c.keyedOrder, key)
-		}
-		c.keyed[key] = content
+		c.keyed = append(c.keyed, KeyedInstruction{Key: key, Content: content}).deduplicated()
 		c.keyedSet = true
 		return nil
 	}
 }
 
-// WithKeyedInstructions replaces the keyed instructions with instructions, in key order.
-func WithKeyedInstructions(instructions map[string]string) Option {
+// WithKeyedInstructions replaces the keyed instructions with instructions, delivered in their order (Python
+// keyed_instructions=, whose dict keeps its order). A key given twice keeps its first place and its last text.
+func WithKeyedInstructions(instructions KeyedInstructions) Option {
 	return func(c *agentConfig) error {
-		c.keyed = map[string]string{}
-		c.keyedOrder = nil
-		for _, key := range sortedKeys(instructions) {
-			c.keyed[key] = instructions[key]
-			c.keyedOrder = append(c.keyedOrder, key)
+		c.keyed = slices.Clone(instructions).deduplicated()
+		if c.keyed == nil {
+			c.keyed = KeyedInstructions{}
 		}
 		c.keyedSet = true
 		return nil
@@ -464,9 +532,7 @@ func (a *Agent) validate(c *agentConfig) error {
 		if err := checkKeyedInstructions(c.keyed, label); err != nil {
 			return err
 		}
-		for _, key := range c.keyedOrder {
-			a.keyedInstructions = append(a.keyedInstructions, keyedInstruction{key, c.keyed[key]})
-		}
+		a.keyedInstructions = c.keyed
 	}
 	if c.providerArg != nil {
 		if a.completion != nil {
@@ -675,11 +741,12 @@ func (a *Agent) checkAgent() error {
 
 var instructionsKey = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
 
-// checkKeyedInstructions refuses each key or text a session refuses, as Python's _checked_keyed_instructions.
-func checkKeyedInstructions(instructions map[string]string, owner string) error {
+// checkKeyedInstructions refuses each key or text a session refuses, in order, as Python's
+// _checked_keyed_instructions.
+func checkKeyedInstructions(instructions KeyedInstructions, owner string) error {
 	var issues []string
-	for _, key := range sortedKeys(instructions) {
-		content := instructions[key]
+	for _, instruction := range instructions {
+		key, content := instruction.Key, instruction.Content
 		switch {
 		case key == "":
 			issues = append(issues, fmt.Sprintf("%s: key: String should have at least 1 character", pyRepr(key)))
@@ -720,13 +787,12 @@ func (a *Agent) Instructions() *string { return clonePointer(a.instructions) }
 
 // KeyedInstructions are the instructions a root session starts with, by key, and the keys in delivery order.
 func (a *Agent) KeyedInstructions() (map[string]string, []string) {
-	values := make(map[string]string, len(a.keyedInstructions))
-	order := make([]string, len(a.keyedInstructions))
-	for i, instruction := range a.keyedInstructions {
-		values[instruction.key] = instruction.content
-		order[i] = instruction.key
-	}
-	return values, order
+	return a.keyedInstructions.Map(), a.keyedInstructions.Keys()
+}
+
+// OrderedKeyedInstructions are the instructions a root session starts with, in delivery order.
+func (a *Agent) OrderedKeyedInstructions() KeyedInstructions {
+	return slices.Clone(a.keyedInstructions)
 }
 
 // Provider is the built-in provider; it is "mistral" unless set, and meaningless with a Completion.
