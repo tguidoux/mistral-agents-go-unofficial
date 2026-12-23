@@ -15,4 +15,7 @@ go run ./examples/structured-output
 | `tools` | A tool the model calls, with its schema built from a Go struct |
 | `structured-output` | `agents.RunAs[T]`: the answer decoded into a struct |
 
+When a turn does not end with an answer, each example exits with the reason: the failure's message and code, the
+interruption's cause, or the stop reason (`examples/internal/outcome`).
+
 `examples/tests` runs the same code against `agents/testing.ScriptedModel`, without a model or network.

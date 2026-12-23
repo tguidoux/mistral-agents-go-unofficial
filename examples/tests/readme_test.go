@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistralai-agents-go/examples/internal/outcome"
 )
 
 type weatherIn struct {
@@ -69,4 +70,21 @@ func TestReadmeStructuredOutput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, person{Name: "Ada Lovelace", Age: 36}, who)
 	require.NoError(t, model.AssertConsumed())
+}
+
+// TestOutcomeExplainsAFailedTurn checks the examples print why a turn did not answer, not only its type.
+func TestOutcomeExplainsAFailedTurn(t *testing.T) {
+	code := "model_error"
+	err := outcome.Check(agents.Failed{
+		TurnRecord: agents.TurnRecord{TurnID: "t1"},
+		Error:      agents.ProtocolError{Message: "the provider refused the request", Code: &code},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the provider refused the request")
+	assert.Contains(t, err.Error(), "model_error")
+
+	assert.ErrorContains(t, outcome.Check(agents.Interrupted{Cause: "user"}), "interrupted: user")
+	stop := agents.StopIterationLimit
+	assert.ErrorContains(t, outcome.Check(agents.Completed{StopReason: &stop}), "iteration_limit")
+	assert.NoError(t, outcome.Check(agents.Completed{}))
 }

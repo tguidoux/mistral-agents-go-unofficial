@@ -5,7 +5,10 @@ mag_go_library(
     srcs = ["main.go"],
     importpath = "github.com/tguidoux/mistralai-agents-go/examples/hello-world",
     visibility = ["//visibility:private"],
-    deps = ["//agents:go_default_library"],
+    deps = [
+        "//agents:go_default_library",
+        "//examples/internal/outcome:go_default_library",
+    ],
 )
 
 mag_go_binary(

@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/examples/internal/outcome"
 )
 
 type person struct {
@@ -19,8 +20,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	who, _, err := agents.RunAs[person](context.Background(), agent, agents.UserText("Ada Lovelace, in a struct."))
+	who, state, err := agents.RunAs[person](context.Background(), agent, agents.UserText("Ada Lovelace, in a struct."))
 	if err != nil {
+		// A turn that did not complete says why better than RunAs's error, which only names the state.
+		if reason := outcome.Check(state); state != nil && reason != nil {
+			log.Fatal(reason)
+		}
 		log.Fatal(err)
 	}
 	fmt.Printf("%+v\n", who)

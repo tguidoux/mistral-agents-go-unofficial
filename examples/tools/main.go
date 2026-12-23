@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/examples/internal/outcome"
 )
 
 type weatherIn struct {
@@ -26,6 +27,9 @@ func main() {
 	}
 	state, err := agent.Run(context.Background(), agents.UserText("What's the weather in Paris?"))
 	if err != nil {
+		log.Fatal(err)
+	}
+	if err := outcome.Check(state); err != nil {
 		log.Fatal(err)
 	}
 	if text := state.Record().Text; text != nil {

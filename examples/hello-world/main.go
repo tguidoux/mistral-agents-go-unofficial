@@ -7,6 +7,7 @@ import (
 	"log"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/examples/internal/outcome"
 )
 
 func main() {
@@ -16,6 +17,9 @@ func main() {
 	}
 	state, err := agent.Run(context.Background(), agents.UserText("Say hello"))
 	if err != nil {
+		log.Fatal(err)
+	}
+	if err := outcome.Check(state); err != nil {
 		log.Fatal(err)
 	}
 	if text := state.Record().Text; text != nil {
