@@ -41,14 +41,15 @@ type AgentSettings struct {
 // SkillsMaxCount is the most skills settings may list.
 const SkillsMaxCount = 64
 
-// UnmarshalJSON reads the unions by their kind.
+// UnmarshalJSON reads the unions by their kind. A field the settings do not have fails, as in Python
+// (extra="forbid"); a union member of a kind this SDK version does not know keeps every field.
 func (s *AgentSettings) UnmarshalJSON(data []byte) error {
 	type plain AgentSettings
 	var decoded struct {
 		plain
 		Environment json.RawMessage `json:"environment"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := decodeStrict(data, &decoded); err != nil {
 		return err
 	}
 	*s = AgentSettings(decoded.plain)
@@ -382,11 +383,14 @@ func DecodeSandboxSettings(data []byte) (SandboxSettings, error) {
 	}
 	switch tag {
 	case "none":
+		if err := decodeStrict(data, &struct{}{}, "kind"); err != nil {
+			return nil, err
+		}
 		return &NoSandboxSettings{}, nil
 	case "bashkit":
-		return decodeAs[BashkitSandboxSettings](data)
+		return decodeStrictAs[BashkitSandboxSettings](data, "kind")
 	case "mistral":
-		return decodeAs[MistralSandboxSettings](data)
+		return decodeStrictAs[MistralSandboxSettings](data, "kind")
 	}
 	unknown, err := decodeUnknownKind(data, tag)
 	if err != nil {
@@ -585,7 +589,7 @@ func (g *SessionGitProviderIntegration) UnmarshalJSON(data []byte) error {
 		plain
 		Resources json.RawMessage `json:"resources"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := decodeStrict(data, &decoded, "kind"); err != nil {
 		return err
 	}
 	*g = SessionGitProviderIntegration(decoded.plain)
@@ -597,7 +601,7 @@ func (g *SessionGitProviderIntegration) UnmarshalJSON(data []byte) error {
 		g.AllResources = true
 		return nil
 	}
-	return json.Unmarshal(decoded.Resources, &g.Resources)
+	return decodeStrict(decoded.Resources, &g.Resources)
 }
 
 // MarshalJSON writes the binding with its "kind".
@@ -631,12 +635,15 @@ func DecodeHeaderBindingSettings(data []byte) (SandboxHeaderBindingSettings, err
 	}
 	switch tag {
 	case "header_binding":
-		return decodeAs[HeaderBindingSettings](data)
+		return decodeStrictAs[HeaderBindingSettings](data, "kind")
 	case "git_provider":
-		return decodeAs[SessionGitProviderIntegration](data)
+		return decodeStrictAs[SessionGitProviderIntegration](data, "kind")
 	case "mistral_api":
-		return decodeAs[SessionMistralApiBinding](data)
+		return decodeStrictAs[SessionMistralApiBinding](data, "kind")
 	case "workspace_header_bindings":
+		if err := decodeStrict(data, &struct{}{}, "kind"); err != nil {
+			return nil, err
+		}
 		return &SessionWorkspaceHeaderBindings{}, nil
 	}
 	unknown, err := decodeUnknownKind(data, tag)
@@ -724,7 +731,7 @@ func (c *ConnectorSettings) MarshalJSON() ([]byte, error) {
 func (c *ConnectorSettings) UnmarshalJSON(data []byte) error {
 	type plain ConnectorSettings
 	decoded := plain{RunAs: ConnectorRunAsAuto, AutoAuth: true}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := decodeStrict(data, &decoded, "kind"); err != nil {
 		return err
 	}
 	*c = ConnectorSettings(decoded)
@@ -745,7 +752,7 @@ func (a *AllConnectorsSettings) MarshalJSON() ([]byte, error) {
 func (a *AllConnectorsSettings) UnmarshalJSON(data []byte) error {
 	type plain AllConnectorsSettings
 	decoded := plain{AutoAuth: true}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := decodeStrict(data, &decoded, "kind"); err != nil {
 		return err
 	}
 	*a = AllConnectorsSettings(decoded)
@@ -768,9 +775,9 @@ func DecodeConnectorEntry(data []byte) (ConnectorEntry, error) {
 	}
 	switch tag {
 	case "connector":
-		return decodeAs[ConnectorSettings](data)
+		return decodeStrictAs[ConnectorSettings](data)
 	case "all_connectors":
-		return decodeAs[AllConnectorsSettings](data)
+		return decodeStrictAs[AllConnectorsSettings](data)
 	}
 	unknown, err := decodeUnknownKind(data, tag)
 	if err != nil {
@@ -883,10 +890,13 @@ func DecodeSkillEntry(data []byte) (SkillEntry, error) {
 	}
 	switch tag {
 	case "local_skill_bundle":
-		return decodeAs[LocalSkillBundleSettings](data)
+		return decodeStrictAs[LocalSkillBundleSettings](data, "kind")
 	case "registry_skill":
-		return decodeAs[RegistrySkillSettings](data)
+		return decodeStrictAs[RegistrySkillSettings](data, "kind")
 	case "all_registry_skills":
+		if err := decodeStrict(data, &struct{}{}, "kind"); err != nil {
+			return nil, err
+		}
 		return &AllRegistrySkillsSettings{}, nil
 	}
 	unknown, err := decodeUnknownKind(data, tag)

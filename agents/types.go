@@ -130,6 +130,13 @@ type BashTimeout struct {
 	MaxSeconds     int64 `json:"max_seconds"`
 }
 
+// UnmarshalJSON reads the timeout and ignores a field it does not have, as Python's BashTimeout does, inside
+// settings that refuse one.
+func (b *BashTimeout) UnmarshalJSON(data []byte) error {
+	type plain BashTimeout
+	return json.Unmarshal(data, (*plain)(b))
+}
+
 const maxSafeInteger = 9007199254740991
 
 // Validate checks the timeouts as Python's BashTimeout model does.
@@ -193,7 +200,7 @@ func (p *ProgrammaticToolCalling) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	config := ProgrammaticToolCallingConfig{Sleep: true}
-	if err := json.Unmarshal(data, &config); err != nil {
+	if err := decodeStrict(data, &config); err != nil {
 		return fmt.Errorf("programmatic_tool_calling takes a bool or an object: %w", err)
 	}
 	*p = ProgrammaticToolCalling{Enabled: true, Config: &config}

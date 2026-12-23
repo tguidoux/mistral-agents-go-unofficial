@@ -3,7 +3,10 @@ package agents
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"regexp"
 )
 
 // The SDK's unions (content blocks, entries, events, turn states, settings, ...) are sealed interfaces. On the wire
@@ -67,6 +70,52 @@ func decodeAs[T any](data []byte) (*T, error) {
 		return nil, err
 	}
 	return value, nil
+}
+
+// decodeStrict decodes data into v and refuses a field v does not have, as Python's settings models
+// (extra="forbid") do: settings must never run with part of them dropped. The keys of ignore, such as a union's
+// "kind", are dropped first. A nested value with its own UnmarshalJSON must be strict itself.
+func decodeStrict(data []byte, v any, ignore ...string) error {
+	if len(ignore) > 0 && string(bytes.TrimSpace(data)) != "null" {
+		fields, err := rawObject(data)
+		if err != nil {
+			return err
+		}
+		for _, key := range ignore {
+			delete(fields, key)
+		}
+		if data, err = json.Marshal(fields); err != nil {
+			return err
+		}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
+		return extraInputsError(err)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("invalid character after top-level value")
+	}
+	return nil
+}
+
+// decodeStrictAs decodes data into a new T as decodeStrict does.
+func decodeStrictAs[T any](data []byte, ignore ...string) (*T, error) {
+	value := new(T)
+	if err := decodeStrict(data, value, ignore...); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+var unknownFieldError = regexp.MustCompile(`^json: unknown field "(.*)"$`)
+
+// extraInputsError words encoding/json's unknown field error as Python's.
+func extraInputsError(err error) error {
+	if match := unknownFieldError.FindStringSubmatch(err.Error()); match != nil {
+		return sdkErrorf("%s: Extra inputs are not permitted", match[1])
+	}
+	return err
 }
 
 // decodeList decodes a JSON array with decode, element by element.

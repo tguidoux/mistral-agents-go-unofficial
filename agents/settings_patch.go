@@ -218,13 +218,13 @@ func (p SessionAgentSettingsPatch) Validate() error {
 	return nil
 }
 
-// UnmarshalJSON refuses null, which a patch cannot set.
+// UnmarshalJSON refuses null, which a patch cannot set, and a field the patch does not have.
 func (p *SessionAgentSettingsPatch) UnmarshalJSON(data []byte) error {
 	if err := refuseNulls(data); err != nil {
 		return err
 	}
 	type plain SessionAgentSettingsPatch
-	return json.Unmarshal(data, (*plain)(p))
+	return decodeStrict(data, (*plain)(p))
 }
 
 func refuseNulls(data []byte) error {
@@ -277,7 +277,7 @@ type EnvironmentPatch interface{ environmentPatch() }
 func (*SandboxSettingsPatch) environmentPatch()   {}
 func (*UnknownSandboxSettings) environmentPatch() {}
 
-// UnmarshalJSON refuses null, and reads the environment by its kind.
+// UnmarshalJSON refuses null and a field the patch does not have, and reads the environment by its kind.
 func (p *AgentSettingsPatch) UnmarshalJSON(data []byte) error {
 	if err := refuseNulls(data); err != nil {
 		return err
@@ -287,7 +287,7 @@ func (p *AgentSettingsPatch) UnmarshalJSON(data []byte) error {
 		plain
 		Environment json.RawMessage `json:"environment"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := decodeStrict(data, &decoded); err != nil {
 		return err
 	}
 	*p = AgentSettingsPatch(decoded.plain)
@@ -314,7 +314,7 @@ func decodeEnvironmentPatch(data []byte) (EnvironmentPatch, error) {
 		}
 		return &UnknownSandboxSettings{Kind: unknown.Kind, Raw: unknown.Raw}, nil
 	}
-	return decodeAs[SandboxSettingsPatch](data)
+	return decodeStrictAs[SandboxSettingsPatch](data)
 }
 
 // Validate checks the patch as Python's model does.
@@ -375,6 +375,74 @@ func (p AgentSettingsPatch) Validate() error {
 	return nil
 }
 
+// The settings only the agent's code sets (Python _AGENT_ONLY_SETTINGS, _NOT_YET_SESSION_SETTINGS,
+// _AGENT_ONLY_SANDBOX_SETTINGS and _AGENT_ONLY_BINDING_KINDS).
+var (
+	agentOnlySettings        = []string{"permission_mode", "permission_policy", "provider", "tool_errors"}
+	notYetSessionSettings    = []string{"mcps"}
+	agentOnlySandboxSettings = []string{"access", "docker_daemon_enabled", "docker_daemon_network_mode", "egress",
+		"enable_mesh", "image", "instance_id", "network", "pre_provisioned_sandbox_id", "privileged", "setup_script"}
+	agentOnlyBindingKinds = []string{"header_binding"}
+)
+
+// SessionRefusedSettings says why a Session's agent settings, the JSON object data, name a setting only the agent's
+// code sets: one reason for each such setting, or none (Python session_refused_settings). A sandbox of a kind this
+// SDK version does not know has its own rules, which what applies it checks.
+func SessionRefusedSettings(data json.RawMessage) []string {
+	fields, err := rawObject(data)
+	if err != nil {
+		return nil
+	}
+	var issues []string
+	for _, name := range agentOnlySettings {
+		if _, ok := fields[name]; ok {
+			issues = append(issues, name+" is set by the agent's code, not by a Session")
+		}
+	}
+	for _, name := range notYetSessionSettings {
+		if _, ok := fields[name]; ok {
+			issues = append(issues, name+" cannot be changed by a Session yet")
+		}
+	}
+	environment, err := rawObject(fields["environment"])
+	if err != nil || environment == nil || !knownOrNoSandboxKind(environment["kind"]) {
+		return issues
+	}
+	for _, name := range agentOnlySandboxSettings {
+		if _, ok := environment[name]; ok {
+			issues = append(issues, "environment."+name+" is set by the agent's code, not by a Session")
+		}
+	}
+	var bindings []map[string]json.RawMessage
+	if json.Unmarshal(environment["header_bindings"], &bindings) != nil {
+		return issues
+	}
+	for _, kind := range agentOnlyBindingKinds {
+		for _, binding := range bindings {
+			var named string
+			if json.Unmarshal(binding["kind"], &named) == nil && named == kind {
+				issues = append(issues, fmt.Sprintf("environment.header_bindings: a %s binds a secret, which only "+
+					"the agent's code does", kind))
+				break
+			}
+		}
+	}
+	return issues
+}
+
+// knownOrNoSandboxKind reports whether a patch's environment kind is absent or not one this SDK version leaves to
+// a newer one: no kind, a known kind, or a kind that is not a string.
+func knownOrNoSandboxKind(raw json.RawMessage) bool {
+	if raw == nil || string(raw) == "null" {
+		return true
+	}
+	var kind string
+	if json.Unmarshal(raw, &kind) != nil {
+		return true
+	}
+	return slices.Contains([]string{"none", "bashkit", "mistral"}, kind)
+}
+
 // SessionAgentCustomization is what a Session's starter changes of the agent: a SessionAgentSettingsPatch plus
 // instructions added after the agent's own.
 type SessionAgentCustomization struct {
@@ -382,8 +450,45 @@ type SessionAgentCustomization struct {
 	AdditionalInstructions string `json:"additional_instructions,omitempty"`
 }
 
-// Validate checks the customization as Python's model does: the patch, and the limits of a Session.
+// UnmarshalJSON reads the customization, refusing what SessionRefusedSettings refuses with its reasons, a field
+// it does not have, and null.
+func (c *SessionAgentCustomization) UnmarshalJSON(data []byte) error {
+	if issues := SessionRefusedSettings(data); len(issues) > 0 {
+		return NewSdkError(strings.Join(issues, "; "))
+	}
+	fields, err := rawObject(data)
+	if err != nil {
+		return err
+	}
+	var additional string
+	if raw, ok := fields["additional_instructions"]; ok {
+		if err := json.Unmarshal(raw, &additional); err != nil || string(raw) == "null" {
+			return NewSdkError("additional_instructions: Input should be a valid string")
+		}
+		delete(fields, "additional_instructions")
+	}
+	rest, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	var patch SessionAgentSettingsPatch
+	if err := json.Unmarshal(rest, &patch); err != nil {
+		return err
+	}
+	*c = SessionAgentCustomization{SessionAgentSettingsPatch: patch, AdditionalInstructions: additional}
+	return nil
+}
+
+// Validate checks the customization as Python's model does: the settings only the agent's code sets, the patch,
+// and the limits of a Session.
 func (c SessionAgentCustomization) Validate() error {
+	encoded, err := json.Marshal(c.SessionAgentSettingsPatch)
+	if err != nil {
+		return err
+	}
+	if issues := SessionRefusedSettings(encoded); len(issues) > 0 {
+		return NewSdkError(strings.Join(issues, "; "))
+	}
 	if len([]rune(c.AdditionalInstructions)) > SessionAdditionalInstructionsMaxLength {
 		return sdkErrorf("additional_instructions: String should have at most %d characters",
 			SessionAdditionalInstructionsMaxLength)
@@ -393,12 +498,6 @@ func (c SessionAgentCustomization) Validate() error {
 	}
 	var issues []string
 	if c.Environment != nil {
-		for _, binding := range c.Environment.HeaderBindings {
-			if _, ok := binding.(*HeaderBindingSettings); ok {
-				issues = append(issues, "environment.header_bindings: a header_binding binds a secret, which only "+
-					"the agent's code does")
-			}
-		}
 		if c.Environment.BlockPrivateIPs != nil && !*c.Environment.BlockPrivateIPs {
 			issues = append(issues, "environment.block_private_ips cannot be turned off by a Session")
 		}
