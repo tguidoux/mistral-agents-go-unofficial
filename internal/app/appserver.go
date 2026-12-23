@@ -532,12 +532,17 @@ func ServeApp(ctx context.Context, agent *agents.Agent, socketPath, environmentS
 	if err := removeStaleSocket(socketPath); err != nil {
 		return err
 	}
-	_ = os.MkdirAll(filepath.Dir(socketPath), 0o700)
-	listener, err := net.Listen("unix", socketPath)
+	if err := os.MkdirAll(filepath.Dir(socketPath), 0o700); err != nil {
+		return fmt.Errorf("cannot create the folder of %s: %w", socketPath, err)
+	}
+	listener, err := listenPrivate(socketPath)
 	if err != nil {
 		return fmt.Errorf("another server may be listening on %s; choose another --session-socket path: %w", socketPath, err)
 	}
-	_ = os.Chmod(socketPath, 0o600)
+	if err := os.Chmod(socketPath, 0o600); err != nil {
+		_ = listener.Close()
+		return fmt.Errorf("cannot restrict %s to its owner: %w", socketPath, err)
+	}
 	identity, _ := socketIdentity(socketPath)
 	serveCtx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup

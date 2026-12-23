@@ -21,6 +21,8 @@ mag_go_library(
         "shutdown.go",
         "socket_identity_other.go",
         "socket_identity_unix.go",
+        "socket_listen_other.go",
+        "socket_listen_unix.go",
         "transport.go",
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/app",

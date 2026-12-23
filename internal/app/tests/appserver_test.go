@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -175,4 +176,14 @@ func TestAppServerRefusesAPathThatIsNotASocket(t *testing.T) {
 	err := app.ServeApp(context.Background(), scriptedAgent(t), path, "", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is not a Unix socket")
+}
+
+func TestAppServerSocketIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permissions")
+	}
+	path := serveApp(t, scriptedAgent(t))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
