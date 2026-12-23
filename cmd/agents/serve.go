@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
+	worker "github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
 )
 
 // noDefaultHelp is shared by `agents serve` and `agents deploy`, so their public option cannot drift apart.

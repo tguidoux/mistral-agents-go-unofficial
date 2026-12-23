@@ -1,7 +1,8 @@
-// Package worker is the seam between the `agents` CLI and the Temporal worker (Python sdk.app.worker): the CLI's
-// hidden `run-worker` and `run-shared-worker` commands, and `agents serve`, call the entry point the worker
-// registers here. Until a worker is registered, they say it is not available.
-package worker
+// Package workerrunner is the seam between the `agents` CLI and the Temporal worker (Python sdk.app.worker): the
+// CLI's hidden `run-worker` and `run-shared-worker` commands, and `agents serve`, call the worker's entry point
+// through it. The worker package (internal/app/worker) provides `Run(ctx, Options)`; a build that links the two
+// registers it here with Register. Until one is registered, the commands say the worker is not available.
+package workerrunner
 
 import (
 	"context"

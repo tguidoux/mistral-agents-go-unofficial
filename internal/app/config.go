@@ -28,6 +28,15 @@ type Env map[string]string
 // ProcessEnv is the process's environment.
 func ProcessEnv() Env { return nil }
 
+// lookup is os.LookupEnv on the environment.
+func (e Env) lookup(name string) (string, bool) {
+	if e == nil {
+		return os.LookupEnv(name)
+	}
+	value, ok := e[name]
+	return value, ok
+}
+
 func (e Env) get(name string) string {
 	if e == nil {
 		return os.Getenv(name)
@@ -126,8 +135,8 @@ type ControlPlaneSettings struct {
 // LoadControlPlaneSettings reads the settings from the environment, or a SettingsError naming what to set.
 func LoadControlPlaneSettings(env Env) (*ControlPlaneSettings, error) {
 	settings := &ControlPlaneSettings{CodeVersion: strings.TrimSpace(env.get("AGENTS_SDK_CODE_VERSION"))}
-	if configured := strings.TrimSpace(env.get("AGENTS_SDK_DEPLOY_CONTROL_PLANE_URL")); configured != "" {
-		settings.DeployControlPlaneURL = configured
+	if _, set := env.lookup("AGENTS_SDK_DEPLOY_CONTROL_PLANE_URL"); set {
+		settings.DeployControlPlaneURL = strings.TrimSpace(env.get("AGENTS_SDK_DEPLOY_CONTROL_PLANE_URL"))
 	} else {
 		settings.DeployControlPlaneURL = MistralAPIRoot(env) + "/v2/agents"
 	}

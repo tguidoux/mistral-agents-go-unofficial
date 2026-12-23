@@ -173,6 +173,9 @@ func RunTurn(ctx context.Context, session *agents.Session, text string, output C
 			stream.added(e.Entry)
 		case agents.EntryCompleted:
 			stream.completed(e.Entry)
+		case agents.TextDelta:
+			// The reply as it streams: each delta appends to the entry it belongs to.
+			stream.delta(e.EntryID, e.Text)
 		case agents.CallbackOpened:
 			stream.close()
 			if approval, ok := e.Callback.(agents.OpenApproval); ok {
@@ -287,6 +290,19 @@ func (s *replyStream) completed(entry agents.Entry) {
 		}
 		s.output.ToolResult(name, errText)
 	}
+}
+
+// delta appends streamed text to the entry it belongs to.
+func (s *replyStream) delta(id, text string) {
+	if s.printed == nil {
+		s.printed = map[string]string{}
+	}
+	if s.open != "" && s.open != id {
+		s.endReply()
+	}
+	s.open = id
+	s.output.Reply(TerminalSafeKeepNewlines(text))
+	s.printed[id] += text
 }
 
 func (s *replyStream) show(id, text string) {

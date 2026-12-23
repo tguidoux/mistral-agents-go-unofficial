@@ -1,0 +1,17 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_test")
+
+mag_go_test(
+    name = "go_default_test",
+    srcs = ["cli_test.go"],
+    # keep
+    data = ["//cmd/agents"],
+    # keep
+    env = {"AGENTS_CLI_BINARY": "$(rootpath //cmd/agents)"},
+    deps = [
+        "//agents:go_default_library",
+        "//internal/agentsclient:go_default_library",
+        "//internal/app/initcmd:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

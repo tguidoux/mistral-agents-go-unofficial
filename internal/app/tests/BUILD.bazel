@@ -1,0 +1,24 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_test")
+
+mag_go_test(
+    name = "go_default_test",
+    srcs = [
+        "appserver_test.go",
+        "chat_helpers_test.go",
+        "chat_test.go",
+        "config_test.go",
+        "controlplane_test.go",
+        "deploy_test.go",
+        "loader_test.go",
+        "unix_test.go",
+    ],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/testing:go_default_library",
+        "//internal/agentsclient:go_default_library",
+        "//internal/app:go_default_library",
+        "//internal/transport/socket:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

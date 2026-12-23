@@ -74,9 +74,17 @@ func CheckFolder(folder string) error {
 // SDKVersion is the released SDK version the project pins: the one running init.
 func SDKVersion() string { return agents.Version }
 
-// GoMod is the project's go.mod.
-func GoMod(name, sdk string) string {
-	return fmt.Sprintf("module %s\n\ngo 1.26\n\nrequire %s v%s\n", name, Distribution, sdk)
+// LocalPathEnv names a checkout of the SDK a new project builds against instead of the released module: a
+// development aid, as `uv`'s sources are for a Python project.
+const LocalPathEnv = "AGENTS_SDK_LOCAL_PATH"
+
+// GoMod is the project's go.mod. With AGENTS_SDK_LOCAL_PATH set, it replaces the SDK with that checkout.
+func GoMod(name, sdk, localPath string) string {
+	goMod := fmt.Sprintf("module %s\n\ngo 1.26\n\nrequire %s v%s\n", name, Distribution, sdk)
+	if localPath != "" {
+		goMod += fmt.Sprintf("\nreplace %s => %s\n", Distribution, localPath)
+	}
+	return goMod
 }
 
 // MainGo is the project's main.go: an agent with one tool, served to the CLI.
@@ -143,7 +151,7 @@ Connector must be enabled on your Mistral account in Studio.
 // Write writes the project's files in folder, which CheckFolder accepted, and returns their names.
 func Write(folder, name, sdk, model string) ([]string, error) {
 	files := map[string]string{
-		"go.mod":     GoMod(name, sdk),
+		"go.mod":     GoMod(name, sdk, os.Getenv(LocalPathEnv)),
 		"main.go":    MainGo(name, model),
 		".gitignore": Gitignore,
 		"README.md":  Readme(name, "a key from Studio's [API keys](https://console.mistral.ai/api-keys) page"),

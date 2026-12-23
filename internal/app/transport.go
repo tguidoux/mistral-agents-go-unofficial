@@ -265,13 +265,15 @@ func (t *socketTransport) SessionInfo(ctx context.Context, sessionID string) (ag
 		return agents.SessionInfo{}, err
 	}
 	var read struct {
-		State json.RawMessage `json:"state"`
+		State struct {
+			Session json.RawMessage `json:"session"`
+		} `json:"state"`
 	}
 	if err := json.Unmarshal(result, &read); err != nil {
 		return agents.SessionInfo{}, err
 	}
 	var info agents.SessionInfo
-	if err := json.Unmarshal(read.State, &info); err != nil {
+	if err := json.Unmarshal(read.State.Session, &info); err != nil {
 		return agents.SessionInfo{}, err
 	}
 	return info, nil
@@ -347,4 +349,9 @@ func StartProjectServer(ctx context.Context, app *AgentApp) (string, func(), err
 // newSocketTransport returns the transport of the app server at socketPath.
 func newSocketTransport(socketPath string, stop func()) *socketTransport {
 	return &socketTransport{client: socket.New(socketPath, 0), stop: stop}
+}
+
+// NewSocketTransportForTest returns the transport of the app server at socketPath, for tests.
+func NewSocketTransportForTest(socketPath string) agents.Transport {
+	return newSocketTransport(socketPath, nil)
 }

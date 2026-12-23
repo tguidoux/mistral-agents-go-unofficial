@@ -433,14 +433,15 @@ func answerOf(request map[string]json.RawMessage) (any, error) {
 	return nil, &unixjsonrpc.Error{Code: unixjsonrpc.InvalidParams, Message: "a callback result needs an output or an error"}
 }
 
-// sessionState is the SessionState of a session: its info, its history and its turns.
+// sessionState is the SessionState of a session on the wire: its info under "session", its history and its
+// turns.
 func sessionState(info agents.SessionInfo, events []agents.Event, history ...agents.Entry) (map[string]any, error) {
 	encoded, err := json.Marshal(info)
 	if err != nil {
 		return nil, err
 	}
-	var state map[string]any
-	if err := json.Unmarshal(encoded, &state); err != nil {
+	var session map[string]any
+	if err := json.Unmarshal(encoded, &session); err != nil {
 		return nil, err
 	}
 	turns := map[string]any{}
@@ -449,13 +450,12 @@ func sessionState(info agents.SessionInfo, events []agents.Event, history ...age
 			turns[*ended.TurnID] = ended.State
 		}
 	}
-	state["turns"] = turns
 	items := make([]any, 0, len(history))
 	for _, entry := range history {
 		items = append(items, entry)
 	}
-	state["history"] = map[string]any{"items": items}
-	return state, nil
+	return map[string]any{"session": session, "turns": turns,
+		"history": map[string]any{"items": items}}, nil
 }
 
 func entryTurnID(entry agents.Entry) string {

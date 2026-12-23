@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
+	worker "github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
 )
 
 // newRunWorkerCommand is hidden from `agents --help`: the command is the CMD of an `agents deploy` image, not

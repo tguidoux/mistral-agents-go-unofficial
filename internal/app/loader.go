@@ -55,6 +55,8 @@ type Loader struct {
 	GOFLAGS string
 	// BuildCommand, when set, replaces `go build -o <binary> .`: it returns the binary it built.
 	BuildCommand func(ctx context.Context, root string) (string, error)
+	// Describe, when set, replaces the run of the project's binary: it returns what the agent declares.
+	Describe func(ctx context.Context, root string) (*agents.Description, error)
 }
 
 // LoadApp resolves a project directory into the agent the CLI runs.
@@ -72,13 +74,24 @@ func (l *Loader) Load(ctx context.Context, root string) (*AgentApp, error) {
 		return nil, projectError("No agent found in %s. Put one in main.go: build the agent with "+
 			"`agents.New(model, agents.WithName(...))` and end with `agents.Serve(ctx, agent)`.", absPath(root))
 	}
-	binary, err := l.build(ctx, root)
-	if err != nil {
-		return nil, err
-	}
-	description, err := l.describe(ctx, root, binary)
-	if err != nil {
-		return nil, err
+	var binary string
+	var description *agents.Description
+	if l.Describe != nil {
+		var err error
+		description, err = l.Describe(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		built, err := l.build(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		binary = built
+		description, err = l.describe(ctx, root, binary)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if description.Name == "" || description.Name == agents.DefaultAgentName {
 		return nil, missingAgentName(root)

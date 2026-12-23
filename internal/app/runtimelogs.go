@@ -108,23 +108,90 @@ func shlexQuote(s string) string {
 
 // The escape sequences no terminal should receive: colors, OSC (OSC 52 writes the clipboard), DCS/PM/APC strings
 // and cursor movement. Strings run to BEL or ST.
-var terminalEscape = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|[\\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\\\)?|[ -/]*[0-~])?" +
-	"|" + "\\x{009b}" + "[0-?]*[ -/]*[@-~]|[" + "\\x{009d}\\x{0090}\\x{0098}\\x{009e}\\x{009f}" + "][^\x07\x1b" + "\\x{009c}" + "]*(?:\x07|\x1b\\\\|" + "\\x{009c}" + ")?")
+var terminalEscape = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|[\\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\\\)?|[ -/]*[0-~])?")
 
-// The remaining C0/C1 controls (carriage return, backspace, ...) could overwrite what was already printed.
-var controlCharacters = regexp.MustCompile("[\x00-\x08\x0a-\x1f\x7f-" + "\\x{009f}" + "]")
+// The remaining C0 controls (carriage return, backspace, ...) could overwrite what was already printed.
+var controlCharacters = regexp.MustCompile("[\x00-\x08\x0a-\x1f\x7f]")
 
 // The same, keeping line feeds: multi-line text such as an agent's reply.
-var controlCharactersButNewline = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f-" + "\\x{009f}" + "]")
+var controlCharactersButNewline = regexp.MustCompile("[\x00-\x08\x0b-\x1f\x7f]")
 
 // TerminalSafe drops every escape sequence and control character from text read off the network.
 func TerminalSafe(text string) string {
-	return controlCharacters.ReplaceAllString(terminalEscape.ReplaceAllString(text, ""), "")
+	return dropC1(controlCharacters.ReplaceAllString(terminalEscape.ReplaceAllString(text, ""), ""))
 }
 
 // TerminalSafeKeepNewlines is TerminalSafe keeping line feeds.
 func TerminalSafeKeepNewlines(text string) string {
-	return controlCharactersButNewline.ReplaceAllString(terminalEscape.ReplaceAllString(text, ""), "")
+	return dropC1(controlCharactersButNewline.ReplaceAllString(terminalEscape.ReplaceAllString(text, ""), ""))
+}
+
+// dropC1 removes the 8-bit control sequences and the C1 control characters (0x80-0x9F), which reach a terminal
+// as raw bytes of an invalid UTF-8 string: a CSI (0x9B) with its parameters, an OSC (0x9D), a DCS (0x90), an
+// SOS (0x98), a PM (0x9E) or an APC (0x9F) with its string. A byte of that range is only kept as the
+// continuation byte of a valid multibyte sequence.
+func dropC1(text string) string {
+	var out []byte
+	for i := 0; i < len(text); {
+		b := text[i]
+		if b < 0x80 {
+			out = append(out, b)
+			i++
+			continue
+		}
+		width := utf8ByteWidth(b)
+		if width > 1 && i+width <= len(text) && validSequence(text[i:i+width]) {
+			out = append(out, text[i:i+width]...)
+			i += width
+			continue
+		}
+		switch b {
+		case 0x9b:
+			// An 8-bit CSI: parameters, then a final byte.
+			i++
+			for i < len(text) && text[i] >= 0x20 && text[i] <= 0x3f {
+				i++
+			}
+			if i < len(text) && text[i] >= 0x40 && text[i] <= 0x7e {
+				i++
+			}
+		case 0x90, 0x9d, 0x98, 0x9e, 0x9f:
+			// An 8-bit string: it runs to BEL, ST (0x9C) or ESC.
+			i++
+			for i < len(text) && text[i] != 0x07 && text[i] != 0x1b && text[i] != 0x9c {
+				i++
+			}
+			if i < len(text) {
+				i++
+			}
+		default:
+			i++
+		}
+	}
+	return string(out)
+}
+
+// utf8ByteWidth is the length of the UTF-8 sequence a byte starts, or 1 for an invalid one.
+func utf8ByteWidth(b byte) int {
+	switch {
+	case b&0xE0 == 0xC0:
+		return 2
+	case b&0xF0 == 0xE0:
+		return 3
+	case b&0xF8 == 0xF0:
+		return 4
+	}
+	return 1
+}
+
+// validSequence reports whether the bytes are a well-formed UTF-8 sequence.
+func validSequence(bytes string) bool {
+	for i := 1; i < len(bytes); i++ {
+		if bytes[i]&0xC0 != 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // readBody is the text of an answer, made terminal-safe.
