@@ -354,3 +354,42 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `redaction.RegexRedactionPolicy`, `AttributeRedactionPolicy`, `CallbackRedactionPolicy` | same names in `agents/redaction` (`NewRegexRedactionPolicy`, `NewCallbackRedactionPolicy`); `redaction.Policies(...)`, `redaction.WithRedaction(...)` |
 | `redaction.DEFAULT_*`, `EMAIL_PATTERN`, `IPV4_PATTERN`, `CARD_NUMBER_PATTERN` | `redaction.Default*`, `redaction.EmailPattern`, `IPv4Pattern`, `CardNumberPattern` |
 | `run_typescript` (programmatic tool calling) | built in: a tool with the default `agents.ToolAccessProgrammatic` is called from `run_typescript` as `tools.<namespace>.<name>`; `agents.Builtins{ProgrammaticToolCalling: agents.ProgrammaticToolCallingOff()}` turns it off; `agents.WithProgramTimeout(seconds)` and `LocalRuntimeOptions.ProgramTimeoutSeconds` bound each program |
+
+## The app layer and the CLI (`internal/app`, `cmd/agents`)
+
+Python `vibe_agents.sdk.app` and `mistralai.agents._cli*` become `internal/app/...` (the operations) and
+`cmd/agents` (the cobra commands that render them). A Go project exposes its agent to the CLI with
+`agents.Serve(ctx, agent)` (import `agents/serve` for its side effect): the CLI builds the project's binary and
+runs it in the `describe` mode to read what the agent declares (`agents.Describe`), as Python imports `main:agent`.
+
+| Python | Go |
+|--------|----|
+| `loader.load_app(root)` → `AgentApp` | `app.LoadApp(ctx, root)` or `(&app.Loader{...}).Load(ctx, root)` → `*app.AgentApp` (`Name`, `Description`, `Binary`, `Root`) |
+| `loader.declared_session_input_schemas`, `declared_subagent_policy` | read off `agents.Description.Deploy` (`agents.DeployConfiguration`) |
+| `info.render(loaded, errors=, warnings=)` | `app.RenderInfo(loaded, issues, warnings)` |
+| `preflight.load_worker_app(path)` | `app.LoadWorkerApp(ctx, env, path, loader)`; `app.PreflightError{Issues}` |
+| `preflight.sandbox_dependency_issues`, `worker_sandbox_issues`, `mcp_credential_issues` | `app.SandboxDependencyIssues`, `app.WorkerSandboxIssues`, `app.MCPCredentialIssues` |
+| `config.mistral_api_url`, `mistral_api_root`, `is_public_mistral_api`, `other_install_api_root`, `is_managed_worker` | `app.MistralAPIURL`, `app.MistralAPIRoot`, `app.IsPublicMistralAPI`, `app.OtherInstallAPIRoot`, `app.IsManagedWorker` (each takes an `app.Env`, nil for the process's) |
+| `config.load_control_plane_settings`, `load_deploy_settings`, `load_session_client_settings` | `app.LoadControlPlaneSettings`, `app.LoadDeploySettings`, `app.LoadSessionClientSettings` → `*app.ControlPlaneSettings`, `*app.DeploySettings`, `*app.SessionClientSettings`; `app.SettingsError` |
+| `_unused_env.check_environment`, `strict_mode`, `unused_env_messages` | `app.CheckEnvironment(env, warn)`, `app.StrictMode(env)`, `app.UnusedEnvMessages(env, known)`; `app.UnusedEnvironmentError` (`errors.Is(err, app.ErrUnusedEnvironment)`) |
+| `deploy.plan_deploy(path, name=, dockerfile=, secret_bindings=, hardened=, ...)` | `app.PlanDeploy(ctx, path, app.PlanOptions{...})` → `*app.DeployPlan` |
+| `deploy.create_deployment(plan)`, `is_live`, `wait_until_live`, `worker_output`, `worker_logs_command` | `app.CreateDeployment`, `app.IsLive`, `app.WaitForDeploy`, `app.WorkerOutput`, `app.WorkerLogsCommand` |
+| `deploy.resolve_git_context`, `require_committed`, `uncommitted_changes`, `parse_secret_bindings`, `resolve_secret_bindings`, `resolve_hardened` | `app.ResolveGitContext`, `app.RequireCommitted`, `app.UncommittedChanges`, `app.ParseSecretBindings`, `app.ResolveSecretBindings` (the hardened choice is `PlanOptions.Hardened`) |
+| `deploy.DeployError`, `WorkerStartError`, `BuildFilesMissing`, `BuildRequired` | same names (`*app.DeployError`, ...); `app.BuildFilesMissing{Project, Names}` |
+| `deploy_wait.DeployProgress`, `format_elapsed`, `wait_for_deploy`, `wait_until_active` | `app.DeployProgress`, `app.FormatElapsed`, `app.WaitForDeploy`, `app.WaitUntilActive` |
+| `deploy_logs.fetch_worker_output`, `latest_attempt_output` | `app.FetchWorkerOutput`, `app.LatestAttemptOutput` |
+| `dockerfile.generation_issues`, `write`, `missing`, `build_inputs` | `app.GenerationIssues`, `app.WriteBuildFiles`, `app.MissingBuildFiles`, `app.BuildInputs`; `app.DockerfileTemplate`, `app.DefaultDockerfile` |
+| `errors.AgentProjectError`, `missing_agent_file`, `missing_agent_name`, `reserved_agent_name` | `*app.AgentProjectError{Message}`; the loaders return it |
+| `logs.Level`, `parse_level`, `LogLine`, `LogSource`, `resolve`, `read`, `follow`, `logs_command`, `LogsError`, `LogRetentionError` | `app.Level`, `app.ParseLevel`, `app.LogLine` (`IsContinuation`, `IsPlatform`, `ToRecord`), `app.LogSource`, `app.ResolveLogSource`, `app.ReadLogs`, `app.FollowLogs`, `app.LogsCommandOf`, `*app.LogsError`, `*app.LogRetentionError` |
+| `shutdown.shutdown(name, agent_id=)` → `ShutdownResult` | `app.Shutdown(ctx, env, name, agentID)` → `app.ShutdownResult`; `*app.ShutdownError` |
+| `catalog.list_workspace_agents_from_env`, `list_workspace_agents`, `CatalogError` | `app.ListWorkspaceAgentsFromEnv`, `app.ListWorkspaceAgents`, `*app.CatalogError` |
+| `chat.open_session(agent_name=, path=)`, `run_turn(session, text, output)`, `report_startup_notices`, `require_reachable` | `app.OpenSession(ctx, name, path, env, loader)`, `app.RunTurn(ctx, session, text, output)`, `app.ReportStartupNotices`, `app.RequireReachable` |
+| `chat.ChatOutput` (the terminal side: `_cli_chat._TerminalChat`) | `app.ChatOutput` (`Reply`, `ReplyDone`, `ToolCall`, `ToolPartialResult`, `ToolResult`, `AskApproval`, `Notice`, `TurnFailed`, `TurnCancelled`); the terminal renders it in `cmd/agents/chat.go` |
+| `chat.ApprovalAnswer` (`ONCE`, `SESSION`, `DENY`), `ChatError`, `AgentUnreachableError` | `app.ApprovalOnce`, `app.ApprovalSession`, `app.ApprovalDeny`; `*app.ChatError`, `*app.AgentUnreachableError` |
+| `app_server.run(path, session_socket=, environment_socket=)`, `LocalSessionServer`, `AppServerReady`, `remove_stale_socket` | `app.ServeApp(ctx, agent, sessionSocket, environmentSocket, onReady)`, `app.NewLocalSessionServer`, `app.AppServerReady{Ready, Socket, AgentName, SDKVersion, PID}`; the socket's client is `internal/transport/socket` |
+| `runtime_logs.terminal_safe(text, keep_newlines=)` | `app.TerminalSafe(text)`, `app.TerminalSafeKeepNewlines(text)` |
+| `code_version.code_identity` | `agents.Description.SDKVersion`; the deploy's `DeployPlan.SDKVersion` |
+| `_cli_commands.init` (`project`, `git`, `api_key`, `model`) | `internal/app/initcmd`: `CheckName`, `CheckFolder`, `Write`, `Discard`, `GoMod`, `MainGo`, `Dockerfile`, `Gitignore`, `Readme`, `Context`, `Init`, `GitError`, `CheckedAPIKey`, `WriteEnv`, `OpenStudio`, `ServedModel`, `LoadDotEnv` |
+| `_cli_commands.skills` (`install`, bundled skills) | `internal/app/skills`: `Skills`, `Names`, `Install` (`Added`, `Updated`, `Unchanged`) |
+| `sdk.app.worker.runner` (`run_worker`, `run_shared_worker`, `serve`) | `internal/app/workerrunner`: `RunWorker`, `RunSharedWorker`, `Serve` reach the worker's entry point (`worker.Run(ctx, worker.Options)` in `internal/app/worker`) through `Register`; without one they return `workerrunner.ErrNotAvailable` |
+| `agents` (the typer CLI) | `cmd/agents` (cobra): `init`, `chat`, `info`, `list`, `logs`, `serve`, `app-server`, `deploy`, `shutdown`, `skills add`, and the hidden `run-worker`, `run-shared-worker`; `--env-file` reads a `.env` as `uv run --env-file` does |

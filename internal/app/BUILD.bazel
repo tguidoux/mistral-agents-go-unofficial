@@ -1,0 +1,34 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "appserver.go",
+        "catalog.go",
+        "chat.go",
+        "config.go",
+        "deploy.go",
+        "deploylogs.go",
+        "deploywait.go",
+        "dockerfile.go",
+        "errors.go",
+        "info.go",
+        "loader.go",
+        "logs.go",
+        "preflight.go",
+        "preflight_checks.go",
+        "runtimelogs.go",
+        "shutdown.go",
+        "transport.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/app",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/agentsclient:go_default_library",
+        "//internal/mustunderstand:go_default_library",
+        "//internal/transport/socket:go_default_library",
+        "//internal/transport/unixjsonrpc:go_default_library",
+        "//internal/vibehttp:go_default_library",
+    ],
+)

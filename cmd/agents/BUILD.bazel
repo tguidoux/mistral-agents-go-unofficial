@@ -1,0 +1,38 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_binary", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "appserver.go",
+        "chat.go",
+        "deploy.go",
+        "go.go",
+        "info.go",
+        "init.go",
+        "list.go",
+        "logs.go",
+        "main.go",
+        "serve.go",
+        "shutdown.go",
+        "skills.go",
+        "worker.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/cmd/agents",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/remote:go_default_library",
+        "//internal/agentsclient:go_default_library",
+        "//internal/app:go_default_library",
+        "//internal/app/initcmd:go_default_library",
+        "//internal/app/skills:go_default_library",
+        "//internal/app/workerrunner:go_default_library",
+        "@com_github_spf13_cobra//:go_default_library",
+    ],
+)
+
+mag_go_binary(
+    name = "agents",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)

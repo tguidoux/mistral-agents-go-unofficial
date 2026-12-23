@@ -1,0 +1,160 @@
+// Command agents runs agents defined in Go: the CLI of the Mistral Agents SDK for Go (Python
+// mistralai.agents._cli_app). Each command calls one operation of internal/app, then turns its result into
+// terminal output and its errors into an exit code.
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/tguidoux/mistralai-agents-go/agents"
+	_ "github.com/tguidoux/mistralai-agents-go/agents/remote"
+	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
+	"github.com/tguidoux/mistralai-agents-go/internal/app/skills"
+)
+
+// sessionsDocsURL is where the Session API is documented.
+const sessionsDocsURL = "https://docs.mistral.ai/studio/agents/learn/sessions"
+
+func main() {
+	if err := newRoot().Execute(); err != nil {
+		os.Exit(exitCode(err))
+	}
+}
+
+// exitError carries the exit code of a failed command.
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string { return e.err.Error() }
+func (e *exitError) Unwrap() error { return e.err }
+
+func exit(code int, err error) error { return &exitError{code: code, err: err} }
+
+func exitCode(err error) int {
+	var exitErr *exitError
+	if asExit(err, &exitErr) {
+		return exitErr.code
+	}
+	return 1
+}
+
+func asExit(err error, target **exitError) bool {
+	e, ok := err.(*exitError)
+	if ok {
+		*target = e
+		return true
+	}
+	return false
+}
+
+// fail prints lines to stderr: the first line with text in red, the ones after it in the default color, and
+// returns the exit code 1 (Python _shared.fail).
+func fail(lines ...string) error {
+	errorShown := false
+	for _, line := range lines {
+		isError := !errorShown && line != ""
+		if isError {
+			fmt.Fprintln(os.Stderr, red(line))
+		} else {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		errorShown = errorShown || isError
+	}
+	return exit(1, nil)
+}
+
+func red(text string) string {
+	if !isTerminal(os.Stderr) {
+		return text
+	}
+	return "\x1b[31m" + text + "\x1b[0m"
+}
+
+func isTerminal(file *os.File) bool {
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// canPrompt reports whether the command may ask the user something.
+func canPrompt() bool { return isTerminal(os.Stdin) }
+
+func newRoot() *cobra.Command {
+	root := &cobra.Command{
+		Use:     "agents",
+		Short:   "Run agents defined in Go.",
+		Long:    "Run agents defined in Go.",
+		Version: agents.Version,
+		// A command that fails prints its own message: cobra's would repeat it.
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("env-file") {
+				paths, _ := cmd.Flags().GetStringSlice("env-file")
+				if err := initcmd.LoadDotEnv(paths); err != nil {
+					return fail("Could not read the env file: " + err.Error())
+				}
+			}
+			return nil
+		},
+	}
+	root.SetOut(os.Stdout)
+	root.SetErr(os.Stderr)
+	root.Flags().StringSliceP("env-file", "", nil, "Read KEY=VALUE lines of these files into the environment first.")
+	root.AddCommand(
+		newInitCommand(),
+		newInfoCommand(),
+		newServeCommand(),
+		newAppServerCommand(),
+		newShutdownCommand(),
+		newDeployCommand(),
+		newListCommand(),
+		newLogsCommand(),
+		newChatCommand(),
+		newSkillsCommand(),
+		newRunWorkerCommand(),
+		newRunSharedWorkerCommand(),
+	)
+	return root
+}
+
+// newLoader is the project loader the commands share.
+func newLoader() *app.Loader { return &app.Loader{} }
+
+// prompt asks a question and returns the trimmed answer, or the default.
+func prompt(question, defaultAnswer string) string {
+	if defaultAnswer != "" {
+		fmt.Printf("%s [%s] ", question, defaultAnswer)
+	} else {
+		fmt.Printf("%s ", question)
+	}
+	var answer string
+	_, _ = fmt.Scanln(&answer)
+	if strings.TrimSpace(answer) == "" {
+		return defaultAnswer
+	}
+	return strings.TrimSpace(answer)
+}
+
+// confirm asks a yes/no question.
+func confirm(question string, defaultYes bool) bool {
+	defaultAnswer := "n"
+	if defaultYes {
+		defaultAnswer = "y"
+	}
+	answer := strings.ToLower(prompt(question+" [y/n]", defaultAnswer))
+	return answer == "y" || answer == "yes"
+}
+
+// done prints a step that succeeded.
+func done(message string) { fmt.Printf("✓ %s\n", message) }
+
+// note prints a step to pay attention to.
+func note(message string) { fmt.Printf("! %s\n", message) }
+
+var _ = skills.SkillsDir

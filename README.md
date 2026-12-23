@@ -3,8 +3,8 @@
 Build an agent in Go. Try it on your laptop, with the same model as the Python
 [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) SDK (1.2.1), whose API this module mirrors.
 
-An agent is a model and its instructions, plus the tools, sandboxes, connectors, skills and subagents it can use. In
-this version the agent runs in your process: deploying it (`agents serve`, `agents deploy`) comes in a later release.
+An agent is a model and its instructions, plus the tools, sandboxes, connectors, skills and subagents it can use. Run it
+in your process, chat with it from the `agents` CLI, serve it on your machine, or deploy it.
 
 ## Install
 
@@ -75,6 +75,54 @@ state, _ := overridden.Run(ctx, agents.UserText("Weather in Paris?"))
 // state.(agents.Completed).ToolCalls[0].Name == "client.get_weather"
 _ = model.AssertConsumed()
 ```
+
+## The `agents` CLI
+
+The CLI runs the agent a Go project exposes. End the project's `main.go` with `agents.Serve`, which hands the agent to
+the CLI (import `agents/serve` for its side effect):
+
+```go
+import (
+	"context"
+
+	"github.com/tguidoux/mistralai-agents-go/agents"
+	_ "github.com/tguidoux/mistralai-agents-go/agents/serve" // serves the agent to the agents CLI
+)
+
+func main() {
+	agent, err := agents.New("mistral-large-4", agents.WithName("weather"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := agents.Serve(context.Background(), agent); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Install the CLI and create a project that already follows this layout:
+
+```bash
+go install github.com/tguidoux/mistralai-agents-go/cmd/agents@latest
+agents init weather      # a Go module, main.go, Dockerfile, .env and a first commit
+cd weather
+```
+
+| Command | What it does |
+|---------|--------------|
+| `agents init [NAME]` | Create a project that `agents deploy` deploys in one step: `go.mod`, `main.go`, `Dockerfile`, `.env`, a git repository with a first commit. Asks for the model and the API key. |
+| `agents info [PATH]` | Build the project, read what its agent declares, and show any problem found in it. |
+| `agents chat [NAME]` | Talk to the project's agent in this process, or to a served or deployed agent by name. `-m` sends one message and exits. |
+| `agents serve [PATH]` | Run the agent on your machine, register it in your workspace, and print a link to trigger it. |
+| `agents deploy [PATH]` | Deploy the agent with Studio: the platform builds the commit you pushed. |
+| `agents list` | List this workspace's agents and whether they are running. |
+| `agents logs NAME` | Print a deployed agent's logs (`-f` to follow, `--level`, `--json`). |
+| `agents shutdown [NAME]` | Shut an agent down permanently (`--agent-id` for one version). |
+| `agents app-server [PATH]` | Experimental: serve the agent's Sessions as JSON-RPC on a Unix socket, for another local process. |
+| `agents skills add migrate-1.1` | Install a skill the SDK ships for your coding agent. |
+
+Every command takes `--env-file .env` to read a project's `.env` first, as `uv run --env-file` does for a Python
+project. The settings are the `AGENTS_SDK_*` and `MISTRAL_*` environment variables of the Python SDK.
 
 ## Learn more
 
