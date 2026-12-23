@@ -14,6 +14,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/skills"
+	_ "github.com/tguidoux/mistralai-agents-go/internal/app/workerbridge"
 )
 
 // sessionsDocsURL is where the Session API is documented.

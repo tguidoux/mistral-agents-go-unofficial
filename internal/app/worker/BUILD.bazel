@@ -1,0 +1,36 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "activities.go",
+        "callbacks.go",
+        "channels.go",
+        "controlplane.go",
+        "lifecycle.go",
+        "options.go",
+        "revival.go",
+        "session_limits.go",
+        "start_input.go",
+        "testing.go",
+        "turn_driver.go",
+        "usage_telemetry.go",
+        "user_message.go",
+        "workflow.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/app/worker",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/harness:go_default_library",
+        "//internal/sessionsclient:go_default_library",
+        "//internal/sessionworkflow:go_default_library",
+        "//internal/transport/telemetry:go_default_library",
+        "//internal/vibehttp:go_default_library",
+        "@io_temporal_go_sdk//activity:go_default_library",
+        "@io_temporal_go_sdk//client:go_default_library",
+        "@io_temporal_go_sdk//temporal:go_default_library",
+        "@io_temporal_go_sdk//worker:go_default_library",
+        "@io_temporal_go_sdk//workflow:go_default_library",
+    ],
+)

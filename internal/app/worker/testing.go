@@ -1,0 +1,27 @@
+package worker
+
+import (
+	"go.temporal.io/sdk/workflow"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+)
+
+// Testing seams: the Workflow and the activities under names a test can register on a Temporal test environment.
+
+// SessionWorkflow is the Session Workflow, for a test that registers it under its own name.
+func SessionWorkflow(ctx workflow.Context, params sessionworkflow.SessionWorkflowStartInput) (sessionworkflow.SessionWorkflowOutput, error) {
+	return sessionWorkflow(ctx, params)
+}
+
+// NewActivitiesForTest binds the activities to options for a test environment.
+func NewActivitiesForTest(options Options) *activities { return newActivities(options) }
+
+// RegisterActivitiesForTest registers the activities on a test environment under their wire names.
+func RegisterActivitiesForTest(env ActivityRegistrar, options Options) {
+	RegisterActivities(env, newActivities(options))
+}
+
+// PublicFinalMessage is what a Session that ended says to the people of its channel (Python public_final_message).
+func PublicFinalMessage(reason string, endCause *string) string {
+	return publicFinalMessage(reason, endCause)
+}

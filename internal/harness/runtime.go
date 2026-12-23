@@ -33,6 +33,8 @@ type Runtime struct {
 	approvalTimeout time.Duration
 	// programTimeout bounds each run_typescript program.
 	programTimeout time.Duration
+	// observeModelCall sees each model attempt, or nil.
+	observeModelCall func(ModelCall)
 
 	wg sync.WaitGroup
 }
@@ -50,13 +52,36 @@ type RuntimeOptions struct {
 	ApprovalTimeout time.Duration
 	// ProgramTimeout bounds each run_typescript program; zero for 60 seconds.
 	ProgramTimeout time.Duration
+	// ObserveModelCall sees each model attempt the runtime makes, as it ends; nil observes none. A host that
+	// reports a Session's token usage installs it (the worker's usage telemetry).
+	ObserveModelCall func(ModelCall)
+}
+
+// ModelCall is one model attempt the runtime made (Python ModelAttemptFinished).
+type ModelCall struct {
+	SessionID string
+	TurnID    string
+	// ActionID names the model call.
+	ActionID string
+	Model    string
+	// Purpose is "agent" or "compaction".
+	Purpose string
+	// Status is "success", "error" or "cancelled".
+	Status string
+	// ErrorType is the completion failure's kind, or "".
+	ErrorType string
+	// Duration is how long the attempt took.
+	Duration time.Duration
+	// Usage is what the provider reported; nil when it reported none.
+	Usage *Usage
 }
 
 // NewRuntime returns an empty runtime.
 func NewRuntime(options RuntimeOptions) *Runtime {
 	rt := &Runtime{changed: make(chan struct{}), sessions: map[string]*session{}, startKeys: map[string]string{},
 		journals: options.Journals, eventLogDir: options.EventLogDir, nowFunc: options.Now, idFunc: options.NewID,
-		approvalTimeout: options.ApprovalTimeout, programTimeout: options.ProgramTimeout}
+		approvalTimeout: options.ApprovalTimeout, programTimeout: options.ProgramTimeout,
+		observeModelCall: options.ObserveModelCall}
 	if rt.nowFunc == nil {
 		rt.nowFunc = time.Now
 	}
@@ -70,6 +95,13 @@ func NewRuntime(options RuntimeOptions) *Runtime {
 }
 
 func (rt *Runtime) now() time.Time { return rt.nowFunc() }
+
+// reportModelCall reports one model attempt to the runtime's observer, when it holds one.
+func (rt *Runtime) reportModelCall(call ModelCall) {
+	if rt.observeModelCall != nil {
+		rt.observeModelCall(call)
+	}
+}
 
 func newID() string {
 	var b [16]byte
@@ -192,6 +224,35 @@ func (rt *Runtime) StartSession(params StartParams) (string, string, error) {
 	return s.id, turnID, nil
 }
 
+// ReopenSession restores a Session a host carries across its own runs (the worker's Continue-As-New and a
+// revived run): it opens a Session under sessionID with history as its conversation and no event emitted for
+// it, so the host does not publish the restored entries again. A Session the runtime already holds under
+// sessionID is returned as it is.
+func (rt *Runtime) ReopenSession(sessionID string, cfg *AgentConfig, history []Entry) (string, error) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.closed {
+		return "", &Error{Code: ErrRuntimeClosed, Message: "The local runtime is closed"}
+	}
+	if s, ok := rt.sessions[sessionID]; ok {
+		return s.id, nil
+	}
+	s := rt.newSession(cfg, nil, "/root", "root", 0)
+	delete(rt.sessions, s.id)
+	rt.order = rt.order[:len(rt.order)-1]
+	s.id = sessionID
+	s.rootID = sessionID
+	rt.sessions[sessionID] = s
+	rt.order = append(rt.order, sessionID)
+	for _, entry := range history {
+		entry.ID = rt.idFunc()
+		entry.TurnID = nil
+		s.entries = append(s.entries, entry)
+	}
+	rt.save(s)
+	return s.id, nil
+}
+
 func (rt *Runtime) newSession(cfg *AgentConfig, parent *session, path, name string, depth int) *session {
 	now := rt.now()
 	s := &session{rt: rt, id: rt.idFunc(), cfg: cfg, status: SessionWaiting, createdAt: now, updatedAt: now,
@@ -220,10 +281,16 @@ func (rt *Runtime) newSession(cfg *AgentConfig, parent *session, path, name stri
 // startTurn starts a turn and its loop; the caller holds the lock.
 func (rt *Runtime) startTurn(s *session, message Content, contextInput []Content, kind string, output *OutputType,
 	key string) *turn {
+	return rt.startTurnID(s, rt.idFunc(), message, contextInput, kind, output, key)
+}
+
+// startTurnID is startTurn under a caller-chosen id.
+func (rt *Runtime) startTurnID(s *session, id string, message Content, contextInput []Content, kind string,
+	output *OutputType, key string) *turn {
 	if output == nil {
 		output = s.cfg.OutputType
 	}
-	t := &turn{s: s, id: rt.idFunc(), status: TurnRunning, inputKind: kind, outputType: output, idempotencyKey: key,
+	t := &turn{s: s, id: id, status: TurnRunning, inputKind: kind, outputType: output, idempotencyKey: key,
 		startedAt: rt.now(), done: make(chan struct{})}
 	t.startSeq = s.seq
 	if key != "" {
@@ -261,6 +328,34 @@ func (rt *Runtime) StartTurn(sessionID string, cfg *AgentConfig, message Content
 			Message: fmt.Sprintf("Session %s is running turn %s", s.id, s.activeTurn.id)}
 	}
 	t := rt.startTurn(s, message, nil, "user", output, key)
+	rt.save(s)
+	return t.id, nil
+}
+
+// StartTurnNamed starts a turn under the caller's id, for a host that names the Turn before it runs (the worker's
+// Workflow names it after the command that started it). It refuses a running turn as StartTurn does.
+func (rt *Runtime) StartTurnNamed(sessionID string, cfg *AgentConfig, turnID string, message Content, contextInput []Content,
+	key string, output *OutputType) (string, error) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	s, err := rt.command(sessionID, cfg, "start_turn")
+	if err != nil {
+		return "", err
+	}
+	if key != "" {
+		if id, ok := s.idempotency[key]; ok {
+			return id, nil
+		}
+	}
+	if s.activeTurn != nil {
+		return "", &Error{Code: ErrBusy, SessionID: s.id, ActiveTurnID: s.activeTurn.id,
+			Message: fmt.Sprintf("Session %s is running turn %s", s.id, s.activeTurn.id)}
+	}
+	if s.turnByID(turnID) != nil {
+		return "", &Error{Code: ErrInvalidArgument, SessionID: s.id, TurnID: turnID,
+			Message: fmt.Sprintf("Session %s already has a turn %s", s.id, turnID)}
+	}
+	t := rt.startTurnID(s, turnID, message, contextInput, "user", output, key)
 	rt.save(s)
 	return t.id, nil
 }

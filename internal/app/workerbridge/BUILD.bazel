@@ -1,0 +1,16 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["bridge.go"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/app/workerbridge",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/agentsclient:go_default_library",
+        "//internal/app:go_default_library",
+        "//internal/app/worker:go_default_library",
+        "//internal/app/workerrunner:go_default_library",
+        "//internal/harness:go_default_library",
+    ],
+)

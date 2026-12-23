@@ -393,3 +393,45 @@ runs it in the `describe` mode to read what the agent declares (`agents.Describe
 | `_cli_commands.skills` (`install`, bundled skills) | `internal/app/skills`: `Skills`, `Names`, `Install` (`Added`, `Updated`, `Unchanged`) |
 | `sdk.app.worker.runner` (`run_worker`, `run_shared_worker`, `serve`) | `internal/app/workerrunner`: `RunWorker`, `RunSharedWorker`, `Serve` reach the worker's entry point (`worker.Run(ctx, worker.Options)` in `internal/app/worker`) through `Register`; without one they return `workerrunner.ErrNotAvailable` |
 | `agents` (the typer CLI) | `cmd/agents` (cobra): `init`, `chat`, `info`, `list`, `logs`, `serve`, `app-server`, `deploy`, `shutdown`, `skills add`, and the hidden `run-worker`, `run-shared-worker`; `--env-file` reads a `.env` as `uv run --env-file` does |
+
+## Durable worker (Temporal)
+
+The Session Workflow and its activities, mirroring `mistralai.vibe_agents.session_workflow` and
+`vibe_agents.sdk.app.worker`. The Go harness runs a whole Turn in one activity, so the Workflow drives a Turn
+through a `TurnDriver` (the in-process harness, or a host's own) instead of one activity per model call.
+
+| Python | Go |
+|--------|----|
+| `run_worker(agent, workflow_name=, deployment_name=)`, `serve(app)` | `worker.Run(ctx, worker.Options{...})` (`internal/app/worker`): `Agent`, `WorkflowName`, `DeploymentName`, `TemporalAddress`, `Namespace`, `TaskQueue`, `APIKey`, `AgentsAPIURL`, `Identity`, `OnReady` |
+| `run_shared_worker()` | `worker.Run` with `Options.SharedWorker` and `Options.CompileSharedAgent` (the Workflow `agents_sdk_shared_worker`) |
+| `AppSettings` limits (`DEFAULT_SESSION_LIFETIME_SECONDS`, idle timeout, grace, `max_history_updates`) | `Options.LifetimeLimitSeconds`, `IdleTimeoutSeconds`, `LimitGraceSeconds`, `MaxHistoryUpdates`, `TurnTimeoutSeconds`, `CallbackTimeoutSeconds`; the `Default*` constants |
+| `_UnifiedHarnessControlPlaneWorkflow` | `worker.SessionWorkflow` (registered under the agent's name): the `send_message`, `start_turn`, `steer_turn`, `submit_callback_result`, `upsert_instructions`, `delete_instructions`, `add_session_inbound`, `remove_session_inbound`, `add_session_outbound`, `remove_session_outbound`, `set_session_outbounds` and `deliver_inbound_event` Updates, the `list_session_inbounds` and `list_session_outbounds` queries, and the `submit_command` signal |
+| `session_workflow` wire (commands, verdicts, Update names, Task Protocol history, events, start input and output) | `internal/sessionworkflow` |
+| `WorkflowSessionBinding`, the Runtime's turn driver | `worker.TurnDriver` (`Open`, `StartTurn`, `PollTurn`, `Steer`, `Interrupt`, `Answer`, `UpsertInstructions`, `DeleteInstructions`, `Cancel`, `ReleaseSandbox`, `State`, `Close`); `worker.NewHarnessTurnDriver()` runs the agent in-process |
+| `session_limits.SessionLimitClock`, `session_is_idle`, `SANDBOX_IDLE` | `worker.SessionLimitClock` (`Next`, `SessionWasBusy`, `SandboxIdleActed`), `worker.SessionIsIdle`, `worker.SandboxIdle`; `Options.SandboxReleaseAfterIdleSeconds` |
+| `start_input.read_start_input`, `reject_start_input`, `session_settings` | `worker.ReadStartInput(params, agent, bound)`, `worker.StartInputRefusal`, `worker.RejectStartInput`; a refused start input fails the Session with its failure code |
+| `revival.revived_run`, `HISTORY_NOT_RESTORED` | the Workflow reads `read_session_history` before a revived run opens; `worker.HistoryNotRestored` |
+| `callbacks.WorkflowCallbackStore` | `worker.CallbackStore` (`Open`, `Submit`, `WaitingActionIDs`, `Retire`) |
+| `control_plane` (the Session control-plane procedures) | `worker.ControlPlane` and `worker.NewHTTPControlPlane(baseURL, apiKey, httpClient)`; `worker.EventPublisher`, `worker.SessionsEventPublisher` |
+| `inbound_handlers`, `session_inbound_sender` | `worker.InboundRouter` (`HoldsInbound`, `Receive`) and `worker.InboundSession` (`SendMessage`, `Prompt`, `Context`, `State`); `worker.OutboundSink` for a Session's events. The channels package adapts to them (see below) |
+| `usage_telemetry.ModelUsageSink`, `SessionTelemetrySink`, `worker_usage_telemetry` | `worker.NewUsageTelemetry(tracker, poster, tracer)` (`Options.Telemetry`): one `agents.completion.done` per model attempt and one `agents.turn.done` per Turn |
+| `observability.HarnessTurnObservability`, `studio_tracing` | `telemetry.StudioTracer` (`internal/transport/telemetry`): `telemetry.NewStudioTracer(opts)`, `ConfigureStudio`, `ShutdownStudio` |
+| `transport.telemetry` (`CompletionDone`, `TurnDone`, `CompactionDone`, `InboundEventDone`, `agent_registration_failed`, `telemetry_enabled`) | `internal/transport/telemetry`: the same event types with `.Event()`, `telemetry.AgentRegistrationFailed`, `telemetry.Enabled`, `telemetry.ServerURL` |
+| `transport.datalake` (`track`, `atrack`, `is_otel_enabled`) | `telemetry.Tracker` (`NewTracker`, `Track`), `telemetry.NewOTLPLogExporter`, `telemetry.Poster` (`/v1/datalake/events`), `telemetry.UsageDelivery` (the bounded background queue) |
+| `transport.local_tracing.LocalGenAITracing` | `telemetry.StudioTracer` on a local runtime's Turns (opt in with `Options.Telemetry`) |
+| `listen_mailbox` (the mailbox workflow of a listened agent) | not ported: it needs the channels package's in-process session opener; the seam is `worker.InboundRouter` |
+| `sandbox_lifecycle`, `sandbox_access`, `sandbox_progress`, `model_clients`, `runtime_metrics`, `customer_metadata`, `content_encryption` (worker) | not ported: the Go harness provisions the agent's sandbox through `internal/sandbox` on the tool's first call, and the worker runs no completion gateway identity |
+
+### The channels seam
+
+The channels phase (`agents/experimental/channels`, on its own branch) is not imported by the worker. A host
+adapts it with two small functions:
+
+- an `channels.Inbound` becomes a `worker.InboundRouter`: `HoldsInbound` answers whether the agent declares the
+  id, and `Receive` builds an `InboundContext` whose `Session().SendMessage` calls `InboundSession.SendMessage`,
+  then calls `Inbound.Receive`.
+- an `channels.Outbound` becomes a `worker.OutboundSink`: `OnEvent` decodes the published event and calls the
+  outbound's `OnEvent` / `OnMessage` / `OnDelta`.
+
+Until that adapter exists, a worker with no `InboundRouter` drops every inbound event, and one with no
+`OutboundSink` sends a Session's events to its outbounds nowhere.

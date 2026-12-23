@@ -241,6 +241,9 @@ func (b *replyBuilder) build() Reply {
 	return reply
 }
 
+// usage is what the provider reported of the call so far, or nil.
+func (b *replyBuilder) usage() *Usage { return b.reply.Usage }
+
 // ResponseFormat is the response_format of a provider for an output type (Python build_response_format_payload).
 func ResponseFormat(output *OutputType, provider string) map[string]any {
 	if output == nil {

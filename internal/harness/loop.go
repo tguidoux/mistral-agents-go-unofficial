@@ -289,14 +289,22 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 	request := l.request(PurposeAgent)
 	callCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	started := l.rt.now()
 	timer := time.AfterFunc(firstOutput, func() { cancel(errNoFirstOutput) })
 	defer func() { timer.Stop() }()
 	var builder replyBuilder
 	entryID := ""
 	shown := false
 	turnID := l.t.idPtr()
+	var attemptErr error
+	defer func() {
+		l.rt.reportModelCall(ModelCall{SessionID: l.s.id, TurnID: l.t.id, ActionID: request.ActionID,
+			Model: request.Model, Purpose: request.Purpose, Status: modelCallStatus(ctx, callCtx, attemptErr),
+			ErrorType: modelCallErrorType(attemptErr), Duration: l.rt.now().Sub(started), Usage: builder.usage()})
+	}()
 	for item, err := range l.cfg.Provider.Complete(callCtx, request) {
 		if err != nil {
+			attemptErr = err
 			if cause := context.Cause(callCtx); cause != nil && ctx.Err() == nil &&
 				(errors.Is(cause, errNoFirstOutput) || errors.Is(cause, errStalled)) {
 				return Reply{}, shown, cause
@@ -349,6 +357,30 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 		l.s.emit(turnID, EventEntryCompleted, map[string]any{"entry": entry})
 	}
 	return reply, shown, nil
+}
+
+// modelCallStatus is how a model attempt ended (Python _status of ModelAttemptFinished).
+func modelCallStatus(ctx, callCtx context.Context, err error) string {
+	if err == nil {
+		return "success"
+	}
+	if callCtx.Err() != nil && context.Cause(callCtx) != nil && !errors.Is(context.Cause(callCtx), errNoFirstOutput) &&
+		!errors.Is(context.Cause(callCtx), errStalled) {
+		return "cancelled"
+	}
+	if ctx.Err() != nil {
+		return "cancelled"
+	}
+	return "error"
+}
+
+// modelCallErrorType is the completion failure's kind, or "".
+func modelCallErrorType(err error) string {
+	var failed *CompletionError
+	if errors.As(err, &failed) {
+		return failed.Kind
+	}
+	return ""
 }
 
 // dropShown completes an assistant message whose call failed, with the text it showed.

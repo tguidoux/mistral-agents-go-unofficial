@@ -15,6 +15,30 @@ type SandboxHost interface {
 	Stop(ctx context.Context) error
 }
 
+// SandboxReleaser is a sandbox host a host can free while its Session stays open: the next tool call
+// provisions the sandbox again. A SandboxHost may implement it.
+type SandboxReleaser interface {
+	Release(ctx context.Context) error
+}
+
+// ReleaseSandbox frees the Session's sandbox while the Session stays open (Python the sandbox idle point). It
+// does nothing when the Session holds no sandbox or its host cannot be freed.
+func (rt *Runtime) ReleaseSandbox(sessionID string) error {
+	rt.mu.Lock()
+	s, err := rt.lookup(sessionID, nil)
+	if err != nil {
+		rt.mu.Unlock()
+		return err
+	}
+	host := s.sandboxOf()
+	rt.mu.Unlock()
+	releaser, ok := host.(SandboxReleaser)
+	if !ok {
+		return nil
+	}
+	return releaser.Release(context.Background())
+}
+
 // sandboxOf returns the sandbox host of a session, or nil.
 func (s *session) sandboxOf() SandboxHost {
 	if s.cfg == nil {

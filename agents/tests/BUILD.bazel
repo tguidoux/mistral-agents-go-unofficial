@@ -6,6 +6,7 @@ mag_go_test(
         "agent_test.go",
         "channels_test.go",
         "errors_test.go",
+        "from_settings_test.go",
         "runtime_test.go",
         "sandbox_runtime_test.go",
         "sandbox_test.go",

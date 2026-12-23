@@ -508,11 +508,11 @@ func CreateDeployment(ctx context.Context, plan *DeployPlan, httpClient *http.Cl
 	}
 	if config := plan.DeployConfig; config != nil {
 		request.Description = config.Description
-		request.HarnessConfig = harnessConfigInput(config.HarnessConfig)
+		request.HarnessConfig = HarnessConfigInput(config.HarnessConfig)
 		request.SandboxConfig = config.SandboxConfig
-		request.Skills = skillInputs(config.Skills)
-		request.Connectors = connectorInputs(config.Connectors)
-		request.MCPServers = mcpServerInputs(config.MCPServers)
+		request.Skills = SkillInputs(config.Skills)
+		request.Connectors = ConnectorInputs(config.Connectors)
+		request.MCPServers = MCPServerInputs(config.MCPServers)
 	}
 	client, err := agentsclient.New(plan.Settings.DeployControlPlaneURL, plan.Settings.APIKey, httpClient)
 	if err != nil {
@@ -607,7 +607,7 @@ func responseDetail(apiErr *agentsclient.APIError) string {
 	return fmt.Sprintf("HTTP %d", apiErr.StatusCode)
 }
 
-func harnessConfigInput(config *agents.DeployHarnessConfig) *agentsclient.HarnessConfigInput {
+func HarnessConfigInput(config *agents.DeployHarnessConfig) *agentsclient.HarnessConfigInput {
 	if config == nil {
 		return nil
 	}
@@ -646,7 +646,7 @@ func builtinsMap(builtins *agents.Builtins) map[string]any {
 	return decoded
 }
 
-func skillInputs(skills []agents.DeploySkill) []agentsclient.SkillInput {
+func SkillInputs(skills []agents.DeploySkill) []agentsclient.SkillInput {
 	out := make([]agentsclient.SkillInput, 0, len(skills))
 	for _, skill := range skills {
 		out = append(out, agentsclient.SkillInput{Name: skill.Name, Body: skill.Body, Description: skill.Description})
@@ -654,7 +654,7 @@ func skillInputs(skills []agents.DeploySkill) []agentsclient.SkillInput {
 	return out
 }
 
-func connectorInputs(connectors []agents.DeployConnector) []agentsclient.ConnectorInput {
+func ConnectorInputs(connectors []agents.DeployConnector) []agentsclient.ConnectorInput {
 	out := make([]agentsclient.ConnectorInput, 0, len(connectors))
 	for _, connector := range connectors {
 		out = append(out, agentsclient.ConnectorInput{ConnectorName: connector.ConnectorName, RunAs: connector.RunAs,
@@ -663,7 +663,7 @@ func connectorInputs(connectors []agents.DeployConnector) []agentsclient.Connect
 	return out
 }
 
-func mcpServerInputs(servers []agents.DeployMCPServer) []json.RawMessage {
+func MCPServerInputs(servers []agents.DeployMCPServer) []json.RawMessage {
 	out := make([]json.RawMessage, 0, len(servers))
 	for _, server := range servers {
 		encoded, err := json.Marshal(agentsclient.PlainMCPServerInput{Name: server.Name, URL: server.URL,

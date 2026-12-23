@@ -222,6 +222,26 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return runtime.Stop(ctx)
 }
 
+// Release stops the sandbox's current runtime and lets the next use provision a new one, unlike Stop, which
+// ends the sandbox for good. It is how a host frees an idle Session's sandbox while the Session stays open.
+func (m *Manager) Release(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped || m.runtime == nil {
+		return nil
+	}
+	runtime := m.runtime
+	m.runtime = nil
+	m.lost = false
+	m.generation++
+	for i := len(m.Hooks) - 1; i >= 0; i-- {
+		if err := m.Hooks[i].OnDestroy(ctx, NewHookSandbox(runtime)); err != nil {
+			slog.Warn("Sandbox hook on_destroy failed", "error", err)
+		}
+	}
+	return runtime.Stop(ctx)
+}
+
 // Native returns the file tools the runtime runs itself, provisioning the sandbox when needed, or nil when the
 // runtime has none (the generic tools then read and write through it).
 func (m *Manager) Native(ctx context.Context) NativeFileTools {

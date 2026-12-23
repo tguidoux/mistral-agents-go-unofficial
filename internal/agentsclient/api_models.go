@@ -358,3 +358,33 @@ type ListAgentsResponse struct {
 	Items      []AgentResponse `json:"items"`
 	NextCursor *string         `json:"nextCursor"`
 }
+
+// marshalWithDefault encodes request as its fields do, then sends `default` explicitly when it is false: Python
+// leaves the field out only at its default (true), so a control plane reads false as "not the default version".
+func marshalWithDefault(encoded []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &body); err != nil {
+		return nil, err
+	}
+	if _, sent := body["default"]; !sent {
+		body["default"] = json.RawMessage("false")
+	}
+	return json.Marshal(body)
+}
+
+// MarshalJSON sends `default` explicitly when it is false.
+func (r RegisterAgentRequest) MarshalJSON() ([]byte, error) {
+	type plain RegisterAgentRequest
+	encoded, err := json.Marshal(plain(r))
+	return marshalWithDefault(encoded, err)
+}
+
+// MarshalJSON sends `default` explicitly when it is false.
+func (r CreateManagedAgentRequest) MarshalJSON() ([]byte, error) {
+	type plain CreateManagedAgentRequest
+	encoded, err := json.Marshal(plain(r))
+	return marshalWithDefault(encoded, err)
+}

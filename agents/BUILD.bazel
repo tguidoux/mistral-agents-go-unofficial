@@ -19,6 +19,7 @@ mag_go_library(
         "errors.go",
         "events.go",
         "experimental.go",
+        "from_settings.go",
         "handles.go",
         "history.go",
         "json.go",
