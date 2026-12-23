@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,4 +182,32 @@ func TestBlokhusAndSocketDeclarations(t *testing.T) {
 	assert.Equal(t, agents.NetworkAll, served.Network().Mode)
 	_, err = agents.NewSocketSandbox("  ", agents.SocketSandboxOptions{})
 	assert.Error(t, err)
+}
+
+// TestBlokhusAuthoringMessages checks BlokhusSandbox's validation against Python 1.2.1's messages: the pydantic
+// field constraints of BlokhusVolume and checkpoint_tag, and check_volumes's sorted names.
+func TestBlokhusAuthoringMessages(t *testing.T) {
+	newWith := func(options agents.BlokhusSandboxOptions) error {
+		_, err := agents.NewBlokhusSandbox(options)
+		return err
+	}
+	assert.Equal(t, "BlokhusVolume volume: String should have at least 1 character", sdkMessage(t,
+		newWith(agents.BlokhusSandboxOptions{Volumes: []agents.BlokhusVolume{{Path: "/a"}}})))
+	assert.Equal(t, "BlokhusVolume volume: String should have at most 255 characters", sdkMessage(t,
+		newWith(agents.BlokhusSandboxOptions{Volumes: []agents.BlokhusVolume{{Volume: strings.Repeat("x", 256),
+			Path: "/a"}}})))
+	assert.Equal(t, "BlokhusSandbox mounts every mount of a volume read-only, or every one read-write: a, b",
+		sdkMessage(t, newWith(agents.BlokhusSandboxOptions{Volumes: []agents.BlokhusVolume{{Volume: "b", Path: "/a"},
+			{Volume: "b", Path: "/b", ReadOnly: true}, {Volume: "a", Path: "/c"},
+			{Volume: "a", Path: "/d", ReadOnly: true}}})))
+	setup := agents.MistralSandboxOptions{SetupScript: ptr("x")}
+	for _, tag := range []string{"bad tag", "", "org/repo:v1"} {
+		assert.Equal(t, "BlokhusSandbox checkpoint_tag: String should match pattern "+
+			"'^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$'", sdkMessage(t,
+			newWith(agents.BlokhusSandboxOptions{MistralSandboxOptions: setup, CheckpointTag: ptr(tag)})), tag)
+	}
+	assert.Equal(t, "BlokhusSandbox checkpoint_tag: String should have at most 128 characters", sdkMessage(t,
+		newWith(agents.BlokhusSandboxOptions{MistralSandboxOptions: setup, CheckpointTag: ptr(strings.Repeat("x", 129))})))
+	require.NoError(t, newWith(agents.BlokhusSandboxOptions{MistralSandboxOptions: setup,
+		CheckpointTag: ptr("team/base.v1")}))
 }

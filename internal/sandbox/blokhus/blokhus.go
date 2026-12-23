@@ -10,15 +10,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	mistralapi "github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
 )
 
@@ -40,8 +44,13 @@ const (
 	ProxyStateFoundExitCode = 3
 	// TimeoutExitCode is the exit code of a command stopped at its timeout.
 	TimeoutExitCode = 124
-	// ProvisionalTTLOutlivesRetries is the TTL a sandbox lives on until its checks pass.
-	ProvisionalTTLOutlivesRetries = 30 * 60
+	// ProvisionalTTLOutlivesRetries is the TTL a sandbox lives on until its checks pass: the create's six
+	// 15-minute attempts, and 30 minutes more (Python _PROVISIONAL_TTL_SECONDS).
+	ProvisionalTTLOutlivesRetries = 6*15*60 + 30*60
+	// FallbackPauseTimeoutSeconds caps the best-effort pause of a tagged sandbox Docker does not run in.
+	FallbackPauseTimeoutSeconds = 30
+	// dockerReadyCommand waits up to a minute for the Docker daemon.
+	dockerReadyCommand = "for _ in $(seq 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1"
 	// SandboxNameMaxLength is the longest sandbox name.
 	SandboxNameMaxLength = 64
 	// MissingCredential is the error of a sandbox without a credential.
@@ -93,12 +102,18 @@ func CheckVolumes(volumes []Volume) error {
 	paths := map[string]bool{}
 	modes := map[string]map[bool]bool{}
 	for _, volume := range volumes {
-		if volume.Volume == "" || len(volume.Volume) > 255 || strings.Contains(volume.Volume, "/") ||
-			volume.Volume != strings.TrimSpace(volume.Volume) {
-			return fmt.Errorf("BlokhusVolume takes a volume name, not %q", volume.Volume)
+		if volume.Volume == "" {
+			return fmt.Errorf("BlokhusVolume volume: String should have at least 1 character")
+		}
+		if len([]rune(volume.Volume)) > 255 {
+			return fmt.Errorf("BlokhusVolume volume: String should have at most 255 characters")
+		}
+		if strings.Contains(volume.Volume, "/") || volume.Volume != strings.TrimSpace(volume.Volume) {
+			return fmt.Errorf("BlokhusVolume takes a volume name, not %s", pyfmt.Repr(volume.Volume))
 		}
 		if !strings.HasPrefix(volume.Path, "/") || pathClean(volume.Path) != volume.Path || volume.Path == "/" {
-			return fmt.Errorf("BlokhusVolume mounts at an absolute, normalized path below /, not %q", volume.Path)
+			return fmt.Errorf("BlokhusVolume mounts at an absolute, normalized path below /, not %s",
+				pyfmt.Repr(volume.Path))
 		}
 		if paths[volume.Path] {
 			return fmt.Errorf("BlokhusSandbox mounts each of its volumes at its own path")
@@ -115,6 +130,7 @@ func CheckVolumes(volumes []Volume) error {
 			mixed = append(mixed, name)
 		}
 	}
+	sort.Strings(mixed)
 	if len(mixed) > 0 {
 		return fmt.Errorf("BlokhusSandbox mounts every mount of a volume read-only, or every one read-write: %s",
 			strings.Join(mixed, ", "))
@@ -251,6 +267,9 @@ type Sandbox struct {
 	Bootstrap *sandbox.BootstrapClient
 	// VolumeSource issues the credentials of the sandbox's volumes.
 	VolumeSource VolumeSourceProvider
+	// ExtraEnv is added to the sandbox's environment (Python KoyebSandboxRuntimeSettings.extra_env, read from
+	// AGENTS_SDK_MISTRAL_SANDBOX_EXTRA_ENV); nil reads it from the environment.
+	ExtraEnv map[string]string
 	// Metrics observes creates and executions.
 	Metrics sandbox.Metrics
 	// Now makes times deterministic in tests.
@@ -453,50 +472,157 @@ func (s *Sandbox) create(ctx context.Context, identity sandbox.ProvisioningIdent
 	if err != nil {
 		return createResult{}, err
 	}
-	sandboxID, err := s.createSandbox(ctx, name, checkpointID, ttl, mounts)
-	if err != nil {
-		if checkpointID == "" || !isMissingCheckpoint(err) {
-			return createResult{}, err
-		}
+	restored := checkpointID
+	sandboxID, err := s.createSandbox(ctx, name, restored, ttl, mounts)
+	if err != nil && restored != "" && (isMissingCheckpoint(err) || refusalOf(err) != nil) {
 		// The checkpoint or tag expired, was deleted, or cannot be restored: the session goes on in an empty
-		// sandbox.
+		// sandbox. A key of its own, so a retry repeats this fallback, not the failed restore.
+		if strings.HasPrefix(restored, CheckpointTagPrefix) {
+			slog.Warn("blokhus_checkpoint_tag_unusable", "checkpoint_id", restored)
+		} else {
+			slog.Warn("blokhus_restore_refused", "checkpoint_id", restored)
+		}
+		restored = ""
 		sandboxID, err = s.createSandbox(ctx, name+"-empty", "", ttl, mounts)
-		if err != nil {
-			return createResult{}, err
-		}
-		checkpointID = ""
 	}
-	if strings.HasPrefix(checkpointID, CheckpointTagPrefix) {
-		if err := s.ensureWorkspaceWithoutProxyState(ctx, sandboxID, checkpointID); err != nil {
-			return createResult{}, err
+	if err != nil {
+		// Another attempt would send the same refused request, or wait on the same failed sandbox.
+		if refused := volumeMountRefusal(err, s.def.Volumes); refused != nil {
+			return createResult{}, refused
 		}
-	} else {
-		if err := s.runChecked(ctx, sandboxID, "mkdir -p "+sandbox.ShellQuote(sandbox.DefaultWorkspace), 60,
-			"workspace setup"); err != nil {
+		if refused := refusalOf(err); refused != nil {
+			return createResult{}, refused
+		}
+		return createResult{}, err
+	}
+	// Not killed on failure: a retry reuses it through the same key and repeats these idempotent checks.
+	if strings.HasPrefix(restored, CheckpointTagPrefix) {
+		if err := s.ensureWorkspaceWithoutProxyState(ctx, sandboxID, restored); err != nil {
 			return createResult{}, err
 		}
 		if s.def.DockerDaemonEnabled {
-			if err := s.runChecked(ctx, sandboxID,
-				"for _ in $(seq 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1", 90,
-				"Docker readiness probe"); err != nil {
+			ready, err := s.dockerReady(ctx, sandboxID)
+			if err != nil {
 				return createResult{}, err
 			}
+			if !ready {
+				// A checkpoint saved without Docker boots without it. Paused, not deleted, so a retry finds it
+				// through the same key; a pause that fails is only logged.
+				s.pauseBestEffort(ctx, sandboxID)
+				slog.Warn("blokhus_checkpoint_tag_unusable", "checkpoint_id", restored,
+					"error", "Docker is not running in a sandbox started from the tag")
+				restored = ""
+				sandboxID, err = s.createSandbox(ctx, name+"-empty", "", ttl, mounts)
+				if err != nil {
+					return createResult{}, err
+				}
+				if err := s.prepareEmpty(ctx, sandboxID); err != nil {
+					return createResult{}, err
+				}
+			}
 		}
+		if restored != "" {
+			slog.Info("blokhus_started_from_checkpoint_tag", "checkpoint_id", restored, "sandbox_id", sandboxID)
+		}
+	} else if err := s.prepareEmpty(ctx, sandboxID); err != nil {
+		return createResult{}, err
 	}
 	if err := s.setTTL(ctx, sandboxID, ttl, mounts); err != nil {
 		return createResult{}, err
 	}
 	state := sandbox.State{}
 	state.Set("sandbox_id", sandboxID)
-	if checkpointID != "" {
-		state.Set(sandbox.RestoredFromStateKey, checkpointID)
+	if restored != "" {
+		state.Set(sandbox.RestoredFromStateKey, restored)
 	}
 	return createResult{state: state}, nil
 }
 
+// prepareEmpty creates the workspace of a sandbox that started without a checkpoint, and waits for its Docker.
+func (s *Sandbox) prepareEmpty(ctx context.Context, sandboxID string) error {
+	if err := s.runChecked(ctx, sandboxID, "mkdir -p "+sandbox.ShellQuote(sandbox.DefaultWorkspace), 60,
+		"workspace setup"); err != nil {
+		return err
+	}
+	if s.def.DockerDaemonEnabled {
+		return s.runChecked(ctx, sandboxID, dockerReadyCommand, 90, "Docker readiness probe")
+	}
+	return nil
+}
+
+// dockerReady reports whether Docker runs in the sandbox (Python _docker_ready): a probe that waited its full minute
+// says no; a timeout or a broken shell fails the attempt.
+func (s *Sandbox) dockerReady(ctx context.Context, sandboxID string) (bool, error) {
+	result, err := s.exec(ctx, sandboxID, dockerReadyCommand, "/", nil, 90)
+	if err != nil {
+		return false, err
+	}
+	switch result.ExitCode {
+	case 0:
+		return true, nil
+	case 1:
+		return false, nil
+	}
+	output := strings.TrimSpace(result.Stderr)
+	if output == "" {
+		output = strings.TrimSpace(result.Stdout)
+	}
+	if output == "" {
+		output = "<empty output>"
+	}
+	return false, fmt.Errorf("Blokhus Docker readiness probe failed: %s", output)
+}
+
+// pauseBestEffort pauses a sandbox without waiting, within FallbackPauseTimeoutSeconds; a failure is only logged.
+func (s *Sandbox) pauseBestEffort(ctx context.Context, sandboxID string) {
+	err := s.apiWithin(ctx, FallbackPauseTimeoutSeconds*time.Second, http.MethodPost,
+		"/v1/blokhus/sandboxes/"+sandboxID+"/pause", map[string]any{"wait": false,
+			"ttl_seconds": ProvisionalTTLOutlivesRetries}, nil)
+	if err != nil {
+		slog.Warn("blokhus_checkpoint_tag_pause_failed", "sandbox_id", sandboxID, "error", err.Error())
+	}
+}
+
+// volumeMountRefusal is the final refusal of a mount that failed for good, or nil (Python volume_mount_refusal):
+// a 409 volume_source_unauthorized, or a 503 volume_mount_failed that did not time out.
+func volumeMountRefusal(err error, volumes []Volume) error {
+	if len(volumes) == 0 {
+		return nil
+	}
+	var api *APIError
+	if !errors.As(err, &api) {
+		return nil
+	}
+	names := strings.Join(volumeNames(volumes), ", ")
+	if strings.Contains(api.Body, "volume_source_unauthorized") {
+		return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: fmt.Sprintf(
+			"The volume source refused the sandbox's credentials for %s (volume_source_unauthorized)", names)}
+	}
+	if api.StatusCode == 503 && strings.Contains(api.Body, MountFailedMessage) &&
+		!strings.Contains(api.Body, MountTimedOutMessage) {
+		return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: fmt.Sprintf(
+			"Blokhus could not mount %s: check that each volume exists (volume_mount_failed)", names)}
+	}
+	return nil
+}
+
+// refusalOf is the refusal of a request Blokhus refused for good, or nil (Python _refusal): a 404 the API kept as
+// an error is one too.
+func refusalOf(err error) error {
+	if sandbox.IsRefusal(err) {
+		return err
+	}
+	var api *APIError
+	if errors.As(err, &api) && api.StatusCode == 404 {
+		return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: "Blokhus refused the request: " +
+			sandbox.FirstNonEmpty(api.Message, "HTTP 404")}
+	}
+	return nil
+}
+
 func isMissingCheckpoint(err error) bool {
 	var api *APIError
-	return errors.As(err, &api) && api.StatusCode == 404 && strings.Contains(strings.ToLower(api.Body), "snapshot")
+	return errors.As(err, &api) && api.StatusCode == 404 && strings.Contains(api.Message+api.Body, "snapshot not found")
 }
 
 // volumeMounts issues the credentials of the sandbox's volumes (Python volume_mounts).
@@ -515,6 +641,7 @@ func (s *Sandbox) volumeMounts(ctx context.Context) (*volumeMounts, error) {
 	return &volumeMounts{source: source, expiresAt: source.ExpiresAt}, nil
 }
 
+// volumeNames are the distinct names of volumes, sorted (Python volume_names).
 func volumeNames(volumes []Volume) []string {
 	seen := map[string]bool{}
 	var names []string
@@ -524,6 +651,7 @@ func volumeNames(volumes []Volume) []string {
 			names = append(names, volume.Volume)
 		}
 	}
+	sort.Strings(names)
 	return names
 }
 
@@ -561,8 +689,26 @@ func (s *Sandbox) createSandbox(ctx context.Context, name, checkpointID string, 
 		body["snapshot_id"] = checkpointID
 		body["restore_memory"] = false
 	}
-	if ttl > 0 {
-		body["ttl_seconds"] = min(ttl, ProvisionalTTLOutlivesRetries)
+	createTTL := ttl
+	if mounts != nil {
+		capped, err := volumeTTLSeconds(ttl, mounts.expiresAt, s.now())
+		if err != nil {
+			return "", err
+		}
+		createTTL = capped
+	}
+	if createTTL > 0 {
+		body["ttl_seconds"] = min(createTTL, ProvisionalTTLOutlivesRetries)
+	}
+	env, err := s.extraEnv()
+	if err != nil {
+		return "", err
+	}
+	if s.def.LimitRuntimeMemory {
+		env = sandbox.WithRuntimeMemoryLimits(env, s.def.InstanceType)
+	}
+	if len(env) > 0 {
+		body["env"] = env
 	}
 	if s.def.IdleTimeoutSeconds > 0 {
 		body["pause_after_idle_s"] = s.def.IdleTimeoutSeconds
@@ -589,13 +735,50 @@ func (s *Sandbox) createSandbox(ctx context.Context, name, checkpointID string, 
 	var reply struct {
 		Sandbox string `json:"sandbox_id"`
 	}
-	if err := s.api(ctx, http.MethodPost, "/v1/blokhus/sandboxes", body, &reply); err != nil {
+	timeout := s.apiTimeout()
+	if mounts != nil {
+		// Only this deadline is final: a mount whose upstream never answers leaves the sandbox starting with no error.
+		timeout = VolumeCreateDeadlineSeconds * time.Second
+	}
+	createCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if err := s.apiWithin(createCtx, timeout, http.MethodPost, "/v1/blokhus/sandboxes", body, &reply); err != nil {
+		if mounts != nil && ctx.Err() == nil && errors.Is(createCtx.Err(), context.DeadlineExceeded) {
+			return "", &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: fmt.Sprintf(
+				"Blokhus did not start the sandbox that mounts %s within %d s",
+				strings.Join(volumeNames(s.def.Volumes), ", "), VolumeCreateDeadlineSeconds)}
+		}
 		return "", err
 	}
 	if reply.Sandbox == "" {
 		return "", fmt.Errorf("Blokhus returned no sandbox")
 	}
 	return reply.Sandbox, nil
+}
+
+// extraEnv is the environment every sandbox gets.
+func (s *Sandbox) extraEnv() (map[string]string, error) {
+	env := map[string]string{}
+	if s.ExtraEnv != nil {
+		for key, value := range s.ExtraEnv {
+			env[key] = value
+		}
+		return env, nil
+	}
+	for _, name := range []string{"AGENTS_SDK_MISTRAL_SANDBOX_EXTRA_ENV", "AGENTS_SDK_KOYEB_SANDBOX_EXTRA_ENV",
+		"AGENTS_SDK_SANDBOX_EXTRA_ENV", "NUAGE_SANDBOX_EXTRA_ENV"} {
+		raw, ok := os.LookupEnv(name)
+		if !ok {
+			continue
+		}
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &env); err != nil {
+				return nil, fmt.Errorf("AGENTS_SDK_MISTRAL_SANDBOX_EXTRA_ENV must be a JSON object of strings: %w", err)
+			}
+		}
+		break
+	}
+	return env, nil
 }
 
 // claimPreProvisioned claims the sandbox the definition names (Python _claim_blokhus_sandbox).
@@ -915,7 +1098,8 @@ func (s *Sandbox) exec(ctx context.Context, sandboxID, command, cwd string, env 
 			} else {
 				stderr = note
 			}
-			return sandbox.ExecuteResult{ExitCode: TimeoutExitCode, Stdout: reply.Stdout, Stderr: stderr}, nil
+			return sandbox.ExecuteResult{ExitCode: TimeoutExitCode, Stdout: sandbox.MaskProxyTokens(reply.Stdout),
+				Stderr: sandbox.MaskProxyTokens(stderr)}, nil
 		}
 		return sandbox.ExecuteResult{}, err
 	}
@@ -956,11 +1140,9 @@ func (s *Sandbox) setTTL(ctx context.Context, sandboxID string, ttl int, mounts 
 		if err != nil {
 			return err
 		}
-		expiresAt := 0
-		if status.Metadata != nil {
-			fmt.Sscanf(status.Metadata[VolumesExpireAtMetadata], "%d", &expiresAt)
-		}
-		if expiresAt == 0 {
+		value := status.Metadata[VolumesExpireAtMetadata]
+		expiresAt, convErr := strconv.Atoi(value)
+		if value == "" || strings.Trim(value, "0123456789") != "" || convErr != nil {
 			return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused,
 				Message: "The Blokhus sandbox carries no expiry for its volume credentials"}
 		}
@@ -1060,6 +1242,8 @@ func (*Sandbox) ResolveFilesRoot(namespace string) (string, bool) {
 type APIError struct {
 	StatusCode int
 	Body       string
+	// Message is the API's detail, or "".
+	Message string
 	// Timeout says the command outlived its timeout.
 	Timeout bool
 }
@@ -1099,11 +1283,13 @@ func (s *Sandbox) apiWithin(ctx context.Context, timeout time.Duration, method, 
 				"Your organization has no access to BlokhusSandbox: %s", sandbox.FirstNonEmpty(message, fmt.Sprintf("HTTP %d",
 					status)))}
 		}
-		if status >= 400 && status < 500 && status != 409 {
+		// A 404 stays an API error: it may say the sandbox is gone (Python _is_gone), which callers check before
+		// they treat it as a refusal (refusalOf).
+		if status >= 400 && status < 500 && status != 409 && status != 404 {
 			return &sandbox.RefusedError{Type: sandbox.RefusalCreateRefused, Message: fmt.Sprintf(
 				"Blokhus refused the request: %s", sandbox.FirstNonEmpty(message, fmt.Sprintf("HTTP %d", status)))}
 		}
-		return &APIError{StatusCode: status, Body: string(raw)}
+		return &APIError{StatusCode: status, Body: string(raw), Message: message}
 	}
 	return sandbox.DecodeJSON(raw, out)
 }
