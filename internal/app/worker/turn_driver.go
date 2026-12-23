@@ -82,6 +82,8 @@ type TurnCommand struct {
 	IdempotencyKey string
 	// InboundEvent is the event an inbound handler runs on.
 	InboundEvent sessionworkflow.InboundEventDelivery
+	// StartsSession says the inbound event starts the Session for its handlers.
+	StartsSession bool
 }
 
 // TurnDriver drives the Turns of one Session on behalf of the Workflow. Every method runs inside an activity.
@@ -269,8 +271,8 @@ func (d *HarnessTurnDriver) StartTurn(ctx context.Context, request RunTurnReques
 			Message: fmt.Sprintf("Session %s was not found", request.SessionID)}
 	}
 	if request.TurnID != "" {
-		return rt.StartTurnNamed(request.SessionID, session.config, request.TurnID, request.Message, request.IdempotencyKey,
-			request.OutputType)
+		return rt.StartTurnNamed(request.SessionID, session.config, request.TurnID, request.Message, request.Context,
+			request.IdempotencyKey, request.OutputType)
 	}
 	turnID, _, err := rt.SendMessage(request.SessionID, session.config, request.Message, request.Context, request.IdempotencyKey)
 	return turnID, err

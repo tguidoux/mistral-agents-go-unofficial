@@ -539,6 +539,27 @@ func (serve *sessionServe) deliverMessage(ctx workflow.Context, command *session
 		Source: command.Source, OutputType: outputTypeOf(command.OutputType)}, command)
 }
 
+// deliverMessageWithContext delivers a message command with context messages the handler sent beside its prompt.
+func (serve *sessionServe) deliverMessageWithContext(ctx workflow.Context, command *sessionworkflow.MessageCommand, commandID string,
+	context []harness.Content) error {
+	state := serve.state
+	if state.binding == nil {
+		return errSessionNotAccepting
+	}
+	message, _, err := readUserMessage(messageBlocks(command), nil)
+	if err != nil {
+		return err
+	}
+	if state.binding.turnRunning {
+		return serve.steer(ctx, command, commandID, state.binding.activeTurn, message, context)
+	}
+	if state.stopRequested {
+		return errSessionNotAccepting
+	}
+	return serve.driveTurn(ctx, RunTurnRequest{Message: message, Context: context, IdempotencyKey: commandID,
+		Source: command.Source}, command)
+}
+
 // outputTypeOf reads a command's output type, or nil.
 func outputTypeOf(raw map[string]any) *harness.OutputType {
 	if raw == nil {
@@ -1284,7 +1305,7 @@ func (serve *sessionServe) deliverInboundEvent(ctx workflow.Context, in sessionw
 	if handled.Prompt != nil {
 		command := &sessionworkflow.MessageCommand{Type: "message", Source: sessionworkflow.AgentsSDKCommandSource,
 			Message: sessionworkflow.MessageInput{Role: "user", Parts: partsOf(firstContent(handled.Prompt))}}
-		if err := serve.deliverMessage(ctx, command, "inbound:"+key, ""); err != nil {
+		if err := serve.deliverMessageWithContext(ctx, command, "inbound:"+key, handled.Context); err != nil {
 			return nil, temporal.NewApplicationErrorWithOptions(sessionworkflow.VerdictSessionBusy, sessionworkflow.CommandUpdateRefusedErrorType, temporal.ApplicationErrorOptions{NonRetryable: true})
 		}
 	}
@@ -1295,6 +1316,8 @@ func (serve *sessionServe) deliverInboundEvent(ctx workflow.Context, in sessionw
 type handleInboundResult struct {
 	// Prompt is the message the handler's event becomes, or nil when it drops the event.
 	Prompt []harness.Content
+	// Context is the context the handler sent with its prompt.
+	Context []harness.Content
 	// Failed says the handler failed or refused the event.
 	Failed bool
 }

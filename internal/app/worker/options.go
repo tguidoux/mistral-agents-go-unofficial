@@ -16,7 +16,6 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
 )
 
 // Options configure a worker (Python run_worker / serve's arguments and the AGENTS_SDK_* settings).
@@ -69,9 +68,12 @@ type Options struct {
 	// CompileSharedAgent builds the harness configuration of the agent a shared worker's start input names from its
 	// settings (Python _compile_shared_worker_agent). Required of a shared worker.
 	CompileSharedAgent func(ctx context.Context, settings map[string]any) (*harness.AgentConfig, error)
-	// InboundHandler returns the handler of an inbound the agent declares, or nil when it holds none. The handler
-	// turns an event into the prompt the Session reads, or returns nil to drop the event.
-	InboundHandler func(id string) func(context.Context, sessionworkflow.InboundEventDelivery) ([]harness.Content, error)
+	// InboundRouter runs the handlers of the agent's inbounds on the events the Session receives (Python
+	// inbound_handlers). The channels package adapts to it; nil drops every inbound event.
+	InboundRouter InboundRouter
+	// OutboundSink receives a Session's events for its outbounds (Python session_outbounds). The channels package
+	// adapts to it; nil sends them nowhere.
+	OutboundSink OutboundSink
 	// TemporalOptions are passed to the Temporal worker as given.
 	TemporalOptions worker.Options
 	// ClientOptions are passed to the Temporal client as given.

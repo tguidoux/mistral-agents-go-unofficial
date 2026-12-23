@@ -334,8 +334,8 @@ func (rt *Runtime) StartTurn(sessionID string, cfg *AgentConfig, message Content
 
 // StartTurnNamed starts a turn under the caller's id, for a host that names the Turn before it runs (the worker's
 // Workflow names it after the command that started it). It refuses a running turn as StartTurn does.
-func (rt *Runtime) StartTurnNamed(sessionID string, cfg *AgentConfig, turnID string, message Content, key string,
-	output *OutputType) (string, error) {
+func (rt *Runtime) StartTurnNamed(sessionID string, cfg *AgentConfig, turnID string, message Content, contextInput []Content,
+	key string, output *OutputType) (string, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	s, err := rt.command(sessionID, cfg, "start_turn")
@@ -355,7 +355,7 @@ func (rt *Runtime) StartTurnNamed(sessionID string, cfg *AgentConfig, turnID str
 		return "", &Error{Code: ErrInvalidArgument, SessionID: s.id, TurnID: turnID,
 			Message: fmt.Sprintf("Session %s already has a turn %s", s.id, turnID)}
 	}
-	t := rt.startTurnID(s, turnID, message, nil, "user", output, key)
+	t := rt.startTurnID(s, turnID, message, contextInput, "user", output, key)
 	rt.save(s)
 	return t.id, nil
 }

@@ -5,6 +5,7 @@ mag_go_library(
     srcs = [
         "activities.go",
         "callbacks.go",
+        "channels.go",
         "controlplane.go",
         "lifecycle.go",
         "options.go",

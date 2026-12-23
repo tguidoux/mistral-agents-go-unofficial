@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -22,6 +23,12 @@ type activities struct {
 	options Options
 	// driver is the TurnDriver, resolved once.
 	driver TurnDriver
+	// router runs the handlers of the agent's inbounds; nil drops every inbound event.
+	router InboundRouter
+	// inboundStates holds the handlers' state of each Session.
+	inboundStates *inboundStates
+	// outbounds receives a Session's events for its outbounds; nil for none.
+	outbounds OutboundSink
 }
 
 // newActivities binds the activities to the worker's options.
@@ -35,7 +42,8 @@ func newActivities(options Options) *activities {
 		}
 		driver = harnessDriver
 	}
-	return &activities{options: options, driver: driver}
+	return &activities{options: options, driver: driver, router: options.InboundRouter, inboundStates: newInboundStates(),
+		outbounds: options.OutboundSink}
 }
 
 // openSessionInput opens a Session.
@@ -189,35 +197,27 @@ func (a *activities) DeliverCommand(ctx context.Context, in deliverCommandInput)
 	return nil, fmt.Errorf("%w: unknown command %q", ErrWorker, in.Command.Kind)
 }
 
-// handleInbound runs an inbound's handler: the event becomes the prompt the agent's inbound turns it into.
-func (a *activities) handleInbound(ctx context.Context, in deliverCommandInput) (handleInboundResult, error) {
-	event := in.Command.InboundEvent
-	// The agent's inbounds are declared on the agent; a handler the worker does not hold drops the event.
-	handler := a.inboundHandler(event.InboundID)
-	if handler == nil {
-		return handleInboundResult{}, nil
-	}
-	prompt, err := handler(ctx, event)
-	if err != nil {
-		return handleInboundResult{Failed: true}, nil
-	}
-	return handleInboundResult{Prompt: prompt}, nil
-}
-
-// inboundHandler returns the handler of an inbound the agent declares, or nil when the worker holds none.
-func (a *activities) inboundHandler(id string) func(context.Context, sessionworkflow.InboundEventDelivery) ([]harness.Content, error) {
-	if a.options.InboundHandler == nil {
-		return nil
-	}
-	return a.options.InboundHandler(id)
-}
-
 // PublishEvents publishes one batch of a Session's events (Python emit_workflow_task_lifecycle).
 func (a *activities) PublishEvents(ctx context.Context, request PublishEventsRequest) error {
+	if a.outbounds != nil {
+		for _, event := range request.Events {
+			if err := a.outbounds.OnEvent(ctx, request.SessionID, event); err != nil {
+				a.logger().Warn("An outbound refused a Session event", "error", err.Error())
+			}
+		}
+	}
 	if a.options.EventPublisher == nil {
 		return nil
 	}
 	return a.options.EventPublisher.PublishEvents(ctx, request)
+}
+
+// logger is the activities' logger.
+func (a *activities) logger() *slog.Logger {
+	if a.options.Logger != nil {
+		return a.options.Logger
+	}
+	return slog.Default()
 }
 
 // controlPlaneInput is one control-plane call. The request travels as JSON: Temporal's converter would otherwise
@@ -334,6 +334,7 @@ func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (js
 	if err := a.driver.Close(ctx, in.SessionID); err != nil {
 		return nil, err
 	}
+	a.inboundStates.forget(in.SessionID)
 	if a.options.Telemetry != nil {
 		a.options.Telemetry.SessionEnded(ctx, SessionTelemetry{SessionID: in.SessionID}, sessionworkflow.SessionWorkflowOutput{})
 	}
