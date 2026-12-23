@@ -19,6 +19,8 @@ mag_go_library(
         "preflight_checks.go",
         "runtimelogs.go",
         "shutdown.go",
+        "socket_identity_other.go",
+        "socket_identity_unix.go",
         "transport.go",
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/app",

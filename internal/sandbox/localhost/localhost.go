@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
@@ -272,11 +271,11 @@ func (s *Sandbox) startBackground(_ context.Context, command, cwd string, env ma
 	cmd.Dir = cwd
 	cmd.Env = environment
 	cmd.Stdout, cmd.Stderr = process.Stdout, process.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	process.Stop = func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	process.Stop = func() { killProcessGroup(cmd) }
 	go func() {
 		err := cmd.Wait()
 		if exitErr, ok := err.(*exec.ExitError); ok {
@@ -347,7 +346,7 @@ func (s *Sandbox) Execute(ctx context.Context, request sandbox.ExecuteRequest) (
 	command := exec.CommandContext(runCtx, shell, "-lc", request.Command)
 	command.Dir = cwd
 	command.Env = env
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(command)
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
 	err := command.Run()
