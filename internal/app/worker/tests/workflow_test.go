@@ -409,8 +409,18 @@ func TestSessionWorkflowContinuesAsNewWithItsConversation(t *testing.T) {
 			},
 		}, &sessionworkflow.StartTurnInput{Message: []map[string]any{{"type": "text", "text": "and then?"}},
 			Source: "agents_sdk", CommandID: "22222222-2222-4222-8222-222222222222"})
-		env.SignalWorkflow("submit_command", &sessionworkflow.SystemCommand{Type: "system", Action: "stop"})
 	}, time.Second)
+	// The second Turn runs in an activity after its Update is answered: stop the Session once the model has
+	// answered it, never before, or a stop that lands first leaves the second step unused.
+	var stopAfterSecondTurn func()
+	stopAfterSecondTurn = func() {
+		if model.Used() < 2 {
+			env.RegisterDelayedCallback(stopAfterSecondTurn, time.Second)
+			return
+		}
+		env.SignalWorkflow("submit_command", &sessionworkflow.SystemCommand{Type: "system", Action: "stop"})
+	}
+	env.RegisterDelayedCallback(stopAfterSecondTurn, 2*time.Second)
 	var output sessionworkflow.SessionWorkflowOutput
 	env.ExecuteWorkflow(testSessionWorkflow, startInput(agent, "first message"))
 	require.NoError(t, env.GetWorkflowError())
