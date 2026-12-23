@@ -1,0 +1,15 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_binary", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["main.go"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/examples/tools",
+    visibility = ["//visibility:private"],
+    deps = ["//agents:go_default_library"],
+)
+
+mag_go_binary(
+    name = "tools",
+    embed = [":go_default_library"],
+    visibility = ["//visibility:public"],
+)

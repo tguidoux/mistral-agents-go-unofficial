@@ -128,6 +128,9 @@ func newRoot() *cobra.Command {
 func newLoader() *app.Loader { return &app.Loader{} }
 
 // prompt asks a question and returns the trimmed answer, or the default.
+// stdinEnded reports whether nothing more can be read: a closed or piped stdin, as in a script or CI.
+var stdinEnded bool
+
 func prompt(question, defaultAnswer string) string {
 	if defaultAnswer != "" {
 		fmt.Printf("%s [%s] ", question, defaultAnswer)
@@ -135,8 +138,10 @@ func prompt(question, defaultAnswer string) string {
 		fmt.Printf("%s ", question)
 	}
 	var answer string
-	_, _ = fmt.Scanln(&answer)
-	if strings.TrimSpace(answer) == "" {
+	if _, err := fmt.Scanln(&answer); err != nil {
+		// Nothing to read (EOF, a closed stdin): take the default rather than ask again, so a command run
+		// without a terminal ends instead of looping on an answer that cannot come.
+		stdinEnded = true
 		return defaultAnswer
 	}
 	return strings.TrimSpace(answer)

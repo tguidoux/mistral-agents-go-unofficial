@@ -47,9 +47,11 @@ func main() {
 
 ## Tools
 
+A tool is a Go function. Its input struct becomes the JSON schema the model reads:
+
 ```go
 type weatherIn struct {
-	City string `json:"city"`
+	City string `json:"city" jsonschema:"description=The city to look up."`
 }
 
 weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weatherIn) (string, error) {
@@ -57,6 +59,15 @@ weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weather
 }, agents.ToolDescription("Get the weather of a city."))
 
 agent, _ := agents.New("mistral-large-4", agents.WithTools(weather))
+```
+
+By default the model calls a tool from a `run_typescript` program, so one program can chain several calls. To
+offer a tool as a plain tool call instead, declare it `direct`:
+
+```go
+weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weatherIn) (string, error) {
+	return "Sunny in " + in.City, nil
+}, agents.ToolDescription("Get the weather of a city."), agents.ToolAccess(agents.ToolAccessDirect))
 ```
 
 ## Test without a model
@@ -67,12 +78,11 @@ agent, _ := agents.New("mistral-large-4", agents.WithTools(weather))
 import script "github.com/tguidoux/mistralai-agents-go/agents/testing"
 
 model := script.NewScriptedModel(
-	script.Call("get_weather", map[string]any{"city": "Paris"}),
+	script.RunTypescript(`return await tools.client.get_weather({"city": "Paris"});`),
 	script.Reply("Sunny."),
 )
 overridden, _ := agent.Override(model)
 state, _ := overridden.Run(ctx, agents.UserText("Weather in Paris?"))
-// state.(agents.Completed).ToolCalls[0].Name == "client.get_weather"
 _ = model.AssertConsumed()
 ```
 

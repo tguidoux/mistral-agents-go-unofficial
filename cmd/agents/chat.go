@@ -54,6 +54,8 @@ func runChat(cmd *cobra.Command, name, path, message string) error {
 	if err != nil {
 		return fail(firstNonEmpty(err.Error(), "Cannot start a session with "+target+"."))
 	}
+	// The turn is cancelled, then the project's app server, which only this chat runs, is stopped.
+	defer session.Close()
 	defer session.Cancel(cmd.Context())
 	output := newTerminalChat(cmd.OutOrStdout(), name == "")
 	// turn runs one turn: true when it completed, false when it failed or was interrupted.

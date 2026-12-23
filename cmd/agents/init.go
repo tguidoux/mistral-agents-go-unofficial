@@ -136,6 +136,10 @@ func pasteAPIKey() string {
 		if err == nil {
 			return key
 		}
+		if stdinEnded {
+			// Nothing more to read: skip the key rather than loop on an answer that cannot come.
+			return ""
+		}
 		fmt.Fprintln(os.Stderr, err.Error())
 	}
 }
@@ -147,6 +151,9 @@ func choose(question string, choices []string, defaultChoice string) string {
 			if answer == choice {
 				return answer
 			}
+		}
+		if stdinEnded {
+			return defaultChoice
 		}
 		fmt.Fprintf(os.Stderr, "Answer one of %s.\n", strings.Join(choices, ", "))
 	}

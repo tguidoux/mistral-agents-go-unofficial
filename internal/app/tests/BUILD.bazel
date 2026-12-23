@@ -5,6 +5,7 @@ mag_go_test(
     srcs = [
         "appserver_test.go",
         "chat_helpers_test.go",
+        "chat_socket_test.go",
         "chat_test.go",
         "config_test.go",
         "controlplane_test.go",

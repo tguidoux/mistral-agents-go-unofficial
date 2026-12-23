@@ -354,6 +354,14 @@ func (s *Session) Cancel(ctx context.Context) error {
 	return s.transport.Cancel(ctx, s.id)
 }
 
+// Close releases what the session's transport owns, such as the app server of a project the CLI runs. The
+// session cannot be used afterwards; a transport that owns nothing makes it a no-op.
+func (s *Session) Close() {
+	if s.closer != nil {
+		s.closer.Close()
+	}
+}
+
 // Subagents returns the handles of the session's direct subagents, newest first. A subagent's handle reads, and
 // its turns take Interrupt; its commands return UnsupportedSessionProcedureError.
 func (s *Session) Subagents(ctx context.Context) ([]*Session, error) {

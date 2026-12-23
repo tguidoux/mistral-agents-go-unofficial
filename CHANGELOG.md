@@ -86,25 +86,23 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   no webhook endpoint and verifies no signature, which Mistral's Triggers does for it.
 
 ### Known gaps
-- Channels: a served agent's inbound events come through the control plane's router and the Temporal worker's
-  inbound activities, which the worker phase ports; in this phase an in-process agent receives events only through
-  the testing hub and the webhook handler. The webhook handler's signature verification is Go-only: the Python SDK
-  verifies none. `ctx.session.channels` raises `not_in_session` outside a tool or hook a host has bound a sender
-  around, and no host binds one yet, as in Python 1.2.1 where no runtime sends a session's outbound calls.
-- Koyeb service pools (`koyeb_service_pools.py`) are not ported: the service pool API is not in the koyeb-sdk the
-  Python 1.2.1 ships against. The Koyeb readiness, create-phase, delete and API-error metrics are not emitted.
+
+- The agent loop is re-implemented from the Python SDK's call sites and documented behaviour: its source lives in
+  the closed `mistralai-vibe-harness` package. Loop ordering, parallel tool dispatch, the compaction trigger, the
+  subagent tool schemas and the structured-output retry are inferred.
+- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally.
 - A `run_typescript` program runs once: the Go runtime does not replay a program around a pending tool call, so
   `step()`, the durable `Date`/`Math.random` and the `max_effects`/`max_operations` budgets are not ported, and
-  `search_tool_functions` has no `all_connector_capabilities` mode (connectors do not run locally).
-- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally.
-- `agents serve`, `agents deploy` and the hidden `run-worker` / `run-shared-worker` reach the Temporal worker
-  through `internal/app/workerrunner`.
-- The tests that build a Go project (`agents init`, `agents info`, the loader) need a `go` command and a module
-  cache: they run under `go test` and skip under the Bazel sandbox.
-- The socket transport calls the app server's procedures and maps its errors, but does not yet adapt the harness
-  wire models (camelCase by alias) to the `agents.Transport` seam.
+  `search_tool_functions` has no `all_connector_capabilities` mode.
+- Koyeb service pools (`koyeb_service_pools.py`) are not ported: the service pool API is not in the koyeb-sdk the
+  Python 1.2.1 ships against. The Koyeb readiness, create-phase, delete and API-error metrics are not emitted.
 - The worker does not run the mailbox workflow of a listened agent (`listen_mailbox`), nor the completion gateway
   identity, the worker-owned sandbox lifecycle or the runtime metrics of the Python worker. Its channel seam
-  (`worker.InboundRouter`, `worker.OutboundSink`) waits for the channels package's adapter. The OTLP gRPC exporters
-  are not shipped: with `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, datalake events stay log lines, as Python's do
-  without their exporter.
+  (`worker.InboundRouter`, `worker.OutboundSink`) has no adapter to `agents/experimental/channels` yet, so a
+  served agent receives no channel event. The OTLP gRPC exporters are not shipped: with
+  `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, datalake events stay log lines, as Python's do without their exporter.
+- The socket transport calls the app server's procedures and maps its errors, but does not yet adapt the harness
+  wire models (camelCase by alias) to the `agents.Transport` seam.
+- The webhook handler's signature verification is Go-only: the Python SDK verifies none.
+- The tests that build a Go project (`agents init`, `agents info`, the loader) need a `go` command and a module
+  cache: they run under `go test` and skip under the Bazel sandbox.

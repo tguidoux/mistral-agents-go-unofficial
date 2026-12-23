@@ -520,5 +520,9 @@ func mistralSandboxConfig(sandbox *MistralSandbox) json.RawMessage {
 // of a project's own process, for instance. The handle keeps the handlers of opts for its waits.
 func BindSession(transport Transport, sessionID string, opts ...RunOption) (*Session, error) {
 	config := newRunConfig(opts)
-	return &Session{id: sessionID, transport: transport, config: config}, nil
+	session := &Session{id: sessionID, transport: transport, config: config}
+	if closer, ok := transport.(interface{ Close() }); ok {
+		session.closer = closer
+	}
+	return session, nil
 }
