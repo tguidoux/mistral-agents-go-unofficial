@@ -6,6 +6,7 @@ import (
 	"errors"
 	"iter"
 	"net/http"
+	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
 )
@@ -83,9 +84,26 @@ func (p *MistralProvider) chatRequest(request *CompletionRequest) mistral.ChatCo
 	for _, message := range request.Messages {
 		req.Messages = append(req.Messages, mistralMessage(message))
 	}
+	// Python's request always names prompt_cache_key, and sends tools and metadata as null when it has none.
+	req.Extra = map[string]any{"prompt_cache_key": nil}
 	for _, tool := range request.Tools {
 		req.Tools = append(req.Tools, mistral.FunctionTool(tool.Name, tool.Description, tool.Parameters))
 	}
+	if len(req.Tools) > 0 {
+		parallel := true
+		req.ParallelToolCalls = &parallel
+	} else {
+		req.Extra["tools"] = nil
+	}
+	if len(request.Metadata) > 0 {
+		req.Metadata = map[string]any{}
+		for key, value := range request.Metadata {
+			req.Metadata[key] = value
+		}
+	} else {
+		req.Extra["metadata"] = nil
+	}
+	req.StreamOptions = &mistral.StreamOptions{IncludeUsage: true, StreamToolCalls: true}
 	if request.OutputType != nil {
 		var schema any
 		_ = json.Unmarshal(StrictSchema(request.OutputType.Schema), &schema)
@@ -94,33 +112,53 @@ func (p *MistralProvider) chatRequest(request *CompletionRequest) mistral.ChatCo
 	return req
 }
 
+// mistralMessage is one message as the Python SDK sends it: the content of a user, tool or system message whose
+// blocks are all text is one string, the texts joined by newlines; an assistant's tool calls all carry index 0.
 func mistralMessage(message Message) mistral.Message {
 	switch message.Role {
 	case RoleAssistant:
-		out := mistral.Message{Role: mistral.RoleAssistant, Content: mistral.TextContent(blocksText(message.Content))}
+		out := mistral.Message{Role: mistral.RoleAssistant, Content: mistral.TextContent(joinedText(message.Content))}
 		for _, call := range message.ToolCalls {
-			out.ToolCalls = append(out.ToolCalls, mistral.ToolCall{ID: call.ID, Type: "function",
+			index := 0
+			out.ToolCalls = append(out.ToolCalls, mistral.ToolCall{ID: call.ID, Type: "function", Index: &index,
 				Function: mistral.FunctionCall{Name: call.Name, Arguments: call.Arguments}})
 		}
 		return out
 	case RoleTool:
-		return mistral.Message{Role: mistral.RoleTool, Content: mistral.TextContent(blocksText(message.Content)),
-			ToolCallID: message.ToolCallID, Name: message.Name}
+		return mistral.Message{Role: mistral.RoleTool, Content: mistralContent(message.Content),
+			ToolCallID: message.ToolCallID}
 	case RoleSystem:
-		return mistral.SystemMessage(blocksText(message.Content))
+		return mistral.Message{Role: mistral.RoleSystem, Content: mistralContent(message.Content)}
 	}
+	return mistral.Message{Role: mistral.RoleUser, Content: mistralContent(message.Content)}
+}
+
+// mistralContent is the content of a user, tool or system message: one string when every block renders as text,
+// else chunks.
+func mistralContent(content Content) mistral.Content {
 	var chunks []mistral.ContentChunk
-	for _, block := range message.Content {
+	allText := true
+	for _, block := range content {
 		if url := imageURL(block); url != "" {
 			chunks = append(chunks, &mistral.ImageURLChunk{URL: url})
+			allText = false
 			continue
 		}
 		chunks = append(chunks, &mistral.TextChunk{Text: renderBlockText(block)})
 	}
-	if len(chunks) == 0 {
-		chunks = []mistral.ContentChunk{&mistral.TextChunk{Text: ""}}
+	if allText {
+		return mistral.TextContent(joinedText(content))
 	}
-	return mistral.UserChunksMessage(chunks...)
+	return mistral.ChunksContent(chunks...)
+}
+
+// joinedText is the text of the blocks, joined by newlines.
+func joinedText(content Content) string {
+	texts := make([]string, 0, len(content))
+	for _, block := range content {
+		texts = append(texts, renderBlockText(block))
+	}
+	return strings.Join(texts, "\n")
 }
 
 func blocksText(content Content) string {

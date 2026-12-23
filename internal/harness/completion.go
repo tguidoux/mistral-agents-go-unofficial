@@ -86,6 +86,22 @@ type CompletionRequest struct {
 	// ReasoningEffort and Temperature are nil for the model's defaults.
 	ReasoningEffort *string
 	Temperature     *float64
+	// Metadata is the call's attribution (session_id, parent_session_id, call_type), or nil when telemetry is off.
+	Metadata map[string]string
+}
+
+// The call types of a request's metadata (Python completion_call_type).
+const (
+	CallTypeMain      = "main_call"
+	CallTypeSecondary = "secondary_call"
+)
+
+// callType is "main_call" for a turn's first agent call and "secondary_call" for any other.
+func callType(purpose string, iteration int) string {
+	if purpose == PurposeAgent && iteration == 0 {
+		return CallTypeMain
+	}
+	return CallTypeSecondary
 }
 
 // StreamItem is one item a provider streams: ContentDelta, ReasoningDelta, ToolCallStarted, ToolCallArguments or

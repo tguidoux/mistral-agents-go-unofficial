@@ -2,8 +2,8 @@ package harness_test
 
 import (
 	"context"
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"iter"
 	"os"
 	"path/filepath"
@@ -422,4 +422,31 @@ func TestOutputLimitRetryEndsWithTheShorterReply(t *testing.T) {
 	for _, entry := range history {
 		assert.NotEqual(t, "far too long", entry.Content.Text(), "the cut-off reply is not in the history")
 	}
+}
+
+func TestRequestMetadataNamesTheSessionAndCallType(t *testing.T) {
+	provider := &funcProvider{fn: func(ctx context.Context, call int, request *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			yield(harness.ToolCallStarted{CallID: "c1", Name: "nope"}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishToolCall}, nil)
+			return
+		}
+		reply(yield, "ok", 0)
+	}}
+	cfg := config(provider)
+	cfg.CompletionMetadata = true
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	require.Len(t, provider.requests, 2)
+	assert.Equal(t, map[string]string{"session_id": sessionID, "call_type": "main_call"}, provider.requests[0].Metadata)
+	assert.Equal(t, map[string]string{"session_id": sessionID, "call_type": "secondary_call"}, provider.requests[1].Metadata)
+
+	cfg.CompletionMetadata = false
+	sessionID, turnID, err = rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	assert.Nil(t, provider.requests[len(provider.requests)-1].Metadata, "telemetry off sends no metadata")
 }

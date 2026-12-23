@@ -217,3 +217,53 @@ func TestHTTPProviderDoesNotWaitOutALongRetryAfter(t *testing.T) {
 	assert.Equal(t, 1, calls)
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
+
+// TestMistralProviderRequestBody checks the body field by field against what the Python harness sends.
+func TestMistralProviderRequestBody(t *testing.T) {
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		bodies = append(bodies, body)
+		sse(w, `{"id":"x","model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}`, `[DONE]`)
+	}))
+	defer server.Close()
+	client, err := mistral.New(mistral.WithServerURL(server.URL), mistral.WithAPIKey("key"))
+	require.NoError(t, err)
+	provider := harness.NewMistralProvider(client)
+
+	request := sampleRequest()
+	request.Messages = append(request.Messages,
+		harness.Message{Role: harness.RoleUser, Content: harness.Content{harness.TextBlock("a"), harness.TextBlock("b")}},
+		harness.Message{Role: harness.RoleAssistant, Content: harness.TextContent("done")})
+	request.Metadata = map[string]string{"session_id": "s1", "call_type": "main_call"}
+	_, err = collect(t, provider, request)
+	require.NoError(t, err)
+	_, err = collect(t, provider, &harness.CompletionRequest{Model: "m",
+		Messages: []harness.Message{{Role: harness.RoleUser, Content: harness.TextContent("hi")}}})
+	require.NoError(t, err)
+
+	require.Len(t, bodies, 2)
+	body := bodies[0]
+	assert.Equal(t, map[string]any{"session_id": "s1", "call_type": "main_call"}, body["metadata"])
+	assert.Equal(t, true, body["parallel_tool_calls"])
+	assert.Contains(t, body, "prompt_cache_key")
+	assert.Nil(t, body["prompt_cache_key"])
+	assert.Equal(t, map[string]any{"include_usage": true, "stream_tool_calls": true}, body["stream_options"])
+	assert.Equal(t, "answer", body["response_format"].(map[string]any)["json_schema"].(map[string]any)["name"])
+	messages := body["messages"].([]any)
+	assert.Equal(t, map[string]any{"role": "user", "content": "Weather?"}, messages[1])
+	assert.Equal(t, map[string]any{"role": "assistant", "prefix": false, "tool_calls": []any{map[string]any{
+		"id": "c0", "type": "function", "index": float64(0),
+		"function": map[string]any{"name": "get", "arguments": `{"city":"Rome"}`}}}}, messages[2])
+	assert.Equal(t, map[string]any{"role": "tool", "tool_call_id": "c0", "content": "Rainy"}, messages[3])
+	assert.Equal(t, map[string]any{"role": "user", "content": "a\nb"}, messages[4])
+	assert.Equal(t, map[string]any{"role": "assistant", "prefix": false, "content": "done"}, messages[5])
+
+	bare := bodies[1]
+	assert.Contains(t, bare, "tools")
+	assert.Nil(t, bare["tools"], "no tools sends tools: null")
+	assert.NotContains(t, bare, "parallel_tool_calls")
+	assert.Contains(t, bare, "metadata")
+	assert.Nil(t, bare["metadata"], "no metadata sends metadata: null")
+}

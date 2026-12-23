@@ -69,6 +69,9 @@ type AgentConfig struct {
 	ProgramSleep bool
 	// ProgramTimeout bounds one run_typescript program; zero for the runtime's default.
 	ProgramTimeout time.Duration
+	// CompletionMetadata puts the session's ids and the call type on each model call's metadata (Python
+	// _completion_metadata, on while telemetry is enabled).
+	CompletionMetadata bool
 }
 
 // The defaults of the Agent docstring.

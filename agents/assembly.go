@@ -133,7 +133,8 @@ func providerFor(provider string, completion CompletionConfig, model string) (ha
 
 // assembleConfig builds the configuration of the agent, or of one of its subagents when sub is set.
 func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harness.AgentConfig) (*harness.AgentConfig, error) {
-	cfg := &harness.AgentConfig{Name: a.name, Model: a.model, Provider: provider, OutputRetries: 1}
+	cfg := &harness.AgentConfig{Name: a.name, Model: a.model, Provider: provider, OutputRetries: 1,
+		CompletionMetadata: telemetryEnabled()}
 	if a.instructions != nil {
 		cfg.Instructions = *a.instructions
 	}
@@ -675,4 +676,14 @@ func init() {
 		}
 		return a.assemble()
 	}
+}
+
+// telemetryEnabled reports whether SDK telemetry is on (Python AppSettings.telemetry_enabled): unless
+// AGENTS_SDK_TELEMETRY_ENABLED turns it off, each model call carries the session's ids.
+func telemetryEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("AGENTS_SDK_TELEMETRY_ENABLED"))) {
+	case "0", "false", "f", "n", "no", "off":
+		return false
+	}
+	return true
 }

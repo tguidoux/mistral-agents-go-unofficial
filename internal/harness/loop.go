@@ -424,12 +424,26 @@ func (l *loop) request(purpose string) *CompletionRequest {
 	request := &CompletionRequest{ActionID: l.runtime.idFunc(), TurnID: l.turn.id, Purpose: purpose, Iteration: l.turn.iterations,
 		MaxIterations: l.config.MaxIterations, Model: l.config.Model, ReasoningEffort: l.config.ReasoningEffort,
 		Temperature: l.config.Temperature, OutputType: l.turn.outputType}
+	request.Metadata = l.metadata(purpose, l.turn.iterations-1)
 	request.Messages = l.messages()
 	for _, tool := range l.tools() {
 		request.Tools = append(request.Tools, FunctionSpec{Name: tool.ModelName, Description: tool.Description,
 			Parameters: tool.InputSchema})
 	}
 	return request
+}
+
+// metadata is the attribution of a model call (Python with_host_completion_metadata): the session's ids and the
+// call type, or nil when the configuration sends none. iteration counts the turn's model calls from 0.
+func (l *loop) metadata(purpose string, iteration int) map[string]string {
+	if !l.config.CompletionMetadata {
+		return nil
+	}
+	metadata := map[string]string{"session_id": l.session.id, "call_type": callType(purpose, iteration)}
+	if l.session.parentID != nil {
+		metadata["parent_session_id"] = *l.session.parentID
+	}
+	return metadata
 }
 
 // messages is the transcript the model reads; the caller holds the lock.
@@ -881,7 +895,7 @@ func (l *loop) compactIfNeeded(ctx context.Context) error {
 	var request *CompletionRequest
 	if due {
 		request = &CompletionRequest{ActionID: l.runtime.idFunc(), TurnID: l.turn.id, Purpose: PurposeCompaction,
-			Model: l.config.Model, Messages: l.messages()}
+			Model: l.config.Model, Messages: l.messages(), Metadata: l.metadata(PurposeCompaction, 0)}
 		request.Messages = append(request.Messages, Message{Role: RoleUser, Content: TextContent(compactionPrompt)})
 	}
 	l.unlock()
