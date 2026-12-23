@@ -315,8 +315,14 @@ func (s *Session) Events(ctx context.Context, opts ...RunOption) iter.Seq2[Event
 		if config.after != nil {
 			cursor = *config.after
 		}
+		// Each pass watches on its own context, so the watch of a pass the reader left ends with it.
+		stopWatch := context.CancelFunc(func() {})
+		defer func() { stopWatch() }()
 		for {
-			changed, err := s.transport.Watch(ctx, s.id)
+			stopWatch()
+			var watchCtx context.Context
+			watchCtx, stopWatch = context.WithCancel(ctx)
+			changed, err := s.transport.Watch(watchCtx, s.id)
 			if err != nil {
 				yield(nil, err)
 				return
