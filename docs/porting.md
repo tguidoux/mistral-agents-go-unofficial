@@ -17,7 +17,8 @@ The reference is the Python sdist of the mirrored version (`agents.Version`). Pa
 | `mistralai-vibe-harness` (closed wheel: agent loop, session store, capabilities) | `internal/harness` |
 | `vibe_agents.sessions_client`, `agents_client` | `internal/sessionsclient`, `internal/agentsclient` |
 | `vibe_agents.session_workflow` + `sdk.app.worker` (Temporal) | `internal/sessionworkflow`, `internal/app/worker` |
-| `vibe_agents.sdk.sandbox.*` | `internal/sandbox/...` |
+| `vibe_agents.sdk.sandbox.*` | `internal/sandbox/...` (`localhost`, `localdocker`, `bashkit`, `mistral`, `blokhus`, `socket`) |
+| `vibe_agents.sdk.assembly.sandbox`, `sandbox_skills`, `workspace_skills` | `agents/builtin_tools.go` (compile + tools), `internal/sandbox/skill_files.go`, `internal/sandbox/workspace_skills.go` |
 | `vibe_agents.sdk.app.*` + `mistralai.agents._cli*` | `internal/app/...` + `cmd/agents` |
 | `mistralai` (Python Mistral client) | `internal/mistral` |
 

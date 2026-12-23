@@ -5,6 +5,7 @@ mag_go_test(
     srcs = [
         "manager_test.go",
         "sandbox_test.go",
+        "skills_test.go",
     ],
     deps = [
         "//internal/sandbox:go_default_library",

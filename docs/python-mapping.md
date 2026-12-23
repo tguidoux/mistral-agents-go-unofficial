@@ -170,8 +170,41 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `RegistrySkill` | `*agents.RegistrySkill` |
 | `AllRegistrySkills` | `*agents.AllRegistrySkills` |
 | `all_registry_skills` | `agents.NewAllRegistrySkills()` |
-| `SandboxWorkspaceSkills` | `*agents.SandboxWorkspaceSkills` (`agents.NewSandboxWorkspaceSkills`) |
+| `SandboxWorkspaceSkills` | `*agents.SandboxWorkspaceSkills` (`agents.NewSandboxWorkspaceSkills`); the sandbox search is `sandbox.FindWorkspaceSkills` |
 | `MistralSecret` | `agents.MistralSecret` (`agents.WorkspaceSecret(name, workerEnv)`) |
+| `experimental.BlokhusSandbox` | `*agents.BlokhusSandbox` (`agents.NewBlokhusSandbox`), re-exported as `experimental.BlokhusSandbox` |
+| `experimental.BlokhusVolume` | `agents.BlokhusVolume`, re-exported as `experimental.BlokhusVolume` |
+| `experimental.SocketSandbox` | `*agents.SocketSandbox` (`agents.NewSocketSandbox`), re-exported as `experimental.SocketSandbox` |
+| `experimental.CustomSandbox*` (execute/read/write requests) | `sandbox.ExecuteRequest`, `sandbox.ReadFileRequest`, `sandbox.WriteFilesRequest` and their results; a custom sandbox implements `sandbox.Runtime` |
+| `experimental.SandboxPreparationFailedError` | `*sandbox.ProvisioningError` |
+| `experimental.resolve_file_source` | `sandbox.ResolveFileSource` |
+| `experimental.sandbox_exists` | `sandbox.Runtime.Workspace() != ""` after `Start` |
+
+### The sandbox runtime (`internal/sandbox`, Python `vibe_agents.sdk.sandbox` and the harness sandbox port)
+
+| Python | Go |
+|--------|----|
+| `SandboxDriver` / `SandboxPort` | `sandbox.Runtime` (start/stop, `Execute`, `ReadFile`, `WriteFiles`), `sandbox.BackgroundProcesses`, `sandbox.Pauser`, `sandbox.Checkpointer`, `sandbox.FileHolder`, `sandbox.NativeFileTools` |
+| `SandboxResource` (provision, hooks, replace on loss) | `sandbox.Manager` (`NewManager(factory, hooks)`): provisions on first use, runs the hooks, replaces a lost sandbox |
+| `contracts.SandboxHook` / `HookSandbox` / `SandboxCallbackContext` | `agents.SandboxHook` (adapted to `sandbox.Hook`), `sandbox.HookSandbox` behind `agents.HookSandbox` |
+| `LocalHostSandboxDriver` (`DangerousLocalSandbox`) | `internal/sandbox/localhost` |
+| `LocalDockerSandboxDriver` (Docker Engine API on the Unix socket) | `internal/sandbox/localdocker` |
+| `BashkitSandboxDriver` (virtual bash, `mvdan.cc/sh/v3`) | `internal/sandbox/bashkit` |
+| `koyeb.py` `KoyebSandboxDriver` (`MistralSandbox`) | `internal/sandbox/mistral` |
+| `koyeb_proxy.py`, `proxy_lifecycle.py`, `proxy_integrations.py`, `proxy_environment.py`, `proxy_env_file.py` | `sandbox.ProxyResource`, `sandbox.ProxyLifecycle`, `sandbox.ProxyIntegration`, `sandbox.WithProxyEnvironment`, `sandbox.WriteEnvFileCommand` |
+| `bootstrap.py` | `sandbox.BootstrapClient` |
+| `blokhus.py`, `blokhus_volumes.py` (experimental) | `internal/sandbox/blokhus` |
+| `socket.py` `SocketSandbox` (experimental) | `internal/sandbox/socket` |
+| `file_materialization.py` | `sandbox.FileMaterializer` |
+| `file_upload.py` | `sandbox.UploadParts`, `sandbox.ExtractFilesCommand` |
+| `file_names.py`, `paths.py` | `sandbox.NormalizedRelativePath`, `sandbox.NormalizedRoot`, `sandbox.PathsOverlap`, `sandbox.ManagedFilesRoot` |
+| `instance_types.py` | `sandbox.InstanceTypes`, `sandbox.WithRuntimeMemoryLimits` |
+| `refusal.py` | `sandbox.RefusedError`, `sandbox.IsRefusal`, `sandbox.CreateFailureReason` |
+| `metrics.py` `SandboxMetrics` | `sandbox.Metrics` (`RecordSandboxCreate`, `RecordSandboxExec`); the Koyeb readiness, create-phase, delete and API-error metrics are TODO |
+| `assembly/workspace_skills.py` `find_workspace_skills` | `sandbox.FindWorkspaceSkills` |
+| `assembly/sandbox_skills.py` `SandboxSkillFiles` | `sandbox.SkillFiles` (`Provision`, `Rewrite`); the skill catalog (frontmatter parsing) is the skills layer's |
+| `koyeb_service_pools.py` | TODO: the service pool API is not in the koyeb-sdk the Python 1.2.1 ships against |
+| `koyeb_secrets.py` | the per-process secret cache of `internal/sandbox/mistral` |
 
 ## Approvals and sign-ins
 
@@ -276,4 +309,5 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `AssertConsumed`, `Transcript`, `ToolNames`) |
 | `State` | TODO (later phase) |
 | `pattern` | TODO (later phase, `agents/pattern`) |
+| `mistralai.agents.experimental` (sandboxes) | `agents/experimental` (`BlokhusSandbox`, `BlokhusVolume`, `SocketSandbox`); the other experimental names come with their phase |
 | `redaction` (module) | TODO (later phase, `agents/redaction`) |
