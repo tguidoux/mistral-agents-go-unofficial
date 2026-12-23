@@ -44,6 +44,7 @@ mag_go_library(
         "//internal/harness:go_default_library",
         "//internal/sessionsclient:go_default_library",
         "//internal/sessionworkflow:go_default_library",
+        "//internal/transport/remote:go_default_library",
         "//internal/transport/telemetry:go_default_library",
         "//internal/vibehttp:go_default_library",
         "@io_opentelemetry_go_otel//:go_default_library",

@@ -4,6 +4,8 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "channels_test.go",
+        "content_encryption_oracle_test.go",
+        "content_encryption_test.go",
         "customer_metadata_test.go",
         "inbound_ledger_test.go",
         "listen_mailbox_test.go",
