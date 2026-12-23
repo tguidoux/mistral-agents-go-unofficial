@@ -19,8 +19,9 @@ Conventions used throughout (see [porting.md](porting.md)):
 | Python | Go |
 |--------|----|
 | `agents` (module) | package `agents` |
-| `pattern` | `agents/pattern` (TODO, later phase) |
-| `redaction` | `agents/redaction` (TODO, later phase); `agents.RedactionPolicy` + `agents.WithRedaction` for `Agent(redaction=)` |
+| `pattern` | `agents/pattern` (`tool`, `connector`, `hook`, `sandbox_hook`) |
+| `experimental.pattern` | `agents/experimental/pattern` (`tool`, `connector`) |
+| `redaction` | `agents/redaction`; `agents.RedactionPolicy` + `agents.WithRedaction` for `Agent(redaction=)` |
 | `testing` | `agents/testing` (import it under another name, such as `script`, next to the standard `testing`) |
 
 ## Agent and settings
@@ -275,5 +276,15 @@ All errors match `errors.Is(err, agents.ErrAgents)`; each embeds its Python pare
 | (transport seam) | `agents.Transport` (local implementation; the remote one comes later) |
 | `testing.ScriptedModel`, `testing.call`, `testing.reply`, `testing.run_typescript` | `testing.NewScriptedModel(...)`, `testing.Call`, `testing.Reply`, `testing.RunTypescript` (+ `testing.Fail`, `AssertConsumed`, `Transcript`, `ToolNames`) |
 | `State` | TODO (later phase) |
-| `pattern` | TODO (later phase, `agents/pattern`) |
-| `redaction` (module) | TODO (later phase, `agents/redaction`) |
+| `pattern.tool.web_fetch` | `patternTool.WebFetch()` |
+| `pattern.tool.web_search` | `patternTool.WebSearch(opts...)` (+ `WebSearchBaseURL`, Go only, for a fake service) |
+| `pattern.connector.WebSearch` | `patternConnector.WebSearch()` |
+| `pattern.sandbox_hook.GitIdentity(name=, email=)` | `patternSandboxHook.NewGitIdentity(name, email)` |
+| `pattern.hook.StructuredOutputHook[T]` | `patternHook.NewStructuredOutputHook[T](opts)`; give `hook.Hook` to `agents.WithHooks` |
+| `experimental.pattern.tool.generate_image`, `edit_image` | `experimentalTool.GenerateImage(opts...)`, `EditImage(opts...)` (+ `ImageToolClient`, Go only) |
+| `experimental.pattern.tool.analyze_image`, `ocr_document` | `experimentalTool.AnalyzeImage(opts...)`, `OCRDocument(opts...)` |
+| `experimental.pattern.tool.analyze_image_tool(model, with_ocr_document=)`, `ocr_document_tool(model)` | `experimentalTool.AnalyzeImageTool(model, withOCRDocument, opts...)`, `OCRDocumentTool(model, opts...)` |
+| `experimental.pattern.connector.UnifiedSearch` | `experimentalConnector.UnifiedSearch()` |
+| `redaction.RegexRedactionPolicy`, `AttributeRedactionPolicy`, `CallbackRedactionPolicy` | same names in `agents/redaction` (`NewRegexRedactionPolicy`, `NewCallbackRedactionPolicy`); `redaction.Policies(...)`, `redaction.WithRedaction(...)` |
+| `redaction.DEFAULT_*`, `EMAIL_PATTERN`, `IPV4_PATTERN`, `CARD_NUMBER_PATTERN` | `redaction.Default*`, `redaction.EmailPattern`, `IPv4Pattern`, `CardNumberPattern` |
+| `run_typescript` (programmatic tool calling) | built in: a tool with the default `agents.ToolAccessProgrammatic` is called from `run_typescript` as `tools.<namespace>.<name>`; `agents.Builtins{ProgrammaticToolCalling: agents.ProgrammaticToolCallingOff()}` turns it off; `agents.WithProgramTimeout(seconds)` and `LocalRuntimeOptions.ProgramTimeoutSeconds` bound each program |
