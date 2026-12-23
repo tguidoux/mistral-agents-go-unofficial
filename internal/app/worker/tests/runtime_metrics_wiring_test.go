@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.temporal.io/sdk/client"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.temporal.io/sdk/client"
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
