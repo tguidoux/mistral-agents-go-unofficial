@@ -29,7 +29,6 @@ bazel-testlogs
 *.env
 *.env.*
 .volumes/
-config.json
 secrets.yaml
 *.secret
 
@@ -53,15 +52,6 @@ bin/
 logs/
 
 # =====================
-# Database
-# =====================
-db/
-db/**
-*.db
-*.sqlite
-*.sqlite3
-
-# =====================
 # Test & Coverage
 # =====================
 coverage.out
@@ -72,10 +62,3 @@ coverage.html
 # Internal Artifacts
 # =====================
 .internal/
-deploy/helm/*/charts/
-
-# Terraform examples
-.terraform/
-.terraform.lock.hcl
-*.tfstate
-*.tfstate.*
