@@ -58,6 +58,16 @@ func (b *bridge) RunWorker(ctx context.Context, agent *agents.Agent) error {
 // WithChannels plugs the agent's inbounds and outbounds into the worker (Python register_inbounds when the
 // Workflow is built): the handlers run as the agent registered as agentName declares its inbounds.
 func WithChannels(options *worker.Options, agent *agents.Agent, agentName string) error {
+	if agent.Channels() != nil {
+		key, err := worker.WorkerContentKey(nil)
+		if err != nil {
+			return err
+		}
+		if key != nil {
+			// An outbound posts the Session's content, and the Session's channels are stored in clear.
+			return worker.ErrEncryptedChannels
+		}
+	}
 	inbounds, err := workerchannels.NewInbounds(agent, agentName)
 	if err != nil {
 		return err
