@@ -1,0 +1,15 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "flaky",
+    "arguments": {
+     "city": "x"
+    }
+   }
+  ]
+ },
+ {
+  "text": "Sorry."
+ }
+]

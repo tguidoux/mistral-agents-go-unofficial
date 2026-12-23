@@ -1,0 +1,29 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() { return await tools.agents.spawn({name: 'r1', message: 'Find X', config_name: 'researcher'}); }"
+    }
+   }
+  ]
+ },
+ {
+  "match": "Find X",
+  "text": "X is 42."
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ]
+ },
+ {
+  "text": "The answer is 42."
+ }
+]

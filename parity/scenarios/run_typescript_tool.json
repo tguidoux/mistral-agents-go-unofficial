@@ -1,0 +1,15 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() { return await tools.client.get_weather({city: 'Paris'}); }"
+    }
+   }
+  ]
+ },
+ {
+  "text": "It is sunny."
+ }
+]

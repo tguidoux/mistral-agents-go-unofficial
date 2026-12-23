@@ -33,6 +33,7 @@ const (
 	CodeOutputTypeMismatch = "output_type_mismatch"
 	CodeHookFailed         = "hook_failed"
 	CodeSubagentNotFound   = "subagent_not_found"
+	CodeSubagentNotRunning = "subagent_not_running"
 	CodeInternal           = "internal_error"
 )
 
@@ -41,6 +42,7 @@ const (
 	EntryMessage    = "message"
 	EntryToolCall   = "tool_call"
 	EntryToolResult = "tool_result"
+	EntryCheckpoint = "checkpoint"
 	RoleContext     = "context"
 )
 
@@ -62,6 +64,11 @@ type Entry struct {
 	IsError           bool                       `json:"is_error,omitempty"`
 	Meta              map[string]json.RawMessage `json:"meta,omitempty"`
 	Error             *ProtocolError             `json:"error,omitempty"`
+	// ProviderCallID is the id the model gave a tool call: the requests carry it, the history the harness's id.
+	ProviderCallID string `json:"provider_call_id,omitempty"`
+	// Discarded marks a reply the model no longer reads: one a hook asked again, or one the output token limit
+	// cut. The history keeps it.
+	Discarded bool `json:"discarded,omitempty"`
 }
 
 // MarshalJSON writes the entry in the shape of its type.
@@ -83,6 +90,11 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		out["tool_call_id"] = e.ToolCallID
 		out["name"] = stringValue(e.Name)
 		out["arguments"] = rawOrNull(e.Arguments)
+		if e.Kind != "" {
+			out["kind"] = e.Kind
+		}
+	case EntryCheckpoint:
+		out["checkpoint_kind"] = "compaction"
 	case EntryToolResult:
 		out["tool_call_id"] = e.ToolCallID
 		out["name"] = e.Name
@@ -97,6 +109,15 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 		if e.Error != nil {
 			out["error"] = e.Error
 		}
+		if e.Kind != "" {
+			out["kind"] = e.Kind
+		}
+	}
+	if e.Discarded {
+		out["discarded"] = true
+	}
+	if e.ProviderCallID != "" {
+		out["provider_call_id"] = e.ProviderCallID
 	}
 	return json.Marshal(out)
 }
@@ -157,6 +178,10 @@ type Event struct {
 	TurnID    *string
 	Type      string
 	Fields    map[string]any
+	// droppedBefore is set on a tool call's arguments delta once its entry completes (Python drops the transient
+	// events of a completed entry from the log it keeps): only a read from this position on, which followed the
+	// turn from its start, still gets it.
+	droppedBefore int64
 }
 
 // MarshalJSON writes the event with its header and fields.
@@ -350,4 +375,12 @@ type SessionInfo struct {
 	UpdatedAt   string       `json:"updated_at"`
 	ArchivedAt  *string      `json:"archived_at"`
 	Termination *Termination `json:"termination"`
+}
+
+// wireCallID is the id of the entry's tool call in the model's requests.
+func (e Entry) wireCallID() string {
+	if e.ProviderCallID != "" {
+		return e.ProviderCallID
+	}
+	return e.ToolCallID
 }

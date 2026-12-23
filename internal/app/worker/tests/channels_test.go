@@ -88,11 +88,9 @@ func TestInboundEventBecomesThePromptTheHandlerSends(t *testing.T) {
 	// The model reads the handler's prompt and its context, never the raw event.
 	var sawPrompt, sawContext, sawRaw bool
 	for _, line := range model.Transcript(0) {
-		if line == "user: A push said hello" {
-			sawPrompt = true
-		}
-		if line == "user: From #general" {
-			sawContext = true
+		// Python folds the context into the user message as a <Context> block before the prompt.
+		if line == "user: <Context>\n\nFrom #general\n\n</Context>\nA push said hello" {
+			sawPrompt, sawContext = true, true
 		}
 	}
 	sawRaw = false

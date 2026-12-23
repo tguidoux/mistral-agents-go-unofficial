@@ -133,7 +133,8 @@ func providerFor(provider string, completion CompletionConfig, model string) (ha
 
 // assembleConfig builds the configuration of the agent, or of one of its subagents when sub is set.
 func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harness.AgentConfig) (*harness.AgentConfig, error) {
-	cfg := &harness.AgentConfig{Name: a.name, Model: a.model, Provider: provider, OutputRetries: 1}
+	cfg := &harness.AgentConfig{Name: a.name, Model: a.model, Provider: provider,
+		CompletionMetadata: telemetryEnabled()}
 	if a.instructions != nil {
 		cfg.Instructions = *a.instructions
 	}
@@ -171,7 +172,7 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 		cfg.StreamIdleTimeout = seconds(*a.streamIdleTimeoutSeconds)
 	}
 	if len(a.outputSchema) > 0 {
-		cfg.OutputType = &harness.OutputType{Name: "output", Schema: a.outputSchema}
+		cfg.OutputType = &harness.OutputType{Name: outputTypeName(a.outputSchema), Schema: a.outputSchema}
 	}
 	cfg.PermissionMode = string(a.permissionMode)
 	if a.permissionPolicy != nil {
@@ -197,14 +198,6 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 	resolved := a.builtins.resolve()
 	cfg.SubagentsEnabled = resolved.subagents && len(a.subagents) > 0
 	cfg.GenericSubagents = cfg.SubagentsEnabled
-	for _, sub := range a.subagents {
-		child, err := a.assembleSubagent(sub, cfg, provider)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Subagents = append(cfg.Subagents, &harness.SubagentSpec{Name: sub.name, Description: sub.description,
-			Config: child})
-	}
 	resolved = a.builtins.resolve()
 	cfg.Programmatic = resolved.programmatic
 	if resolved.programmatic && a.builtins != nil && a.builtins.ProgrammaticToolCalling != nil &&
@@ -213,6 +206,18 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 	}
 	if a.programTimeoutSeconds != nil {
 		cfg.ProgramTimeout = seconds(*a.programTimeoutSeconds)
+	}
+	// The children are built from the finished parent and share its list of subagents (Python: a child can start
+	// the tree's named configurations too).
+	for _, sub := range a.subagents {
+		cfg.Subagents = append(cfg.Subagents, &harness.SubagentSpec{Name: sub.name, Description: sub.description})
+	}
+	for i, sub := range a.subagents {
+		child, err := a.assembleSubagent(sub, cfg, provider)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Subagents[i].Config = child
 	}
 	cfg.Fingerprint = fingerprint(cfg, a.sandbox)
 	return cfg, nil
@@ -225,8 +230,7 @@ func (a *Agent) assembleSubagent(sub *Subagent, parent *harness.AgentConfig, pro
 	child.Instructions = sub.instructions
 	child.KeyedInstructions, child.KeyedOrder = nil, nil
 	child.OutputType = nil
-	child.Subagents = nil
-	child.SubagentsEnabled, child.GenericSubagents = false, false
+	// A child inherits the tree's subagents (Python): its own spawns are bounded by the tree's maximum depth.
 	if sub.model != nil {
 		child.Model = *sub.model
 		if a.override == nil {
@@ -282,6 +286,7 @@ func (a *Agent) assembleSubagent(sub *Subagent, parent *harness.AgentConfig, pro
 	child.Hooks = assembleHooks(hooks)
 	if sub.subagentsSet && len(sub.subagents) > 0 && a.builtins.resolve().subagents {
 		child.SubagentsEnabled, child.GenericSubagents = true, true
+		child.Subagents = nil
 		for _, grandchild := range sub.subagents {
 			spec, err := a.assembleSubagent(grandchild, &child, provider)
 			if err != nil {
@@ -363,7 +368,8 @@ func assembleTools(tools []Tool, hooks []*Hook, toolErrors ToolErrors) ([]*harne
 		spec := &harness.ToolSpec{ID: tool.ToolID(), ModelName: names[tool.ToolID()], Description: definition.Description,
 			Title: definition.DisplayTitle(), Kind: string(ApprovalToolClient), InputSchema: definition.InputSchema,
 			OutputSchema: definition.OutputSchema, Annotations: annotations,
-			ProgrammaticOnly: tool.ModelAccess() == ToolAccessProgrammatic}
+			ProgrammaticOnly: tool.ModelAccess() == ToolAccessProgrammatic,
+			AlsoProgrammatic: tool.ModelAccess() == ToolAccessBoth}
 		switch t := tool.(type) {
 		case *FuncTool:
 			spec.Run = funcToolRunner(t, toolErrors)
@@ -400,8 +406,9 @@ func funcToolRunner(tool *FuncTool, toolErrors ToolErrors) func(context.Context,
 func toolFailure(name string, err error, toolErrors ToolErrors) harness.ToolOutcome {
 	var toolError *ToolError
 	if toolErrors == ToolErrorsRaise && !errors.As(err, &toolError) {
-		return harness.ToolOutcome{IsError: true, FailTurn: true, Error: &harness.ProtocolError{Code: harness.CodeToolRaised,
-			Message: fmt.Sprintf("Tool %s raised %s", pyfmt.Repr(name), errorTypeName(err))}}
+		message := fmt.Sprintf("Tool %s raised %s", pyfmt.Repr(name), errorTypeName(err))
+		return harness.ToolOutcome{Content: harness.TextContent(message), IsError: true, FailTurn: true,
+			Error: &harness.ProtocolError{Code: harness.CodeToolRaised, Message: message}}
 	}
 	result, convErr := FailedToolResult(err, toolErrors)
 	if convErr != nil {
@@ -675,4 +682,26 @@ func init() {
 		}
 		return a.assemble()
 	}
+}
+
+// telemetryEnabled reports whether SDK telemetry is on (Python AppSettings.telemetry_enabled): unless
+// AGENTS_SDK_TELEMETRY_ENABLED turns it off, each model call carries the session's ids.
+func telemetryEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("AGENTS_SDK_TELEMETRY_ENABLED"))) {
+	case "0", "false", "f", "n", "no", "off":
+		return false
+	}
+	return true
+}
+
+// outputTypeName is the name of the response format of an output schema: its title, as Python names it after the
+// output model's class, else "output".
+func outputTypeName(schema json.RawMessage) string {
+	var named struct {
+		Title string `json:"title"`
+	}
+	if json.Unmarshal(schema, &named) == nil && named.Title != "" {
+		return named.Title
+	}
+	return "output"
 }

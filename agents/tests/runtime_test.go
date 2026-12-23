@@ -91,8 +91,8 @@ func TestRunTextReply(t *testing.T) {
 	require.NoError(t, model.AssertConsumed())
 	transcript := model.Transcript(0)
 	require.Len(t, transcript, 2)
-	assert.Contains(t, transcript[0], "You help users get complex tasks done.")
-	assert.Contains(t, transcript[0], "Be brief.")
+	assert.NotContains(t, transcript[0], "You help users get complex tasks done.", "Python has no default preamble")
+	assert.Contains(t, transcript[0], "## Use-case instructions\n\nBe brief.")
 	assert.Equal(t, "user: Hi", transcript[1])
 }
 
@@ -153,18 +153,17 @@ func TestStructuredOutput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, answer{City: "Paris", Score: 3}, value)
 
-	// An invalid answer is asked again once, then reported as InvalidOutput.
-	agent, model := scripted(t, newAgent(t, agents.WithOutputType[answer]()),
-		script.Reply(`{"city":"Paris"}`), script.Reply(`{"city":"Paris","score":"high"}`))
+	// An invalid answer is reported as InvalidOutput at once, with its text, as Python does.
+	agent, model := scripted(t, newAgent(t, agents.WithOutputType[answer]()), script.Reply(`{"city":"Paris"}`))
 	state, err = agent.Run(ctx, agents.UserText("Rate"))
 	require.NoError(t, err)
 	done := completed(t, state)
 	require.NotNil(t, done.InvalidOutput)
 	assert.Contains(t, done.InvalidOutput.Error, "score")
-	assert.JSONEq(t, `{"city":"Paris","score":"high"}`, string(done.InvalidOutput.Raw))
+	assert.JSONEq(t, `"{\"city\":\"Paris\"}"`, string(done.InvalidOutput.Raw))
 	assert.Nil(t, done.Output)
 	require.NoError(t, model.AssertConsumed())
-	assert.Contains(t, model.Transcript(1)[3], "does not match the required output format")
+	assert.Equal(t, 1, model.Used())
 
 	// RunAs validates against its own type.
 	agent, _ = scripted(t, newAgent(t), script.Reply(`{"city":"Rome","score":5}`))
@@ -213,7 +212,7 @@ func TestApprovals(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "Denied.", text(completed(t, state)))
 		last := model.Transcript(1)
-		assert.Contains(t, last[len(last)-1], "Tool call was rejected during approval. Reason: not now")
+		assert.Equal(t, "tool: not now", last[len(last)-1], "the model reads the reason alone")
 	})
 
 	t.Run("deny mode refuses", func(t *testing.T) {
@@ -319,7 +318,7 @@ func TestHooks(t *testing.T) {
 		require.NotNil(t, done.StopReason)
 		assert.Equal(t, agents.StopSkipped, *done.StopReason)
 		assert.Equal(t, "Not today.", text(done))
-		assert.Nil(t, done.Output)
+		assert.JSONEq(t, `"Not today."`, string(done.Output), "the output is the text, as in Python")
 		assert.Equal(t, 0, model.Used())
 	})
 
@@ -338,7 +337,9 @@ func TestHooks(t *testing.T) {
 		done := completed(t, state)
 		assert.Equal(t, agents.StopRejected, *done.StopReason)
 		assert.Equal(t, "Still wrong.", text(done))
-		assert.Contains(t, model.Transcript(1)[3], "Say it in French.")
+		retried := model.Transcript(1)
+		require.Len(t, retried, 3, "the retried reply is out of the model's view")
+		assert.Equal(t, "user: Say it in French.", retried[2])
 	})
 
 	t.Run("pre_tool_call skip and argument rewrite, post_tool_call result", func(t *testing.T) {
@@ -401,12 +402,23 @@ func TestToolErrors(t *testing.T) {
 
 	agent, _ = scripted(t, newAgent(t, agents.WithTools(failing), agents.WithToolErrors(agents.ToolErrorsRaise)),
 		script.Call("flaky", map[string]any{"city": "x"}))
-	state, err := agent.Run(ctx, agents.UserText("Go"))
+	var results []agents.ToolResultEntry
+	state, err := agent.Run(ctx, agents.UserText("Go"), agents.OnEvent(func(ctx context.Context, event agents.Event) error {
+		if done, ok := event.(agents.EntryCompleted); ok {
+			if result, ok := done.Entry.(agents.ToolResultEntry); ok {
+				results = append(results, result)
+			}
+		}
+		return nil
+	}))
 	require.NoError(t, err)
 	failed, ok := state.(agents.Failed)
 	require.True(t, ok, "%T", state)
 	assert.Equal(t, "tool_raised", *failed.Error.Code)
 	assert.Equal(t, "Tool 'flaky' raised errorString", failed.Error.Message)
+	// Python's result of the call that failed the turn carries the failure's message.
+	require.Len(t, results, 1)
+	assert.Equal(t, "Tool 'flaky' raised errorString", results[0].Content.Text())
 }
 
 func TestMaxIterations(t *testing.T) {
@@ -417,7 +429,7 @@ func TestMaxIterations(t *testing.T) {
 	require.NoError(t, err)
 	done := completed(t, state)
 	assert.Equal(t, agents.StopIterationLimit, *done.StopReason)
-	assert.Nil(t, done.Output)
+	assert.JSONEq(t, `""`, string(done.Output), "the output is the text or \"\", as in Python")
 	assert.Len(t, done.ToolCalls, 2)
 	require.NoError(t, model.AssertConsumed())
 }
@@ -463,9 +475,10 @@ func TestSubagentRun(t *testing.T) {
 		},
 	}
 	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher), agents.WithHooks(order)),
-		script.Call("agents_spawn", map[string]any{"name": "r1", "message": "Find X", "config_name": "researcher"}),
+		script.RunTypescript("async function main() { return await tools.agents.spawn({name: 'r1', message: 'Find X', "+
+			"config_name: 'researcher'}); }"),
 		script.Reply("X is 42."),
-		script.Call("agent_wait", map[string]any{}),
+		script.Call("wait", map[string]any{"timeout_ms": 200}),
 		script.Reply("The answer is 42."))
 	session, err := agent.StartSession(ctx)
 	require.NoError(t, err)
@@ -476,7 +489,8 @@ func TestSubagentRun(t *testing.T) {
 	require.NoError(t, model.AssertConsumed())
 	assert.Contains(t, model.Transcript(1)[0], "Research the question.")
 	assert.Contains(t, model.Transcript(1)[1], "spawned by another agent /root")
-	assert.Contains(t, model.Transcript(3)[len(model.Transcript(3))-1], "X is 42.")
+	// The child's result reaches the parent's model as a user message, before or after the wait.
+	assert.Contains(t, model.Transcript(3), "user: Agent result from /root/r1:\n\nStatus: completed\nOutput: X is 42.")
 
 	children, err := session.Subagents(ctx)
 	require.NoError(t, err)
@@ -616,8 +630,11 @@ func TestEventStreamOrder(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	done := completed(t, state)
-	want := []string{"turn_started", "entry_added", "entry_completed", "entry_added", "entry_completed",
-		"entry_added", "entry_completed", "entry_added", "text_delta", "entry_completed", "turn_ended"}
+	// Python's order: the user message, the turn's start, the session running, the call opened with the arguments
+	// the model wrote, completed, its result opened then completed, and the reply.
+	want := []string{"entry_added", "entry_completed", "turn_started", "session_updated", "entry_added",
+		"tool_call_arguments_delta", "entry_completed", "entry_added", "entry_completed", "entry_added", "text_delta",
+		"entry_completed", "turn_ended"}
 	assert.Equal(t, want, seen)
 
 	session, err := agent.Session(done.SessionID)
@@ -660,12 +677,16 @@ func TestKeyedInstructions(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = session.Run(ctx, agents.UserText("Hi"))
 	require.NoError(t, err)
-	assert.Contains(t, model.Transcript(0)[0], "<Instructions key=\"repo\">\nRepository: acme/web.\n</Instructions>")
+	// Python: keyed instructions and their changes come as <Context> blocks before the next user message.
+	assert.Equal(t, "user: <Context>\n\n<Instructions key=\"repo\">\nRepository: acme/web.\n</Instructions>\n\n"+
+		"</Context>\nHi", model.Transcript(0)[1])
 	require.NoError(t, session.UpsertInstructions(ctx, "repo", "Repository: acme/api."))
 	_, _, err = session.Run(ctx, agents.UserText("Again"))
 	require.NoError(t, err)
 	transcript := model.Transcript(1)
-	assert.Contains(t, transcript[len(transcript)-2], "Instructions `repo` have been overwritten")
+	assert.Equal(t, "user: <Context>\n\nInstructions `repo` have been overwritten: the previous text no longer "+
+		"applies.\n<Instructions key=\"repo\">\nRepository: acme/api.\n</Instructions>\n\n</Context>\nAgain",
+		transcript[len(transcript)-1])
 	assert.EqualError(t, session.UpsertInstructions(ctx, "core.x", "y"), "invalid instructions: key: Value error, "+
 		"instructions keys starting with 'core.' or 'core:', in any letter case, are reserved for the harness")
 }
@@ -778,8 +799,9 @@ func TestRunTypescript(t *testing.T) {
 	require.Len(t, done.ToolCalls, 1)
 	assert.Equal(t, "run_typescript", done.ToolCalls[0].Name)
 	require.NoError(t, model.AssertConsumed())
-	// The programmatic tool is not offered directly; run_typescript and search_tool_functions are.
-	assert.Equal(t, []string{"run_typescript", "search_tool_functions"}, model.ToolNames(0))
+	// The programmatic tool is not offered directly; search_tool_functions and run_typescript are, in Python's
+	// order.
+	assert.Equal(t, []string{"search_tool_functions", "run_typescript"}, model.ToolNames(0))
 	transcript := model.Transcript(1)
 	assert.Equal(t, `tool: "Sunny in Paris"`, transcript[len(transcript)-1])
 
@@ -893,4 +915,98 @@ func TestACorruptJournalIsAnAgentsError(t *testing.T) {
 	_, err = base.OnRuntime(newRuntime(t, agents.LocalRuntimeOptions{JournalDir: dir})).GetSession(ctx, sessionID)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, agents.ErrAgents, "%T: %v", err, err)
+}
+
+// The agents.* functions answer as Python's do: spawn, send_message and interrupt {"type":"success"}, list each
+// child's name, config, status and pending turn; a child stopped at its iteration limit reports it.
+func TestSubagentFunctionResults(t *testing.T) {
+	researcher, err := agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+		agents.SubagentOptions{MaxIterations: agents.Int(1)})
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher)),
+		script.RunTypescript("async function main() {\n  const a = await tools.agents.spawn({name: 'r1', message: 'Find X', "+
+			"config_name: 'researcher'});\n  const c = await tools.agents.list_configs({});\n  return {a, c};\n}"),
+		script.RunTypescript("async function main() { return 1; }"),
+		script.Call("wait", map[string]any{"timeout_ms": 5000}),
+		script.Reply("Done."))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	assert.Equal(t, "Done.", text(completed(t, state)))
+	var program, result string
+	for i := range model.Used() {
+		for _, line := range model.Transcript(i) {
+			if strings.HasPrefix(line, "tool: {\"type\":\"code_result\"") && program == "" {
+				program = line
+			}
+			if strings.HasPrefix(line, "user: Agent result from /root/r1:") {
+				result = line
+			}
+		}
+	}
+	assert.Contains(t, program, `"a":{"type":"success"}`)
+	assert.Contains(t, program, `"c":{"configs":[{"description":"Finds facts.","name":"researcher"}]}`)
+	assert.Equal(t, "user: Agent result from /root/r1:\n\nStatus: stopped, iteration limit reached before the agent "+
+		"finished\nTo let it continue with its history, send a message to /root/r1.", result)
+}
+
+// A child inherits the tree's subagents, as in Python: it may start the named configurations and generic children
+// until the tree's maximum depth, where an agent keeps send_message alone.
+func TestSubagentChildrenInheritTheTreeAgents(t *testing.T) {
+	researcher, err := agents.NewSubagent("researcher", "Finds facts.", "Research the question.", agents.SubagentOptions{})
+	require.NoError(t, err)
+	// The steps play in order: the root's model waits for its children's turns to end before its second call.
+	var rootID atomic.Value
+	rootID.Store("")
+	childrenDone := make(chan struct{}, 2)
+	var rootCalls atomic.Int32
+	order := &agents.Hook{
+		PreLlmCall: func(ctx context.Context, hc *agents.HookCallbackContext, call agents.PreLlmCall) (agents.HookResult, error) {
+			if hc.Session().ID == rootID.Load() && rootCalls.Add(1) == 2 {
+				for range 2 {
+					select {
+					case <-childrenDone:
+					case <-time.After(5 * time.Second):
+						return nil, errors.New("a child did not end its turn")
+					}
+				}
+			}
+			return nil, nil
+		},
+		PostAgentTurn: func(ctx context.Context, hc *agents.HookCallbackContext, turn agents.PostAgentTurn) (agents.HookResult, error) {
+			if hc.Session().ID != rootID.Load() {
+				childrenDone <- struct{}{}
+			}
+			return nil, nil
+		},
+	}
+	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher), agents.WithHooks(order)),
+		script.RunTypescript("async function main() { return await tools.agents.spawn({name: 'r1', message: 'Find X', "+
+			"config_name: 'researcher'}); }"),
+		script.RunTypescript("async function main() { return await tools.agents.spawn({name: 'g', message: 'Dig', "+
+			"instructions: 'Dig.'}); }"),
+		script.Reply("deep"),
+		script.Reply("found"),
+		script.Reply("Done."))
+	session, err := agent.StartSession(ctx)
+	require.NoError(t, err)
+	rootID.Store(session.ID())
+	_, _, err = session.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	// The child's first call, and the grandchild's, at depth 2: it has the messaging section alone.
+	first := func(identity string) int {
+		for i := range model.Used() {
+			if transcript := model.Transcript(i); len(transcript) == 2 && strings.Contains(transcript[1], identity) {
+				return i
+			}
+		}
+		t.Fatalf("no first call of %s", identity)
+		return -1
+	}
+	childCall, grandchildCall := first("identity is /root/r1 that"), first("identity is /root/r1/g that")
+	child, grandchild := model.Transcript(childCall)[0], model.Transcript(grandchildCall)[0]
+	assert.Contains(t, child, "## Use-case instructions\n\nResearch the question.")
+	assert.Contains(t, child, "- `researcher`: Finds facts.")
+	assert.Contains(t, grandchild, "## Agents\n\nUse the available functions in `tools.agents` through `run_typescript`.")
+	assert.NotContains(t, grandchild, "researcher`: Finds facts.")
+	assert.Equal(t, []string{"search_tool_functions", "run_typescript", "wait"}, model.ToolNames(grandchildCall))
 }

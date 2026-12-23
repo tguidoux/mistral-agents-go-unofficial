@@ -2,9 +2,11 @@ package harness
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"sync"
 	"time"
@@ -65,16 +67,17 @@ func (l *loop) run(ctx context.Context, message Content, contextInput []Content)
 	}
 	if outcome.Kind == HookContinue && outcome.Content != nil {
 		message = outcome.Content
+		// The model reads the content the hook gave instead of the user's.
+		l.lock()
+		for i := len(l.session.entries) - 1; i >= 0; i-- {
+			entry := &l.session.entries[i]
+			if entry.Type == EntryMessage && entry.Role == RoleUser && entry.TurnID != nil && *entry.TurnID == *turnID {
+				entry.Content = message.Clone()
+				break
+			}
+		}
+		l.unlock()
 	}
-	l.lock()
-	for _, c := range contextInput {
-		l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: turnID, Type: EntryMessage, Role: RoleContext, Kind: "input",
-			Content: c.Clone()}, false)
-	}
-	if message != nil {
-		l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: turnID, Type: EntryMessage, Role: RoleUser, Content: message}, false)
-	}
-	l.unlock()
 	if outcome.Kind == HookSkip {
 		return completed(StopSkipped, outcome.Content)
 	}
@@ -115,6 +118,7 @@ func (l *loop) run(ctx context.Context, message Content, contextInput []Content)
 		}
 		switch post.Kind {
 		case HookRetry:
+			l.discardReply()
 			l.addFeedback(post.Content)
 			continue
 		case HookReject:
@@ -124,14 +128,14 @@ func (l *loop) run(ctx context.Context, message Content, contextInput []Content)
 			l.replaceReply(&reply, post.Content)
 		}
 		if len(reply.ToolCalls) == 0 {
-			if l.hasSteering() {
+			if l.endUnlessSteered() {
 				continue
 			}
 			if reply.FinishReason == FinishLength {
 				if l.cutOffRetries < maxCutOffRetries {
 					l.cutOffRetries++
 					l.discardReply()
-					l.addFeedback(TextContent(msgCutOffAnswer))
+					l.addFeedback(TextContent(cutOffMessage(reply.Usage)))
 					continue
 				}
 				return completed(StopOutputLimit, reply.Content)
@@ -155,6 +159,7 @@ func (l *loop) run(ctx context.Context, message Content, contextInput []Content)
 			}
 			switch end.Kind {
 			case HookRetry:
+				l.discardReply()
 				l.addFeedback(end.Content)
 				continue
 			case HookReject:
@@ -171,22 +176,15 @@ func (l *loop) run(ctx context.Context, message Content, contextInput []Content)
 	}
 }
 
-// takeSteering adds the messages that steered the turn to its history.
+// takeSteering clears the count of the messages that steered the turn since the last model call, and adds the
+// results of children that ended while no turn ran: the model reads them in this call.
 func (l *loop) takeSteering() {
 	l.lock()
 	defer l.unlock()
-	steer := l.turn.steer
-	l.turn.steer = nil
-	for _, message := range steer {
-		entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryMessage, Role: RoleUser, Content: message}
-		if isContextMarker(message) {
-			entry.Role, entry.Kind, entry.Content = RoleContext, "input", message[1:]
-		}
-		l.session.addEntry(entry, false)
-	}
+	l.turn.steered = 0
 	for _, note := range l.session.notifications {
-		l.session.entries = append(l.session.entries, Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryMessage,
-			Role: RoleContext, Kind: hiddenKind, Content: note.content})
+		l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryMessage, Role: RoleContext,
+			Kind: resultKind, Content: note.content}, false)
 	}
 	l.session.notifications = nil
 }
@@ -194,10 +192,23 @@ func (l *loop) takeSteering() {
 func (l *loop) hasSteering() bool {
 	l.lock()
 	defer l.unlock()
-	return len(l.turn.steer) > 0
+	return l.turn.steered > 0
 }
 
-// addFeedback adds a message only the model reads: a hook's feedback or an output type mismatch.
+// endUnlessSteered reports whether a message steered the turn since the last model call; when none did, the turn
+// takes no steer from now on.
+func (l *loop) endUnlessSteered() bool {
+	l.lock()
+	defer l.unlock()
+	if l.turn.steered > 0 {
+		return true
+	}
+	l.turn.ending = true
+	return false
+}
+
+// addFeedback adds a user message only the model reads: a hook's feedback, the ask for a shorter answer or an
+// output type mismatch.
 func (l *loop) addFeedback(content Content) {
 	l.lock()
 	defer l.unlock()
@@ -205,17 +216,23 @@ func (l *loop) addFeedback(content Content) {
 		content = TextContent("Try again.")
 	}
 	l.session.entries = append(l.session.entries, Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryMessage,
-		Role: RoleContext, Kind: hiddenKind, Content: content.Clone()})
+		Role: RoleUser, Kind: feedbackKind, Content: content.Clone()})
 }
 
-// discardReply removes the reply the model just gave from the history the model reads next: the answer the
-// output token limit cut is asked again, shorter.
+// discardReply takes the reply the model just gave out of the history the model reads next, as Python does for a
+// reply a hook asks again and one the output token limit cut. The history keeps it.
 func (l *loop) discardReply() {
 	l.lock()
 	defer l.unlock()
-	last := len(l.session.entries) - 1
-	if last >= l.session.compactedAt && l.session.entries[last].Type == EntryMessage && l.session.entries[last].Role == RoleAssistant {
-		l.session.entries = l.session.entries[:last]
+	for i := len(l.session.entries) - 1; i >= l.session.compactedAt; i-- {
+		entry := &l.session.entries[i]
+		if entry.TurnID == nil || *entry.TurnID != l.turn.id {
+			return
+		}
+		if entry.Type == EntryMessage && entry.Role == RoleAssistant {
+			entry.Discarded = true
+			return
+		}
 	}
 }
 
@@ -349,8 +366,9 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 			l.lock()
 			if entryID == "" {
 				entryID = l.runtime.idFunc()
+				// Python opens the message with the text of its first delta.
 				l.session.emit(turnID, EventEntryAdded, map[string]any{"entry": Entry{ID: entryID, TurnID: turnID,
-					Type: EntryMessage, Role: RoleAssistant, Content: Content{}}})
+					Type: EntryMessage, Role: RoleAssistant, Content: TextContent(text)}})
 			}
 			l.session.emit(turnID, EventTextDelta, map[string]any{"entry_id": entryID, "text": text})
 			shown = true
@@ -366,8 +384,9 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 	reply := builder.build()
 	l.lock()
 	defer l.unlock()
+	l.nameToolCalls(request.ActionID, reply.ToolCalls)
 	if reply.Usage != nil {
-		l.session.lastInput = reply.Usage.InputTokens
+		l.session.lastInput = reply.Usage.InputTokens + reply.Usage.OutputTokens
 	}
 	if !reply.Content.IsBlank() || entryID != "" {
 		if entryID == "" {
@@ -380,6 +399,51 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 		l.session.emit(turnID, EventEntryCompleted, map[string]any{"entry": entry})
 	}
 	return reply, shown, nil
+}
+
+// nameToolCalls gives the calls of a reply the harness's ids (Python model_tool_call_id): 9 characters drawn from
+// the SHA-256 of the model call's action id and the call's index, unique in the session's history. The model's own
+// id stays the call's ProviderID. The caller holds the lock.
+func (l *loop) nameToolCalls(actionID string, calls []ModelToolCall) {
+	taken := map[string]bool{}
+	for _, entry := range l.session.entries {
+		if entry.Type == EntryToolCall || entry.Type == EntryToolResult {
+			taken[entry.ToolCallID] = true
+		}
+	}
+	for i := range calls {
+		calls[i].ProviderID = calls[i].ID
+		calls[i].ID = ModelToolCallID(actionID, i, taken)
+		taken[calls[i].ID] = true
+	}
+}
+
+const (
+	toolCallIDAlphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	toolCallIDLength   = 9
+)
+
+// ModelToolCallID is Python model_tool_call_id: the first id of the seeds action\x00index, then
+// action\x00index\x00attempt, that taken does not hold.
+func ModelToolCallID(actionID string, index int, taken map[string]bool) string {
+	for attempt := 0; ; attempt++ {
+		seed := fmt.Sprintf("%s\x00%d", actionID, index)
+		if attempt > 0 {
+			seed += fmt.Sprintf("\x00%d", attempt)
+		}
+		sum := sha256.Sum256([]byte(seed))
+		value := new(big.Int).SetBytes(sum[:])
+		base := big.NewInt(int64(len(toolCallIDAlphabet)))
+		digit := new(big.Int)
+		id := make([]byte, toolCallIDLength)
+		for i := range id {
+			value.DivMod(value, base, digit)
+			id[i] = toolCallIDAlphabet[digit.Int64()]
+		}
+		if !taken[string(id)] {
+			return string(id)
+		}
+	}
 }
 
 // modelCallStatus is how a model attempt ended (Python _status of ModelAttemptFinished).
@@ -424,7 +488,11 @@ func (l *loop) request(purpose string) *CompletionRequest {
 	request := &CompletionRequest{ActionID: l.runtime.idFunc(), TurnID: l.turn.id, Purpose: purpose, Iteration: l.turn.iterations,
 		MaxIterations: l.config.MaxIterations, Model: l.config.Model, ReasoningEffort: l.config.ReasoningEffort,
 		Temperature: l.config.Temperature, OutputType: l.turn.outputType}
+	request.Metadata = l.metadata(purpose, l.turn.iterations-1)
 	request.Messages = l.messages()
+	if purpose == PurposeAgent && l.turn.outputType != nil {
+		request.Messages = withStructuredOutput(request.Messages)
+	}
 	for _, tool := range l.tools() {
 		request.Tools = append(request.Tools, FunctionSpec{Name: tool.ModelName, Description: tool.Description,
 			Parameters: tool.InputSchema})
@@ -432,24 +500,48 @@ func (l *loop) request(purpose string) *CompletionRequest {
 	return request
 }
 
+// metadata is the attribution of a model call (Python with_host_completion_metadata): the session's ids and the
+// call type, or nil when the configuration sends none. iteration counts the turn's model calls from 0.
+func (l *loop) metadata(purpose string, iteration int) map[string]string {
+	if !l.config.CompletionMetadata {
+		return nil
+	}
+	metadata := map[string]string{"session_id": l.session.id, "call_type": callType(purpose, iteration)}
+	if l.session.parentID != nil {
+		metadata["parent_session_id"] = *l.session.parentID
+	}
+	return metadata
+}
+
 // messages is the transcript the model reads; the caller holds the lock.
 func (l *loop) messages() []Message {
-	system := systemPrompt(l.config, l.subagentsOffered())
+	return l.view(len(l.session.entries), -1)
+}
+
+// view is the transcript of the entries before end, as the Python harness renders it: the system prompt; after a
+// compaction its preface; then the messages. Context notes (keyed instructions and their changes, context input)
+// are folded as <Context> blocks into the next user message. The tool results from index placeholders on are
+// replaced by the compaction placeholder (-1: none).
+func (l *loop) view(end, placeholders int) []Message {
+	messages := []Message{{Role: RoleSystem, Content: TextContent(l.systemPrompt())}}
+	var notes []string
 	for _, key := range l.session.baseOrder {
-		system += "\n\n" + fill(instructionsNote, map[string]string{"key": key, "content": l.session.base[key]})
+		notes = append(notes, fill(instructionsNote, map[string]string{"key": key, "content": l.session.base[key]}))
 	}
-	messages := []Message{{Role: RoleSystem, Content: TextContent(system)}}
-	if l.session.summary != "" {
-		var b strings.Builder
-		b.WriteString(compactionPreface)
-		b.WriteString("<previous_user_messages>")
-		for _, text := range l.session.previousUsers {
-			b.WriteString("\n" + text)
+	user := func(content Content) Message {
+		if len(notes) > 0 {
+			content = withContexts(notes, content)
+			notes = nil
 		}
-		b.WriteString("\n</previous_user_messages>\n<compaction_summary>\n")
-		b.WriteString(l.session.summary)
-		b.WriteString("\n</compaction_summary>")
-		messages = append(messages, Message{Role: RoleUser, Content: TextContent(b.String())})
+		return Message{Role: RoleUser, Content: content}
+	}
+	if l.session.summary != "" {
+		messages = append(messages, user(TextContent(compactionPreface)))
+		for _, text := range l.session.previousUsers {
+			messages = append(messages, Message{Role: RoleUser, Content: TextContent(text)})
+		}
+		messages = append(messages, Message{Role: RoleUser,
+			Content: TextContent(fill(compactionSummary, map[string]string{"summary": l.session.summary}))})
 	}
 	var pending *Message
 	flush := func() {
@@ -458,29 +550,73 @@ func (l *loop) messages() []Message {
 			pending = nil
 		}
 	}
-	for _, entry := range l.session.entries[l.session.compactedAt:] {
+	for i := l.session.compactedAt; i < end; i++ {
+		entry := l.session.entries[i]
 		switch entry.Type {
 		case EntryMessage:
-			flush()
-			if entry.Role == RoleAssistant {
-				pending = &Message{Role: RoleAssistant, Content: entry.Content}
+			if entry.Discarded {
 				continue
 			}
-			messages = append(messages, Message{Role: RoleUser, Content: entry.Content})
+			flush()
+			switch {
+			case entry.Role == RoleAssistant:
+				pending = &Message{Role: RoleAssistant, Content: entry.Content}
+			case entry.Role == RoleContext && entry.Kind != resultKind:
+				notes = append(notes, entry.Content.Text())
+			default:
+				messages = append(messages, user(entry.Content))
+			}
 		case EntryToolCall:
 			if pending == nil {
 				pending = &Message{Role: RoleAssistant}
 			}
-			pending.ToolCalls = append(pending.ToolCalls, ModelToolCall{ID: entry.ToolCallID,
+			pending.ToolCalls = append(pending.ToolCalls, ModelToolCall{ID: entry.wireCallID(),
 				Name: l.modelName(stringValue(entry.Name)), Arguments: string(rawOrEmptyObject(entry.Arguments))})
 		case EntryToolResult:
 			flush()
-			messages = append(messages, Message{Role: RoleTool, ToolCallID: entry.ToolCallID,
-				Name: l.modelName(stringValue(entry.Name)), Content: entry.Content})
+			content := entry.Content
+			if len(content) == 0 && len(entry.StructuredContent) > 0 {
+				// A result with only structured content reads as its JSON (Python).
+				content = TextContent(CanonicalJSON(entry.StructuredContent))
+			}
+			if placeholders >= 0 && i >= placeholders {
+				content = TextContent(compactionToolResultPlaceholder)
+			}
+			messages = append(messages, Message{Role: RoleTool, ToolCallID: entry.wireCallID(),
+				Name: l.modelName(stringValue(entry.Name)), Content: content})
 		}
 	}
 	flush()
+	if len(notes) > 0 {
+		messages = append(messages, Message{Role: RoleUser, Content: withContexts(notes, nil)})
+	}
 	return messages
+}
+
+// withContexts puts each note in a <Context> block before the message's text, on lines of their own.
+func withContexts(notes []string, content Content) Content {
+	blocks := make([]string, len(notes))
+	for i, note := range notes {
+		blocks[i] = contextOpen + note + contextClose
+	}
+	lead := strings.Join(blocks, "\n")
+	if len(content) == 0 {
+		return TextContent(lead)
+	}
+	if allText(content) {
+		return TextContent(lead + "\n" + blocksJoined(content))
+	}
+	return append(TextContent(lead), content.Clone()...)
+}
+
+// allText reports whether every block of content is a text block.
+func allText(content Content) bool {
+	for _, block := range content {
+		if ViewOf(block).Type != "text" {
+			return false
+		}
+	}
+	return true
 }
 
 func rawOrEmptyObject(value json.RawMessage) json.RawMessage {
@@ -503,9 +639,10 @@ func (l *loop) modelName(toolID string) string {
 	return toolID
 }
 
-// tools are the tools the model can call directly: the agent's direct tools, the built-in subagent tools and,
-// with programmatic tool calling on, run_typescript and search_tool_functions. A programmatic-only tool is reached
-// inside run_typescript, as tools.<group>.<function>.
+// tools are the tools the model can call directly, in the Python harness's order: the agent's direct tools, then
+// with programmatic tool calling on search_tool_functions and run_typescript, then wait when subagents are
+// offered. A programmatic-only tool, and the agents.* functions, are reached inside run_typescript, as
+// tools.<group>.<function>.
 func (l *loop) tools() []*ToolSpec {
 	var tools []*ToolSpec
 	for _, tool := range l.config.Tools {
@@ -514,10 +651,10 @@ func (l *loop) tools() []*ToolSpec {
 		}
 		tools = append(tools, tool)
 	}
-	if l.subagentsOffered() {
-		tools = append(tools, l.subagentTools()...)
-	}
 	tools = append(tools, l.programToolSpecs()...)
+	if l.agentsEnabled() {
+		tools = append(tools, l.waitTool())
+	}
 	return tools
 }
 
@@ -532,8 +669,15 @@ func (l *loop) directTools() []*ToolSpec {
 	return tools
 }
 
+// agentsEnabled reports whether the session's tree has subagents: the agents.* functions and wait are offered.
+func (l *loop) agentsEnabled() bool {
+	return l.config.SubagentsEnabled && (len(l.config.Subagents) > 0 || l.config.GenericSubagents)
+}
+
+// subagentsOffered reports whether the session may start children: subagents are on and it is above the tree's
+// maximum depth (Python: a session at that depth keeps only send_message).
 func (l *loop) subagentsOffered() bool {
-	if !l.config.SubagentsEnabled || (len(l.config.Subagents) == 0 && !l.config.GenericSubagents) {
+	if !l.agentsEnabled() {
 		return false
 	}
 	maxDepth := l.config.SubagentPolicy.MaxDepth
@@ -559,6 +703,8 @@ type pendingCall struct {
 	toolID    string
 	arguments json.RawMessage
 	outcome   *ToolOutcome
+	// ran is set when the call ran after its checks, hooks and permission let it.
+	ran bool
 }
 
 // checkCall validates a call the model made: its tool, its arguments as a JSON object, and its input schema. It
@@ -583,10 +729,13 @@ func (l *loop) checkCall(tool *ToolSpec, name string, arguments json.RawMessage)
 	return tool.ID, arguments, nil
 }
 
-// runToolCalls runs the calls of one reply: each is checked, hooked and recorded in order, then they run in
-// parallel, and their results are recorded in order. It returns the turn's termination when the calls end it.
+// runToolCalls runs the calls of one reply as the Python harness does: each call in order is opened with the
+// arguments the model wrote, checked, hooked and permitted, then completed, and its result opened (a refused call's
+// result completed at once). The permitted calls then run in parallel, and their results complete in order. It
+// returns the turn's termination when the calls end it.
 func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termination {
 	pending := make([]*pendingCall, len(calls))
+	results := make([]int, len(calls))
 	for i, call := range calls {
 		p := &pendingCall{model: call, toolID: call.Name}
 		pending[i] = p
@@ -596,6 +745,14 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 			arguments = json.RawMessage("{}")
 		}
 		p.toolID, p.arguments, p.outcome = l.checkCall(p.tool, call.Name, arguments)
+		l.lock()
+		name := p.toolID
+		entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: call.ID, Name: &name,
+			ProviderCallID: call.ProviderID}
+		index := l.session.openEntry(entry, false)
+		l.session.emit(l.turn.idPtr(), EventToolCallArgumentsDelta, map[string]any{"entry_id": entry.ID,
+			"json": call.Arguments})
+		l.unlock()
 		if p.outcome == nil {
 			hook, err := l.runHooks(ctx, HookCall{Point: PointPreToolCall, ToolID: p.toolID, ToolName: p.tool.ModelName,
 				ToolCallID: call.ID, Arguments: p.arguments}, p.toolID)
@@ -611,10 +768,21 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 				p.arguments = hook.Arguments
 			}
 		}
+		if p.outcome == nil {
+			p.outcome = l.permit(ctx, p)
+		}
 		l.lock()
-		name := p.toolID
-		l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: call.ID,
-			Name: &name, Arguments: p.arguments}, false)
+		entry.Arguments = p.arguments
+		l.session.completeEntry(index, entry, false)
+		result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: call.ID,
+			Name: &name, Content: Content{}, ProviderCallID: call.ProviderID}
+		if p.outcome != nil {
+			result = resultEntry(result, *p.outcome)
+		}
+		results[i] = l.session.openEntry(result, false)
+		if p.outcome != nil {
+			l.session.completeEntry(results[i], result, false)
+		}
 		l.unlock()
 	}
 
@@ -626,36 +794,25 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			outcome := l.runCall(ctx, p)
+			outcome := l.runPermitted(ctx, p)
 			p.outcome = &outcome
 		}()
+		p.ran = true
 	}
 	wg.Wait()
 
 	var failTurn *ProtocolError
 	stop := false
-	for _, p := range pending {
+	for i, p := range pending {
 		outcome := *p.outcome
 		if outcome.FailTurn && failTurn == nil {
 			failTurn = outcome.Error
 		}
-		l.lock()
-		var name *string
-		if p.tool != nil {
-			id := p.tool.ID
-			name = &id
-		} else {
-			id := p.toolID
-			name = &id
+		if p.ran {
+			l.lock()
+			l.session.completeEntry(results[i], resultEntry(l.session.entries[results[i]], outcome), false)
+			l.unlock()
 		}
-		content := outcome.Content
-		if content == nil {
-			content = Content{}
-		}
-		l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: p.model.ID,
-			Name: name, Content: content, StructuredContent: outcome.StructuredContent, IsError: outcome.IsError,
-			Meta: outcome.Meta, Error: outcome.Error}, false)
-		l.unlock()
 		if l.countFailure(p, outcome) || outcome.StopReason != "" {
 			stop = true
 		}
@@ -670,6 +827,17 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		return completed(StopRepeatedToolFailure, TextContent(msgRepeatedFailure))
 	}
 	return nil
+}
+
+// resultEntry is the result entry of a call with its outcome.
+func resultEntry(entry Entry, outcome ToolOutcome) Entry {
+	entry.Content = outcome.Content
+	if entry.Content == nil {
+		entry.Content = Content{}
+	}
+	entry.StructuredContent, entry.IsError = outcome.StructuredContent, outcome.IsError
+	entry.Meta, entry.Error = outcome.Meta, outcome.Error
+	return entry
 }
 
 func jsonOrString(arguments json.RawMessage) json.RawMessage {
@@ -710,6 +878,11 @@ func (l *loop) runCall(ctx context.Context, p *pendingCall) ToolOutcome {
 	if refused := l.permit(ctx, p); refused != nil {
 		return *refused
 	}
+	return l.runPermitted(ctx, p)
+}
+
+// runPermitted runs one checked and permitted call, then post_tool_call.
+func (l *loop) runPermitted(ctx context.Context, p *pendingCall) ToolOutcome {
 	var outcome ToolOutcome
 	switch {
 	case p.tool.Client:
@@ -721,6 +894,9 @@ func (l *loop) runCall(ctx context.Context, p *pendingCall) ToolOutcome {
 		outcome = ErrorOutcome(CodeToolFailed, fmt.Sprintf("Tool %s cannot run here", p.tool.ID))
 	}
 	if ctx.Err() != nil {
+		if errors.Is(context.Cause(ctx), errInterrupted) {
+			return ErrorOutcome(CodeToolCallCancelled, msgInterruptRequested)
+		}
 		return ErrorOutcome(CodeToolCallCancelled, "The turn ended before the tool call finished.")
 	}
 	if outcome.FailTurn {
@@ -788,7 +964,7 @@ func (l *loop) permit(ctx context.Context, p *pendingCall) *ToolOutcome {
 	if answer.Decision != DecisionAllow {
 		message := msgApprovalRejected
 		if answer.Reason != nil && strings.TrimSpace(*answer.Reason) != "" {
-			message += " Reason: " + *answer.Reason
+			message = *answer.Reason
 		}
 		outcome := ErrorOutcome(CodeToolDenied, message)
 		return &outcome
@@ -839,7 +1015,6 @@ func (l *loop) openCallback(ctx context.Context, cb Callback, toolCallID string)
 	l.session.callbacks[cb.ID] = open
 	l.session.cbOrder = append(l.session.cbOrder, cb.ID)
 	l.session.emit(l.turn.idPtr(), EventCallbackOpened, map[string]any{"callback": cb})
-	l.session.emit(l.turn.idPtr(), EventTurnUpdated, map[string]any{"status": TurnBlocked})
 	open.openSeq = l.session.seq
 	l.unlock()
 	timer := time.NewTimer(l.runtime.approvalTimeout)
@@ -864,25 +1039,32 @@ func (l *loop) openCallback(ctx context.Context, cb Callback, toolCallID string)
 	open.settled = true
 	delete(l.session.callbacks, cb.ID)
 	l.session.emit(l.turn.idPtr(), EventCallbackResolved, map[string]any{"callback_id": cb.ID})
-	if len(l.session.openCallbacks(l.turn.id)) == 0 {
-		l.session.emit(l.turn.idPtr(), EventTurnUpdated, map[string]any{"status": TurnRunning})
-	}
 	return answer, ok
 }
 
-// compactIfNeeded summarizes the history when the last model call's input reached the threshold.
+// compactIfNeeded summarizes the history when the last model call's tokens (prompt and completion) reached the
+// threshold, as the Python harness does: the summary covers the history up to the input that came after the last
+// reply, and the last reply with its tool results stays verbatim after it.
 func (l *loop) compactIfNeeded(ctx context.Context) error {
 	threshold := l.config.AutoCompactThreshold
 	if threshold <= 0 {
 		threshold = DefaultAutoCompactThreshold
 	}
 	l.lock()
-	due := l.session.lastInput >= int64(threshold) && len(l.session.entries) > l.session.compactedAt
+	end, tail := l.compactionRange()
+	due := l.session.lastInput >= int64(threshold) && tail > l.session.compactedAt
 	var request *CompletionRequest
+	checkpoint := -1
 	if due {
 		request = &CompletionRequest{ActionID: l.runtime.idFunc(), TurnID: l.turn.id, Purpose: PurposeCompaction,
-			Model: l.config.Model, Messages: l.messages()}
+			Model: l.config.Model, Messages: l.view(end, tail), Metadata: l.metadata(PurposeCompaction, 0)}
 		request.Messages = append(request.Messages, Message{Role: RoleUser, Content: TextContent(compactionPrompt)})
+		for _, tool := range l.tools() {
+			request.Tools = append(request.Tools, FunctionSpec{Name: tool.ModelName, Description: tool.Description,
+				Parameters: tool.InputSchema})
+		}
+		checkpoint = l.session.openEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryCheckpoint},
+			false)
 	}
 	l.unlock()
 	if !due {
@@ -896,46 +1078,83 @@ func (l *loop) compactIfNeeded(ctx context.Context) error {
 		request.Model = l.config.CompactionModel
 	}
 	var builder replyBuilder
+	var failure error
 	for item, err := range provider.Complete(ctx, request) {
 		if err != nil {
-			return err
+			failure = err
+			break
 		}
 		builder.add(item)
+	}
+	l.lock()
+	defer l.unlock()
+	l.session.completeEntry(checkpoint, l.session.entries[checkpoint], false)
+	if failure != nil {
+		return failure
 	}
 	reply := builder.build()
 	summary := reply.Text()
 	if start := strings.Index(summary, "<summary>"); start >= 0 {
 		summary = summary[start+len("<summary>"):]
-		if end := strings.Index(summary, "</summary>"); end >= 0 {
-			summary = summary[:end]
+		if stop := strings.Index(summary, "</summary>"); stop >= 0 {
+			summary = summary[:stop]
 		}
-	} else {
-		summary = compactionSummaryFallback + summary
 	}
-	l.lock()
-	defer l.unlock()
-	var users []string
-	for _, entry := range l.session.entries {
-		if entry.Type == EntryMessage && entry.Role == RoleUser {
+	users := l.session.previousUsers
+	for _, entry := range l.session.entries[l.session.compactedAt:tail] {
+		if entry.Type == EntryMessage && entry.Role == RoleUser && entry.Kind == "" {
 			users = append(users, entry.Content.Text())
 		}
 	}
-	if len(users) > 5 {
-		users = users[len(users)-5:]
+	if len(users) > maxPreviousUsers {
+		users = users[len(users)-maxPreviousUsers:]
 	}
 	l.session.previousUsers = users
 	l.session.summary = strings.TrimSpace(summary)
-	l.session.compactedAt = len(l.session.entries)
+	l.session.compactedAt = tail
 	l.session.lastInput = 0
 	l.session.base = map[string]string{}
 	for key, value := range l.session.instructions {
 		l.session.base[key] = value
 	}
 	l.session.baseOrder = append([]string(nil), l.session.instrOrder...)
-	source := "compaction"
-	l.session.emit(l.turn.idPtr(), EventNotice, map[string]any{"message": "The conversation was compacted.",
-		"level": "info", "source": &source})
 	return nil
+}
+
+// maxPreviousUsers is how many of the last user messages a compaction keeps verbatim.
+const maxPreviousUsers = 5
+
+// compactionRange is the end of the history a compaction summarizes (the input that came after the last reply is
+// left out) and the start of the last reply it keeps verbatim; the caller holds the lock.
+func (l *loop) compactionRange() (end, tail int) {
+	entries := l.session.entries
+	last := -1
+	for i := len(entries) - 1; i >= l.session.compactedAt; i-- {
+		entry := entries[i]
+		if entry.Type == EntryToolCall || entry.Type == EntryMessage && entry.Role == RoleAssistant && !entry.Discarded {
+			last = i
+			break
+		}
+	}
+	if last < 0 {
+		return len(entries), l.session.compactedAt
+	}
+	end = len(entries)
+	for i := last + 1; i < len(entries); i++ {
+		if entries[i].Type == EntryMessage {
+			end = i
+			break
+		}
+	}
+	tail = last
+	for tail > l.session.compactedAt && entries[tail].Type == EntryToolCall {
+		previous := entries[tail-1]
+		if previous.Type != EntryToolCall && !(previous.Type == EntryMessage && previous.Role == RoleAssistant) {
+			break
+		}
+		tail--
+	}
+	return end, tail
 }
 
 // finishTurn records the turn's end, settles its callbacks and saves the session.
@@ -951,9 +1170,9 @@ func (rt *Runtime) finishTurn(t *turn, term *Termination) {
 			s.emit(t.idPtr(), EventCallbackResolved, map[string]any{"callback_id": id})
 		}
 	}
-	// A message that steered the turn as it ended starts the next turn, so that no message is lost.
-	leftover := t.steer
-	t.steer = nil
+	// A message sent as the turn ended starts the next turn, so that no message is lost.
+	queued := t.queued
+	t.queued = nil
 	t.status = TurnTerminated
 	t.term = term
 	t.endedAt = rt.now()
@@ -972,22 +1191,17 @@ func (rt *Runtime) finishTurn(t *turn, term *Termination) {
 			parent.childResult(s, t)
 		}
 	}
-	if len(leftover) > 0 && s.status != SessionTerminated && !rt.closed {
+	if len(queued) > 0 && s.status != SessionTerminated && !rt.closed {
 		var contextInput []Content
 		var message Content
-		var rest []Content
-		for _, item := range leftover {
-			switch {
-			case isContextMarker(item):
+		for _, item := range queued {
+			if isContextMarker(item) {
 				contextInput = append(contextInput, item[1:])
-			case message == nil:
-				message = item
-			default:
-				rest = append(rest, item)
+			} else {
+				message = append(message, item...)
 			}
 		}
-		next := rt.startTurn(s, message, contextInput, "user", nil, "")
-		next.steer = rest
+		rt.startTurn(s, message, contextInput, "user", nil, "")
 	}
 	rt.save(s)
 }

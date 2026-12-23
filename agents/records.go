@@ -44,7 +44,8 @@ type Blocked struct {
 	Callbacks []OpenCallback `json:"callbacks"`
 }
 
-// InvalidOutput is a final answer that does not validate against the turn's output type.
+// InvalidOutput is a final answer that does not validate against the turn's output type. Raw is the answer's text
+// as a JSON string, as Python's raw is the text.
 type InvalidOutput struct {
 	Raw   json.RawMessage `json:"raw"`
 	Error string          `json:"error"`

@@ -298,6 +298,16 @@ func (rt *Runtime) startTurnID(s *session, id string, message Content, contextIn
 	}
 	s.turns = append(s.turns, t)
 	s.activeTurn = t
+	// The turn's input comes first, then its start (Python: the user message's entry, TurnStarted, then the
+	// session running).
+	for _, c := range contextInput {
+		s.addEntry(Entry{ID: rt.idFunc(), TurnID: t.idPtr(), Type: EntryMessage, Role: RoleContext, Kind: "input",
+			Content: c.Clone()}, false)
+	}
+	if message != nil {
+		s.addEntry(Entry{ID: rt.idFunc(), TurnID: t.idPtr(), Type: EntryMessage, Role: RoleUser, Content: message.Clone()},
+			false)
+	}
 	s.status = SessionRunning
 	s.emit(t.idPtr(), EventTurnStarted, map[string]any{})
 	s.emit(nil, EventSessionUpdated, map[string]any{"status": s.status, "title": s.title, "archived": false})
@@ -372,9 +382,16 @@ func (rt *Runtime) SendMessage(sessionID string, cfg *AgentConfig, message Conte
 		return id, false, nil
 	}
 	if t := s.activeTurn; t != nil {
-		t.steer = append(t.steer, message.Clone())
-		for _, c := range contextInput {
-			t.steer = append(t.steer, contextMarker(c))
+		if t.ending {
+			t.queued = append(t.queued, message.Clone())
+			for _, c := range contextInput {
+				t.queued = append(t.queued, contextMarker(c))
+			}
+		} else {
+			for _, c := range contextInput {
+				s.steerTurn(t, contextMarker(c))
+			}
+			s.steerTurn(t, message)
 		}
 		if key != "" {
 			s.idempotency[key] = t.id
@@ -426,11 +443,10 @@ func (rt *Runtime) Steer(sessionID, turnID string, message Content) (bool, strin
 	if err != nil {
 		return false, "", err
 	}
-	if s.activeTurn == nil || s.activeTurn.id != turnID {
+	if s.activeTurn == nil || s.activeTurn.id != turnID || s.activeTurn.ending {
 		return false, activeID(s), nil
 	}
-	s.activeTurn.steer = append(s.activeTurn.steer, message.Clone())
-	rt.broadcast()
+	s.steerTurn(s.activeTurn, message)
 	return true, "", nil
 }
 
@@ -766,7 +782,13 @@ func (rt *Runtime) Events(sessionID string, after int64, cfg *AgentConfig) ([]Ev
 	if start < 0 {
 		start = 0
 	}
-	out := slices.Clone(s.events[start:])
+	out := make([]Event, 0, len(s.events)-start)
+	for _, event := range s.events[start:] {
+		if event.droppedBefore > 0 && after < event.droppedBefore {
+			continue
+		}
+		out = append(out, event)
+	}
 	return out, s.status == SessionTerminated && s.activeTurn == nil, rt.changed, nil
 }
 

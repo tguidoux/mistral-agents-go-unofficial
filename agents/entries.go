@@ -151,6 +151,10 @@ func DecodeEntry(data []byte) (Entry, error) {
 		if err != nil {
 			return nil, err
 		}
+		if context.Kind != "input" && context.Kind != "capability_source" {
+			// Python: a context message of another kind (a child agent's result) is an UnknownEntry.
+			break
+		}
 		return ContextMessage{MessageEntry: *message, Kind: context.Kind, Source: context.Source}, nil
 	case "tool_call":
 		call, err := decodeAs[ToolCallEntry](data)

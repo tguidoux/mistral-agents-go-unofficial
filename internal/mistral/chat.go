@@ -68,15 +68,32 @@ type messageWire struct {
 	Name       string          `json:"name,omitempty"`
 }
 
-// MarshalJSON encodes the message; an assistant message without content sends `"content": null`.
+// assistantWire is an assistant message as the Python SDK's AssistantMessage serializes it: "prefix" always,
+// "content" only when the message has some.
+type assistantWire struct {
+	Role      string          `json:"role"`
+	Content   json.RawMessage `json:"content,omitempty"`
+	ToolCalls []ToolCall      `json:"tool_calls,omitempty"`
+	Prefix    bool            `json:"prefix"`
+}
+
+// MarshalJSON encodes the message. An assistant message always sends "prefix" and leaves out "content" when it has
+// none, as the Python SDK does.
 func (m Message) MarshalJSON() ([]byte, error) {
-	content := json.RawMessage("null")
-	if m.Role != RoleAssistant || m.Content.IsChunks() || m.Content.Text != "" {
-		encoded, err := json.Marshal(m.Content)
-		if err != nil {
-			return nil, err
+	if m.Role == RoleAssistant {
+		var content json.RawMessage
+		if m.Content.IsChunks() || m.Content.Text != "" {
+			encoded, err := json.Marshal(m.Content)
+			if err != nil {
+				return nil, err
+			}
+			content = encoded
 		}
-		content = encoded
+		return json.Marshal(assistantWire{Role: m.Role, Content: content, ToolCalls: m.ToolCalls, Prefix: m.Prefix})
+	}
+	content, err := json.Marshal(m.Content)
+	if err != nil {
+		return nil, err
 	}
 	return json.Marshal(messageWire{
 		Role: m.Role, Content: content, ToolCalls: m.ToolCalls, Prefix: m.Prefix,
@@ -327,7 +344,15 @@ type ChatCompletionRequest struct {
 	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
 	SafePrompt      bool           `json:"safe_prompt,omitempty"`
 	Metadata        map[string]any `json:"metadata,omitempty"`
-	Extra           map[string]any `json:"-"`
+	// StreamOptions tunes a streamed answer.
+	StreamOptions *StreamOptions `json:"stream_options,omitempty"`
+	Extra         map[string]any `json:"-"`
+}
+
+// StreamOptions tunes a streamed answer: the usage in the last chunk, and tool calls streamed as they are written.
+type StreamOptions struct {
+	IncludeUsage    bool `json:"include_usage"`
+	StreamToolCalls bool `json:"stream_tool_calls"`
 }
 
 // MarshalJSON encodes the request and merges Extra into it.

@@ -97,9 +97,13 @@ type turn struct {
 	startedAt      time.Time
 	endedAt        time.Time
 
-	steer  []Content
-	cancel context.CancelCauseFunc
-	done   chan struct{}
+	// steered counts the messages that steered the turn since its last model call. ending is set once the loop
+	// decided to end the turn: a steer is refused then, and a sent message waits in queued for the next turn.
+	steered int
+	ending  bool
+	queued  []Content
+	cancel  context.CancelCauseFunc
+	done    chan struct{}
 }
 
 // callback is an open callback and where its answer goes.
@@ -140,6 +144,44 @@ func (s *session) turnByID(id string) *turn {
 
 func (t *turn) idPtr() *string { id := t.id; return &id }
 
+// openEntry adds an entry that is not complete yet, with its EntryAdded event; hidden entries emit nothing. It
+// returns the entry's index.
+func (s *session) openEntry(entry Entry, hidden bool) int {
+	s.entries = append(s.entries, entry)
+	if !hidden {
+		s.emit(entry.TurnID, EventEntryAdded, map[string]any{"entry": entry})
+	}
+	return len(s.entries) - 1
+}
+
+// completeEntry replaces the entry of index i with entry and emits its EntryCompleted event; hidden entries emit
+// nothing.
+func (s *session) completeEntry(i int, entry Entry, hidden bool) {
+	s.entries[i] = entry
+	if entry.Type == EntryToolCall {
+		s.dropArgumentDeltas(entry)
+	}
+	if !hidden {
+		s.emit(entry.TurnID, EventEntryCompleted, map[string]any{"entry": entry})
+	}
+}
+
+// dropArgumentDeltas drops the arguments deltas of a completed call entry from the events a later read gets.
+func (s *session) dropArgumentDeltas(entry Entry) {
+	var from int64
+	if entry.TurnID != nil {
+		if t := s.turnByID(*entry.TurnID); t != nil {
+			from = t.startSeq
+		}
+	}
+	for i := len(s.events) - 1; i >= 0 && s.events[i].Seq > from; i-- {
+		event := &s.events[i]
+		if event.Type == EventToolCallArgumentsDelta && event.Fields["entry_id"] == entry.ID {
+			event.droppedBefore = max(from, 1)
+		}
+	}
+}
+
 // addEntry adds a complete entry with its EntryAdded and EntryCompleted events; hidden entries emit nothing.
 func (s *session) addEntry(entry Entry, hidden bool) Entry {
 	s.entries = append(s.entries, entry)
@@ -158,7 +200,7 @@ func (s *session) entryIndex(id string) int {
 func (s *session) visibleEntries(turnID string) []Entry {
 	var out []Entry
 	for _, entry := range s.entries {
-		if entry.Kind == hiddenKind {
+		if entry.Kind == hiddenKind || entry.Kind == feedbackKind || entry.Kind == programKind {
 			continue
 		}
 		if turnID != "" && (entry.TurnID == nil || *entry.TurnID != turnID) {
@@ -169,8 +211,17 @@ func (s *session) visibleEntries(turnID string) []Entry {
 	return out
 }
 
-// hiddenKind marks a context entry that only the model reads: instructions notes and hook feedback.
-const hiddenKind = "harness"
+// The kinds of the entries only the model reads.
+const (
+	// hiddenKind marks a context note the model reads with the next user message: instructions notes.
+	hiddenKind = "harness"
+	// feedbackKind marks a user message the harness wrote: a hook's feedback, or the ask for a shorter answer.
+	feedbackKind = "feedback"
+	// programKind marks a run_typescript call and its result: the history shows the calls the program made.
+	programKind = "program"
+	// resultKind marks a child's result: a context entry the model reads as a user message.
+	resultKind = "result"
+)
 
 func (s *session) openCallbacks(turnID string) []Callback {
 	var out []Callback
@@ -235,4 +286,16 @@ func (s *session) childByName(name string) *session {
 func rawJSON(value any) json.RawMessage {
 	encoded, _ := json.Marshal(value)
 	return encoded
+}
+
+// steerTurn adds a message that steers the active turn t to the history now, where the model reads it at its next
+// call; the caller holds the lock. A message given with the context marker is a context message.
+func (s *session) steerTurn(t *turn, message Content) {
+	entry := Entry{ID: s.rt.idFunc(), TurnID: t.idPtr(), Type: EntryMessage, Role: RoleUser, Content: message.Clone()}
+	if isContextMarker(message) {
+		entry.Role, entry.Kind, entry.Content = RoleContext, "input", message[1:].Clone()
+	}
+	s.addEntry(entry, false)
+	t.steered++
+	s.rt.broadcast()
 }

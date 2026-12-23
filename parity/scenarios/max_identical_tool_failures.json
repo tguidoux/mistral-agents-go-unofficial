@@ -1,0 +1,25 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "unavailable",
+    "arguments": {
+     "city": "x"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "unavailable",
+    "arguments": {
+     "city": "x"
+    }
+   }
+  ]
+ },
+ {
+  "text": "never"
+ }
+]

@@ -69,6 +69,9 @@ type AgentConfig struct {
 	ProgramSleep bool
 	// ProgramTimeout bounds one run_typescript program; zero for the runtime's default.
 	ProgramTimeout time.Duration
+	// CompletionMetadata puts the session's ids and the call type on each model call's metadata (Python
+	// _completion_metadata, on while telemetry is enabled).
+	CompletionMetadata bool
 }
 
 // The defaults of the Agent docstring.
@@ -97,6 +100,8 @@ type ToolSpec struct {
 	// ProgrammaticOnly keeps the tool out of the model's tool list: with programmatic tool calling on, the model
 	// reaches it only inside run_typescript, as tools.<namespace>.<name>.
 	ProgrammaticOnly bool
+	// AlsoProgrammatic makes a direct tool reachable inside run_typescript too (model access "both").
+	AlsoProgrammatic bool
 	// Run runs the tool in-process; nil for a client tool.
 	Run func(ctx context.Context, call ToolInvocation) ToolOutcome
 }

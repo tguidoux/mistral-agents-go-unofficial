@@ -80,10 +80,14 @@ func (t *localTransport) StartSession(ctx context.Context, agent *Agent, request
 		return "", "", t.publicError(err, "", "")
 	}
 	t.mu.Lock()
-	if _, ok := t.configs[sessionID]; !ok {
+	_, known := t.configs[sessionID]
+	if !known {
 		t.configs[sessionID] = cfg
 	}
 	t.mu.Unlock()
+	if !known {
+		t.runtime.telemetry.started(sessionID, cfg.Name)
+	}
 	return sessionID, turnID, nil
 }
 
@@ -91,7 +95,7 @@ func outputType(schema json.RawMessage) *harness.OutputType {
 	if len(schema) == 0 {
 		return nil
 	}
-	return &harness.OutputType{Name: "output", Schema: schema}
+	return &harness.OutputType{Name: outputTypeName(schema), Schema: schema}
 }
 
 // importEntry turns an imported history entry into a harness entry.
@@ -574,14 +578,15 @@ func turnState(read harness.TurnRead) (TurnState, error) {
 		if record.Text != nil {
 			text = *record.Text
 		}
+		// Python: without an output type the output is the text, also when the turn stopped early; with one,
+		// it is the parsed text of a turn that completed, and none otherwise.
 		switch {
+		case read.OutputType == nil:
+			completed.Output, _ = json.Marshal(text)
 		case term.InvalidOutput != nil:
 			completed.InvalidOutput = &InvalidOutput{Raw: rawText(text), Error: *term.InvalidOutput}
-		case completed.StopReason != nil:
-		case read.OutputType != nil:
+		case completed.StopReason == nil:
 			completed.Output = json.RawMessage(text)
-		default:
-			completed.Output, _ = json.Marshal(text)
 		}
 		return completed, nil
 	case harness.OutcomeCancelled:
@@ -598,11 +603,8 @@ func turnState(read harness.TurnRead) (TurnState, error) {
 	return UnknownOutcome{TurnRecord: record, Outcome: term.Outcome}, nil
 }
 
-// rawText is text as JSON when it is JSON, else as a JSON string.
+// rawText is the text as a JSON string (Python InvalidOutput.raw is the text).
 func rawText(text string) json.RawMessage {
-	if json.Valid([]byte(text)) {
-		return json.RawMessage(text)
-	}
 	encoded, _ := json.Marshal(text)
 	return encoded
 }

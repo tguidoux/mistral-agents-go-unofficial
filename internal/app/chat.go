@@ -254,9 +254,10 @@ type replyStream struct {
 	finished  map[string]bool
 }
 
+// added shows a new entry; an assistant message opens with its first delta's text (as in Python), and that delta
+// follows, so only its deltas and its completion print it.
 func (s *replyStream) added(entry agents.Entry) {
 	if message, ok := entry.(agents.MessageEntry); ok && message.Role == agents.RoleAssistant {
-		s.show(message.ID, message.Text())
 		return
 	}
 	s.completed(entry)

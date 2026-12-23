@@ -34,6 +34,11 @@ func (t *Turn) wait(ctx context.Context, config *runConfig) (TurnState, error) {
 	counted := map[string]bool{}
 	kept := map[string]bool{}
 	answered := map[string]bool{}
+	// A cursor names a position in the turn: the turn is taken to run there (Python active_turn_at).
+	owner := turnEvents{}
+	if after != "" {
+		owner.active = t.id
+	}
 	// Each pass watches on its own context, so the watch of a pass the wait left ends with it.
 	var watch passWatch
 	defer watch.stop()
@@ -52,12 +57,11 @@ func (t *Turn) wait(ctx context.Context, config *runConfig) (TurnState, error) {
 				if opened, ok := event.(CallbackOpened); ok {
 					counted[opened.Callback.Header().ID] = true
 				}
-				if turnID := event.Header().TurnID; turnID == nil || *turnID != t.id {
-					continue
-				}
-				if config.onEvent != nil {
-					if err := config.onEvent(ctx, event); err != nil {
-						return err
+				for _, owned := range owner.take(event, t.id) {
+					if config.onEvent != nil {
+						if err := config.onEvent(ctx, owned); err != nil {
+							return err
+						}
 					}
 				}
 			}
@@ -260,4 +264,40 @@ func (t *Turn) answerClientTool(ctx context.Context, answers *ClientToolAnswers,
 		return nil, true, convErr
 	}
 	return failed, true, nil
+}
+
+// turnEvents tells which events of the session's log are a turn's (Python client.events.follow): its own, the ones
+// that name no turn while it runs, such as SessionUpdated, and the ones that named no turn while none ran, which
+// come at its start when it is the next turn.
+type turnEvents struct {
+	active string
+	held   []Event
+}
+
+// take returns the events of turn the log gives with event, in order.
+func (w *turnEvents) take(event Event, turn string) []Event {
+	owner := w.active
+	if id := event.Header().TurnID; id != nil {
+		owner = *id
+	}
+	if owner == "" {
+		w.held = append(w.held, event)
+		return nil
+	}
+	// The first event a turn owns tells which turn the held events belong to.
+	var out []Event
+	if owner == turn {
+		out = append(out, w.held...)
+	}
+	w.held = nil
+	if _, started := event.(TurnStarted); started {
+		w.active = owner
+	}
+	if _, ended := event.(TurnEnded); ended && owner == w.active {
+		w.active = ""
+	}
+	if owner == turn {
+		out = append(out, event)
+	}
+	return out
 }

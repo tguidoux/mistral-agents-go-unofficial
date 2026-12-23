@@ -62,10 +62,11 @@ func TestStructuredOutputHookRetriesThenAccepts(t *testing.T) {
 	require.NoError(t, json.Unmarshal(done.Output, &answer))
 	assert.JSONEq(t, `{"name":"Paris","country":"France"}`, answer)
 	require.NoError(t, model.AssertConsumed())
+	// The retried reply leaves the model's view (Python): the feedback quotes it.
 	feedback := model.Transcript(1)
-	require.Len(t, feedback, 4)
-	assert.Contains(t, feedback[3], "Your previous answer is not valid JSON. Return only a corrected JSON object.")
-	assert.Contains(t, feedback[3], "Previous answer:\nnot json")
+	require.Len(t, feedback, 3)
+	assert.Contains(t, feedback[2], "Your previous answer is not valid JSON. Return only a corrected JSON object.")
+	assert.Contains(t, feedback[2], "Previous answer:\nnot json")
 	feedback = model.Transcript(2)
 	assert.Contains(t, feedback[len(feedback)-1], "Your previous answer does not match the required JSON Schema.")
 }

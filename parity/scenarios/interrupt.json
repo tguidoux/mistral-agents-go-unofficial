@@ -1,0 +1,15 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "slow",
+    "arguments": {
+     "city": "Paris"
+    }
+   }
+  ]
+ },
+ {
+  "text": "never"
+ }
+]
