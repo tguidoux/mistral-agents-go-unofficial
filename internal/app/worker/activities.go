@@ -36,10 +36,12 @@ func newActivities(options Options) *activities {
 	driver := options.TurnDriver
 	if driver == nil {
 		harnessDriver := NewHarnessTurnDriver()
-		// The usage telemetry reads each model attempt the harness makes, with the tokens it consumed.
+		// The runtime metrics and the usage telemetry read each model attempt the harness makes.
+		observers := []func(harness.ModelCall){options.RuntimeMetrics.ObserveModelCall}
 		if usage, ok := options.Telemetry.(*UsageTelemetry); ok {
-			harnessDriver.ObserveModelCalls(usage.ObserveModelCall)
+			observers = append(observers, usage.ObserveModelCall)
 		}
+		harnessDriver.ObserveModelCalls(modelCallObservers(observers...))
 		driver = harnessDriver
 	}
 	return &activities{options: options, driver: driver, router: options.InboundRouter, inboundStates: newInboundStates(),

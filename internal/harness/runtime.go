@@ -74,6 +74,14 @@ type ModelCall struct {
 	Duration time.Duration
 	// Usage is what the provider reported; nil when it reported none.
 	Usage *Usage
+	// StopReason is the reply's finish reason, "error" for a failed attempt, or "" when it was cut off.
+	StopReason string
+	// StatusCode is the provider's HTTP status of a failed attempt, or 0.
+	StatusCode int
+	// TimeToFirstToken is how long the first stream item took; nil when none came.
+	TimeToFirstToken *time.Duration
+	// EmptyReply says the attempt completed with neither visible text nor a tool call.
+	EmptyReply bool
 }
 
 // NewRuntime returns an empty runtime.

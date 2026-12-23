@@ -51,9 +51,10 @@ var (
 
 // RuntimeMetrics records the worker's agent-runtime metrics on an OpenTelemetry meter.
 type RuntimeMetrics struct {
-	meter   metric.Meter
-	enabled func() bool
-	logger  *slog.Logger
+	provider metric.MeterProvider
+	meter    metric.Meter
+	enabled  func() bool
+	logger   *slog.Logger
 
 	mu          sync.Mutex
 	counters    map[string]metric.Int64Counter
@@ -70,7 +71,7 @@ func NewRuntimeMetrics(provider metric.MeterProvider, enabled func() bool) *Runt
 	if enabled == nil {
 		enabled = func() bool { return UsesTruthyEnv(os.Getenv(RuntimeMetricsEnabledEnv)) }
 	}
-	return &RuntimeMetrics{meter: provider.Meter(metricsMeterName), enabled: enabled,
+	return &RuntimeMetrics{provider: provider, meter: provider.Meter(metricsMeterName), enabled: enabled,
 		counters: map[string]metric.Int64Counter{}, histograms: map[string]metric.Float64Histogram{},
 		servedModel: map[string]bool{}}
 }

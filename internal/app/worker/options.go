@@ -65,6 +65,9 @@ type Options struct {
 	EventPublisher EventPublisher
 	// Telemetry observes the worker's turns; nil for none.
 	Telemetry Telemetry
+	// RuntimeMetrics records the worker's agent-runtime metrics; nil for the global meter provider, gated by
+	// AGENTS_SDK_RUNTIME_METRICS_ENABLED.
+	RuntimeMetrics *RuntimeMetrics
 	// CompileSharedAgent builds the harness configuration of the agent a shared worker's start input names from its
 	// settings (Python _compile_shared_worker_agent). Required of a shared worker.
 	CompileSharedAgent func(ctx context.Context, settings map[string]any) (*harness.AgentConfig, error)
@@ -278,6 +281,10 @@ func runWithClient(ctx context.Context, temporalClient client.Client, opts Optio
 		usage.Start()
 		defer usage.Drain()
 	}
+	if opts.RuntimeMetrics == nil {
+		opts.RuntimeMetrics = NewRuntimeMetrics(nil, nil)
+	}
+	observeKoyebSandboxes(opts.RuntimeMetrics)
 	activities := newActivities(opts)
 	w := worker.New(temporalClient, opts.taskQueue(), opts.TemporalOptions)
 	w.RegisterWorkflowWithOptions(sessionWorkflow, workflow.RegisterOptions{Name: opts.workflowName()})

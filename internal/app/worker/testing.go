@@ -1,6 +1,9 @@
 package worker
 
 import (
+	"context"
+
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
@@ -24,4 +27,9 @@ func RegisterActivitiesForTest(env ActivityRegistrar, options Options) {
 // PublicFinalMessage is what a Session that ended says to the people of its channel (Python public_final_message).
 func PublicFinalMessage(reason string, endCause *string) string {
 	return publicFinalMessage(reason, endCause)
+}
+
+// RunWithClientForTest serves on temporalClient, as Run does after it dials.
+func RunWithClientForTest(ctx context.Context, temporalClient client.Client, opts Options) error {
+	return runWithClient(ctx, temporalClient, opts)
 }
