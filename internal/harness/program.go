@@ -133,11 +133,11 @@ const maxDiscoveredFunctions = 20
 // programToolSpecs are the built-ins of programmatic tool calling: run_typescript, search_tool_functions (when the
 // catalog has more than tools.self) and the sleep tool of programs.
 func (l *loop) programToolSpecs() []*ToolSpec {
-	if !l.cfg.Programmatic {
+	if !l.config.Programmatic {
 		return nil
 	}
 	programmatic := l.programmaticTools()
-	searchable := len(programmatic) > 0 || l.cfg.ProgramSleep
+	searchable := len(programmatic) > 0 || l.config.ProgramSleep
 	description := RunTypescriptDescription
 	if !searchable {
 		description = RunTypescriptDescriptionWithoutDiscovery
@@ -168,7 +168,7 @@ func (l *loop) programToolSpecs() []*ToolSpec {
 // programmaticTools are the tools a program reaches as tools.<group>.<function>.
 func (l *loop) programmaticTools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.cfg.Tools {
+	for _, tool := range l.config.Tools {
 		if tool.ProgrammaticOnly {
 			tools = append(tools, tool)
 		}

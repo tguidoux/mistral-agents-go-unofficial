@@ -66,9 +66,9 @@ func (l *loop) runTypescript(ctx context.Context, call ToolInvocation) ToolOutco
 	if err != nil {
 		return ErrorOutcome(CodeInvalidToolCall, "the program does not compile: "+err.Error())
 	}
-	budget := l.cfg.ProgramTimeout
+	budget := l.config.ProgramTimeout
 	if budget <= 0 {
-		budget = l.rt.programTimeout
+		budget = l.runtime.programTimeout
 	}
 	if budget <= 0 {
 		budget = DefaultProgramTimeout
@@ -265,7 +265,7 @@ func (p *programRuntime) install() {
 		}
 		tools[group].(map[string]any)[function] = p.toolCall(tool)
 	}
-	if p.loop.cfg.ProgramSleep {
+	if p.loop.config.ProgramSleep {
 		tools["self"] = map[string]any{"sleep": p.sleep}
 	}
 	p.vm.Set("tools", tools)
@@ -345,7 +345,7 @@ func (p *programRuntime) toolCall(tool *ToolSpec) func(goja.FunctionCall) goja.V
 		arguments, _ := json.Marshal(args)
 		promise, resolve, reject := p.vm.NewPromise()
 		go func() {
-			pending := &pendingCall{model: ModelToolCall{ID: p.loop.rt.idFunc(), Name: tool.ModelName}, tool: tool,
+			pending := &pendingCall{model: ModelToolCall{ID: p.loop.runtime.idFunc(), Name: tool.ModelName}, tool: tool,
 				toolID: tool.ID, arguments: arguments}
 			_, checked, refused := p.loop.checkCall(tool, tool.ModelName, arguments)
 			pending.arguments = checked
@@ -363,7 +363,7 @@ func (p *programRuntime) toolCall(tool *ToolSpec) func(goja.FunctionCall) goja.V
 				p.stopped.Store(true)
 			}
 			if outcome.IsError {
-				p.innerKey.Store(p.loop.t.failureKey)
+				p.innerKey.Store(p.loop.turn.failureKey)
 			}
 			p.loop.unlock()
 			if outcome.FailTurn {
