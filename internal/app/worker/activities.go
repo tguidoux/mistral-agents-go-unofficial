@@ -83,6 +83,9 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		}
 		return openSessionResult{}, nonRetryable(err)
 	}
+	if config, err = withCompletionIdentity(config, in.Params, a.options.getenv, a.options.completionHeaders); err != nil {
+		return openSessionResult{}, nonRetryable(err)
+	}
 	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State, History: in.History,
 		CallbackTimeout: time.Duration(a.options.CallbackTimeoutSeconds * float64(time.Second))}
 	result, err := a.driver.Open(ctx, open)

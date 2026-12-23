@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "channels_test.go",
+        "completion_identity_wiring_test.go",
         "content_encryption_compact_test.go",
         "content_encryption_oracle_test.go",
         "content_encryption_test.go",

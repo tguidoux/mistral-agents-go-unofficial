@@ -23,6 +23,9 @@ type MistralProvider struct {
 	TopP        *float64
 	// ReasoningEffort overrides the request's when set.
 	ReasoningEffort string
+	// Headers are read before each call and sent with it, over the client's own (Python the action executor's
+	// completion_http_headers_provider); nil for none. A failed read fails the call without sending it.
+	Headers func(ctx context.Context) (http.Header, error)
 }
 
 // NewMistralProvider returns a provider on client.
@@ -34,10 +37,24 @@ func NewMistralProvider(client *mistral.Client) *MistralProvider {
 func (p *MistralProvider) Complete(ctx context.Context, request *CompletionRequest) iter.Seq2[StreamItem, error] {
 	return func(yield func(StreamItem, error) bool) {
 		req := p.chatRequest(request)
+		var opts []mistral.RequestOption
+		if p.Headers != nil {
+			headers, err := p.Headers(ctx)
+			if err != nil {
+				yield(nil, &CompletionError{Kind: FailureProvider, Retryable: true, Err: err,
+					Message: "The model call was not sent: its account settings could not be read."})
+				return
+			}
+			for name, values := range headers {
+				for _, value := range values {
+					opts = append(opts, mistral.WithRequestHeader(name, value))
+				}
+			}
+		}
 		started := map[int]string{}
 		finish := ""
 		var usage *Usage
-		for chunk, err := range p.Client.Stream(ctx, req) {
+		for chunk, err := range p.Client.Stream(ctx, req, opts...) {
 			if err != nil {
 				yield(nil, mistralFailure(err))
 				return

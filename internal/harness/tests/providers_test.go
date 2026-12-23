@@ -267,3 +267,35 @@ func TestMistralProviderRequestBody(t *testing.T) {
 	assert.Contains(t, bare, "metadata")
 	assert.Nil(t, bare["metadata"], "no metadata sends metadata: null")
 }
+
+func TestMistralProviderReadsItsHeadersBeforeEachCall(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("x-tier"))
+		sse(w, `{"id":"x","model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}`, `[DONE]`)
+	}))
+	defer server.Close()
+	client, err := mistral.New(mistral.WithServerURL(server.URL), mistral.WithAPIKey("key"))
+	require.NoError(t, err)
+	reads := 0
+	provider := &harness.MistralProvider{Client: client, Headers: func(context.Context) (http.Header, error) {
+		reads++
+		if reads == 3 {
+			return nil, fmt.Errorf("albe down")
+		}
+		return http.Header{"X-Tier": {fmt.Sprint(reads)}}, nil
+	}}
+	for range 2 {
+		_, err := collect(t, provider, sampleRequest())
+		require.NoError(t, err)
+	}
+	assert.Equal(t, []string{"1", "2"}, got)
+
+	_, err = collect(t, provider, sampleRequest())
+	var failed *harness.CompletionError
+	require.ErrorAs(t, err, &failed)
+	assert.Equal(t, harness.FailureProvider, failed.Kind)
+	assert.True(t, failed.Retryable)
+	assert.Equal(t, "The model call was not sent: its account settings could not be read.", failed.Message)
+	assert.Len(t, got, 2, "a failed read sends nothing")
+}

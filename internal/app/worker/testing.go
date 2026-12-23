@@ -39,3 +39,10 @@ func ContinueAsNewInputForTest(params sessionworkflow.SessionWorkflowStartInput,
 	sessionworkflow.SessionWorkflowStartInput, error) {
 	return continueAsNewInput(params, carried)
 }
+
+// WithCompletionIdentityForTest makes the worker read its settings from getenv and the customer's completion
+// headers through reader.
+func WithCompletionIdentityForTest(options Options, getenv func(string) string, reader *CompletionHeadersReader) Options {
+	options.getenv, options.completionHeaders = getenv, reader
+	return options
+}

@@ -85,6 +85,10 @@ type Options struct {
 	OnReady func(Ready)
 	// Logger receives the worker's logs; nil for the default slog logger.
 	Logger *slog.Logger
+
+	// getenv and completionHeaders replace the environment and the Albe reads; for tests.
+	getenv            func(string) string
+	completionHeaders *CompletionHeadersReader
 }
 
 // Ready is what a caller can show once the worker polls and the agent is routable (Python ServeReady).
