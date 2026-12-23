@@ -1,6 +1,7 @@
 package vibehttp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,10 +9,13 @@ import (
 	"io"
 	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -79,17 +83,21 @@ func (c *Client) Close() { c.httpClient.CloseIdleConnections() }
 type RequestOption func(*request)
 
 type request struct {
-	method          string
-	headers         http.Header
-	retries         *int
-	retryStatuses   []int
-	ignoreStatuses  []int
-	onlyUnsent      bool
+	method         string
+	headers        http.Header
+	retries        *int
+	retryStatuses  []int
+	ignoreStatuses []int
+	onlyUnsent     bool
+	// bodyBytes is a body every attempt sends again; body is a stream only the first attempt can send.
+	bodyBytes       []byte
 	body            io.Reader
+	bodyErr         error
 	contentType     string
 	contentLength   int64
 	followRedirects bool
 	timeout         *time.Duration
+	idleTimeout     time.Duration
 }
 
 // WithHeaders sets headers of this request, replacing the client's of the same names.
@@ -126,20 +134,21 @@ func WithOnlyUnsentTransportErrors() RequestOption {
 	return func(r *request) { r.onlyUnsent = true }
 }
 
-// WithBody sends a raw body with its content type and length.
+// WithBody sends a raw body with its content type and length. A body that cannot be read twice is sent by one
+// attempt only, whatever the retries.
 func WithBody(body io.Reader, contentType string, contentLength int64) RequestOption {
 	return func(r *request) { r.body, r.contentType, r.contentLength = body, contentType, contentLength }
 }
 
-// WithJSON sends value as a JSON body.
+// WithJSON sends value as a JSON body, again on each attempt.
 func WithJSON(value any) RequestOption {
 	encoded, err := json.Marshal(value)
 	return func(r *request) {
 		if err != nil {
-			r.body = failedReader{err}
+			r.bodyErr = err
 			return
 		}
-		r.body = strings.NewReader(string(encoded))
+		r.bodyBytes = encoded
 		r.contentType = "application/json"
 		r.contentLength = int64(len(encoded))
 	}
@@ -150,14 +159,17 @@ func WithRequestTimeout(timeout time.Duration) RequestOption {
 	return func(r *request) { r.timeout = &timeout }
 }
 
+// WithIdleTimeout bounds the wait for each next byte of the answer instead of the whole exchange (httpx's read
+// timeout), so a stream that keeps sending, heartbeats included, stays open. A silent one fails with a
+// TimeoutError.
+func WithIdleTimeout(idle time.Duration) RequestOption {
+	return func(r *request) { r.idleTimeout = idle }
+}
+
 // WithNoRedirects refuses to follow a redirect answer.
 func WithNoRedirects() RequestOption {
 	return func(r *request) { r.followRedirects = false }
 }
-
-type failedReader struct{ err error }
-
-func (f failedReader) Read([]byte) (int, error) { return 0, f.err }
 
 // Response is an answer; the caller closes Body.
 type Response struct {
@@ -171,7 +183,14 @@ func (c *Client) MakeRequest(ctx context.Context, method, path string, opts ...R
 	for _, opt := range opts {
 		opt(req)
 	}
+	if req.bodyErr != nil {
+		return nil, req.bodyErr
+	}
 	attempts, retryStatuses := c.attempts(req)
+	if req.body != nil {
+		// A stream is drained by the first attempt.
+		attempts = 1
+	}
 	for attempt := 0; ; attempt++ {
 		resp, err := c.attempt(ctx, req, path)
 		if err != nil {
@@ -221,7 +240,15 @@ func (c *Client) attempt(ctx context.Context, req *request, path string) (*Respo
 	if _, err := url.Parse(target); err != nil {
 		return nil, err
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, req.method, target, req.body)
+	body := req.body
+	if req.bodyBytes != nil {
+		body = bytes.NewReader(req.bodyBytes)
+	}
+	parent := ctx
+	// Whether the attempt got a connection: an error before it means nothing was sent.
+	var gotConn atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { gotConn.Store(true) }})
+	httpReq, err := http.NewRequestWithContext(ctx, req.method, target, body)
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +265,9 @@ func (c *Client) attempt(ctx context.Context, req *request, path string) (*Respo
 		copied.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		client = &copied
 	}
+	if req.idleTimeout > 0 {
+		return c.idleAttempt(parent, client, httpReq, req.idleTimeout, &gotConn)
+	}
 	timeout := c.timeout
 	if req.timeout != nil {
 		timeout = *req.timeout
@@ -251,13 +281,62 @@ func (c *Client) attempt(ctx context.Context, req *request, path string) (*Respo
 	}
 	resp, err := client.Do(httpReq)
 	if err != nil {
+		expired := errors.Is(ctx.Err(), context.DeadlineExceeded)
 		if cancel != nil {
 			cancel()
 		}
-		return nil, transportError(ctx, err)
+		return nil, transportError(parent, err, expired, gotConn.Load())
 	}
 	resp.Body = &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
 	return &Response{Response: resp}, nil
+}
+
+// idleAttempt sends a request whose answer is bounded by the wait for each next byte, the headers' included.
+func (c *Client) idleAttempt(parent context.Context, client *http.Client, httpReq *http.Request, idle time.Duration,
+	gotConn *atomic.Bool) (*Response, error) {
+	ctx, cancel := context.WithCancel(httpReq.Context())
+	body := &idleBody{idle: idle, cancel: cancel}
+	body.timer = time.AfterFunc(idle, func() {
+		body.expired.Store(true)
+		cancel()
+	})
+	resp, err := client.Do(httpReq.WithContext(ctx))
+	if err != nil {
+		body.timer.Stop()
+		cancel()
+		return nil, transportError(parent, err, body.expired.Load(), gotConn.Load())
+	}
+	body.timer.Reset(idle)
+	body.ReadCloser = resp.Body
+	resp.Body = body
+	return &Response{Response: resp}, nil
+}
+
+// idleBody fails a read with a TimeoutError once the answer sent nothing for idle.
+type idleBody struct {
+	io.ReadCloser
+	idle    time.Duration
+	timer   *time.Timer
+	expired atomic.Bool
+	cancel  context.CancelFunc
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 && !b.expired.Load() {
+		b.timer.Reset(b.idle)
+	}
+	if err != nil && err != io.EOF && b.expired.Load() {
+		return n, &TimeoutError{Err: fmt.Errorf("the answer sent nothing for %s: %w", b.idle, err)}
+	}
+	return n, err
+}
+
+func (b *idleBody) Close() error {
+	b.timer.Stop()
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
 }
 
 func (c *Client) requestHeaders(req *request) http.Header {
@@ -271,17 +350,25 @@ func (c *Client) requestHeaders(req *request) http.Header {
 	return headers
 }
 
-// transportError maps a failed send: the caller's own deadline stays a context error, a timeout is a
-// TimeoutError, anything else a TransportError.
-func transportError(ctx context.Context, err error) error {
+// transportError maps a failed send: the caller's own deadline stays a context error, the attempt's own timeout
+// or a network timeout is a TimeoutError, anything else a TransportError. unsent says the attempt failed before
+// it had a connection, so nothing reached the server.
+func transportError(ctx context.Context, err error, attemptExpired, gotConn bool) error {
 	if ctx.Err() != nil && !errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
 	}
+	unsent := !gotConn || isDialError(err)
 	var netErr interface{ Timeout() bool }
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return &TimeoutError{Err: err}
+	if attemptExpired || errors.As(err, &netErr) && netErr.Timeout() {
+		return &TimeoutError{Err: err, unsent: unsent}
 	}
-	return &TransportError{Err: err}
+	return &TransportError{Err: err, unsent: unsent}
+}
+
+// isDialError reports whether err is a failed connect.
+func isDialError(err error) bool {
+	var opErr *net.OpError
+	return errors.As(err, &opErr) && opErr.Op == "dial"
 }
 
 func drain(body io.ReadCloser) {
@@ -303,18 +390,24 @@ func sleepBeforeRetry(ctx context.Context, attempt int) error {
 
 // retryTransportError reports whether a transport error is sent again.
 func retryTransportError(err error, onlyUnsent bool) bool {
-	if onlyUnsent {
-		// A read or write timeout, or a reset while the response is in flight, can follow a server that
-		// already committed, so a caller that must not resend one leaves those out.
-		var timeout *TimeoutError
-		return !errors.As(err, &timeout)
+	if !onlyUnsent {
+		return true
 	}
-	return true
+	// Only an error raised before the request had a connection, as a failed connect (Python ConnectError,
+	// ConnectTimeout, PoolTimeout): a read or write timeout, or a reset while the response is in flight, can
+	// follow a server that already committed.
+	var timeout *TimeoutError
+	if errors.As(err, &timeout) {
+		return timeout.unsent
+	}
+	var transport *TransportError
+	return errors.As(err, &transport) && transport.unsent
 }
 
 // TransportError is a request that got no HTTP answer (Python httpx.TransportError).
 type TransportError struct {
-	Err error
+	Err    error
+	unsent bool
 }
 
 func (e *TransportError) Error() string { return fmt.Sprintf("transport error: %v", e.Err) }
@@ -324,7 +417,8 @@ func (e *TransportError) Unwrap() error { return e.Err }
 
 // TimeoutError is a request that timed out (Python httpx.TimeoutException).
 type TimeoutError struct {
-	Err error
+	Err    error
+	unsent bool
 }
 
 func (e *TimeoutError) Error() string { return fmt.Sprintf("request timed out: %v", e.Err) }

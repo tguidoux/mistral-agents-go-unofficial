@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -146,4 +147,127 @@ func TestStreamedBodyStaysReadableAfterTheHeaders(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "data: later", line)
 	resp.Body.Close()
+}
+
+func TestRetriedRequestResendsTheBody(t *testing.T) {
+	var bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(body))
+		if len(bodies) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer server.Close()
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL})
+	resp, err := client.MakeRequest(context.Background(), http.MethodPost, "/x",
+		vibehttp.WithJSON(map[string]string{"name": "x"}), vibehttp.WithRetries(2),
+		vibehttp.WithRetryStatuses(http.StatusServiceUnavailable))
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, []string{`{"name":"x"}`, `{"name":"x"}`}, bodies)
+}
+
+func TestOnlyUnsentTransportErrorsDoesNotResendAReceivedRequest(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = io.ReadAll(r.Body)
+		// The server read the request, then the connection drops before any answer.
+		conn, _, err := w.(http.Hijacker).Hijack()
+		require.NoError(t, err)
+		_ = conn.Close()
+	}))
+	defer server.Close()
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL})
+	_, err := client.MakeRequest(context.Background(), http.MethodPost, "/x", vibehttp.WithJSON(map[string]any{}),
+		vibehttp.WithRetries(3), vibehttp.WithOnlyUnsentTransportErrors())
+	var transport *vibehttp.TransportError
+	require.ErrorAs(t, err, &transport)
+	assert.Equal(t, 1, calls)
+}
+
+func TestOnlyUnsentTransportErrorsDoesNotResendAfterTheAttemptTimeout(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL})
+	_, err := client.MakeRequest(context.Background(), http.MethodPost, "/slow", vibehttp.WithRetries(3),
+		vibehttp.WithOnlyUnsentTransportErrors(), vibehttp.WithRequestTimeout(100*time.Millisecond))
+	var timeout *vibehttp.TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	assert.Equal(t, 1, calls)
+}
+
+func TestOnlyUnsentTransportErrorsRetriesAConnectError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "{}")
+	}))
+	defer server.Close()
+	dials := 0
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dials++
+		if dials == 1 {
+			return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("connection refused")}
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}}
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL, HTTPClient: &http.Client{Transport: transport}})
+	resp, err := client.MakeRequest(context.Background(), http.MethodPost, "/x", vibehttp.WithJSON(map[string]any{}),
+		vibehttp.WithRetries(3), vibehttp.WithOnlyUnsentTransportErrors())
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, 2, dials)
+}
+
+func TestIdleTimeoutKeepsAStreamThatSendsHeartbeats(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		for range 48 {
+			_, _ = io.WriteString(w, ": heartbeat\n\n")
+			w.(http.Flusher).Flush()
+			time.Sleep(25 * time.Millisecond)
+		}
+		_, _ = io.WriteString(w, "data: done\n\n")
+	}))
+	defer server.Close()
+	// The client's own attempt timeout is shorter than the stream: the idle timeout replaces it.
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL, TimeoutSeconds: 1})
+	resp, err := client.MakeRequest(context.Background(), http.MethodGet, "/events", vibehttp.WithRetries(0),
+		vibehttp.WithIdleTimeout(100*time.Millisecond))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	reader := bufio.NewReader(resp.Body)
+	for {
+		line, ok, err := vibehttp.SSELine(reader)
+		require.NoError(t, err)
+		require.True(t, ok)
+		if line == "data: done" {
+			return
+		}
+	}
+}
+
+func TestIdleTimeoutEndsASilentStream(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	client, _ := vibehttp.New(vibehttp.Options{BaseURL: server.URL})
+	resp, err := client.MakeRequest(context.Background(), http.MethodGet, "/events", vibehttp.WithRetries(0),
+		vibehttp.WithIdleTimeout(100*time.Millisecond))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	start := time.Now()
+	_, _, err = vibehttp.SSELine(bufio.NewReader(resp.Body))
+	var timeout *vibehttp.TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	assert.Less(t, time.Since(start), 2*time.Second)
 }
