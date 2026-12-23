@@ -102,6 +102,8 @@ func isSingleTurn(params sessionworkflow.SessionWorkflowStartInput) bool {
 type sessionBinding struct {
 	// driverSessionID is the id the TurnDriver knows the Session under.
 	driverSessionID string
+	// durable says the Session's sandbox has a durability.
+	durable bool
 	// turnRunning is true while a Turn is being driven.
 	turnRunning bool
 	// activeTurn is the id of the Turn being driven.

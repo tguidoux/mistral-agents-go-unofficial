@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
@@ -293,7 +294,10 @@ func TestSessionWorkflowRefusesAnUndeclaredInboundEvent(t *testing.T) {
 func TestSessionWorkflowContinuesAsNewWhenItsHistoryIsFull(t *testing.T) {
 	agent, model := scriptedAgent(t, agentstesting.Reply("first"), agentstesting.Reply("second"))
 	plane := &fakeControlPlane{}
-	env := newEnv(t, worker.Options{Agent: agent, ControlPlane: plane, IdleTimeoutSeconds: 3600, MaxHistoryUpdates: 2})
+	reader := sdkmetric.NewManualReader()
+	metrics := worker.NewRuntimeMetrics(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), func() bool { return true })
+	env := newEnv(t, worker.Options{Agent: agent, ControlPlane: plane, IdleTimeoutSeconds: 3600, MaxHistoryUpdates: 2,
+		RuntimeMetrics: metrics})
 	// Two accepted Updates spend the history budget: an inbound, then a message whose Turn runs first. Once the
 	// Session is idle again, it continues as new.
 	var inboundErr, messageErr error
@@ -330,6 +334,8 @@ func TestSessionWorkflowContinuesAsNewWhenItsHistoryIsFull(t *testing.T) {
 	var continued *workflow.ContinueAsNewError
 	require.ErrorAs(t, err, &continued)
 	assert.NotEmpty(t, continued.WorkflowType.Name)
+	assert.Contains(t, metricNames(t, reader), "agents_platform.agent_runtime.continue_as_new.requested",
+		"the run's metrics record the Continue-As-New")
 
 	var next sessionworkflow.SessionWorkflowStartInput
 	require.NoError(t, converter.GetDefaultDataConverter().FromPayloads(continued.Input, &next))

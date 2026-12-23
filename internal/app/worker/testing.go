@@ -1,6 +1,9 @@
 package worker
 
 import (
+	"context"
+
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
@@ -24,4 +27,22 @@ func RegisterActivitiesForTest(env ActivityRegistrar, options Options) {
 // PublicFinalMessage is what a Session that ended says to the people of its channel (Python public_final_message).
 func PublicFinalMessage(reason string, endCause *string) string {
 	return publicFinalMessage(reason, endCause)
+}
+
+// RunWithClientForTest serves on temporalClient, as Run does after it dials.
+func RunWithClientForTest(ctx context.Context, temporalClient client.Client, opts Options) error {
+	return runWithClient(ctx, temporalClient, opts)
+}
+
+// ContinueAsNewInputForTest is the next run's start input the Session Workflow builds when it continues as new.
+func ContinueAsNewInputForTest(params sessionworkflow.SessionWorkflowStartInput, carried []byte) (
+	sessionworkflow.SessionWorkflowStartInput, error) {
+	return continueAsNewInput(params, carried)
+}
+
+// WithCompletionIdentityForTest makes the worker read its settings from getenv and the customer's completion
+// headers through reader.
+func WithCompletionIdentityForTest(options Options, getenv func(string) string, reader *CompletionHeadersReader) Options {
+	options.getenv, options.completionHeaders = getenv, reader
+	return options
 }

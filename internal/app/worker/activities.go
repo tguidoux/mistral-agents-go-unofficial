@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"sync"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -29,21 +31,27 @@ type activities struct {
 	inboundStates *inboundStates
 	// outbounds receives a Session's events for its outbounds; nil for none.
 	outbounds OutboundSink
+	// sandboxes are the sandbox bindings of the open root Sessions, by the driver's Session id.
+	sandboxesMu sync.Mutex
+	sandboxes   map[string]*sandboxBinding
 }
 
 // newActivities binds the activities to the worker's options.
 func newActivities(options Options) *activities {
+	processRuntimeMetrics.Store(options.RuntimeMetrics)
 	driver := options.TurnDriver
 	if driver == nil {
 		harnessDriver := NewHarnessTurnDriver()
-		// The usage telemetry reads each model attempt the harness makes, with the tokens it consumed.
+		// The runtime metrics and the usage telemetry read each model attempt the harness makes.
+		observers := []func(harness.ModelCall){options.RuntimeMetrics.ObserveModelCall}
 		if usage, ok := options.Telemetry.(*UsageTelemetry); ok {
-			harnessDriver.ObserveModelCalls(usage.ObserveModelCall)
+			observers = append(observers, usage.ObserveModelCall)
 		}
+		harnessDriver.ObserveModelCalls(modelCallObservers(observers...))
 		driver = harnessDriver
 	}
 	return &activities{options: options, driver: driver, router: options.InboundRouter, inboundStates: newInboundStates(),
-		outbounds: options.OutboundSink}
+		outbounds: options.OutboundSink, sandboxes: map[string]*sandboxBinding{}}
 }
 
 // openSessionInput opens a Session.
@@ -55,6 +63,8 @@ type openSessionInput struct {
 	History []harness.Entry
 	// IdleSinceUnixMs is when the Session last became idle, carried across Continue-As-New; 0 for now.
 	IdleSinceUnixMs int64
+	// SandboxLifecycle is the sandbox durability's state a continued run carried, or nil.
+	SandboxLifecycle map[string]any
 }
 
 // openSessionResult is what open_session reports.
@@ -66,6 +76,8 @@ type openSessionResult struct {
 	IdleSinceUnixMs int64
 	// LifetimeLimitMs is the lifetime limit, so a continued run keeps its first run's deadline.
 	LifetimeLimitMs int64
+	// Durable says the Session's sandbox has a durability, which the Workflow checkpoints when idle and carries.
+	Durable bool
 }
 
 // OpenSession opens the Session (Python WorkflowSessionBinding.open): it compiles the agent, restores a carried
@@ -80,11 +92,23 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		}
 		return openSessionResult{}, nonRetryable(err)
 	}
+	if config, err = withCompletionIdentity(config, in.Params, a.options.getenv, a.options.completionHeaders); err != nil {
+		return openSessionResult{}, nonRetryable(err)
+	}
+	sandboxes, err := a.bindSessionSandbox(in.Params, config, in.SandboxLifecycle)
+	if err != nil {
+		return openSessionResult{}, nonRetryable(err)
+	}
 	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State, History: in.History,
 		CallbackTimeout: time.Duration(a.options.CallbackTimeoutSeconds * float64(time.Second))}
 	result, err := a.driver.Open(ctx, open)
 	if err != nil {
 		return openSessionResult{}, err
+	}
+	if sandboxes != nil {
+		a.sandboxesMu.Lock()
+		a.sandboxes[result.SessionID] = sandboxes
+		a.sandboxesMu.Unlock()
 	}
 	limits := sessionLimits{LifetimeLimitMs: int64(a.options.lifetimeLimit() / time.Millisecond),
 		IdleLimitMs: int64(a.options.idleLimit() / time.Millisecond), GraceSeconds: a.options.limitGrace().Seconds(),
@@ -104,7 +128,7 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 			CorrelationID: deref(in.Params.CorrelationID), Principal: in.Params.Principal})
 	}
 	return openSessionResult{SessionID: result.SessionID, Limits: limits, IdleSinceUnixMs: idleSince,
-		LifetimeLimitMs: limits.LifetimeLimitMs}, nil
+		LifetimeLimitMs: limits.LifetimeLimitMs, Durable: sandboxes != nil && sandboxes.durability != nil}, nil
 }
 
 // compile compiles the agent the Session runs: the worker's own, or the one a shared worker's start input names
@@ -131,6 +155,7 @@ func (a *activities) compile(ctx context.Context, params sessionworkflow.Session
 // StartTurn starts one Turn and returns its id (Python the Runtime's turn driver): the Turn runs on in the
 // driver, and the Workflow polls it with PollTurn.
 func (a *activities) StartTurn(ctx context.Context, request RunTurnRequest) (string, error) {
+	request = a.sandboxCommandReceived(request)
 	turnID, err := a.driver.StartTurn(ctx, request)
 	if err != nil {
 		return "", err
@@ -174,6 +199,9 @@ type deliverCommandInput struct {
 func (a *activities) DeliverCommand(ctx context.Context, in deliverCommandInput) (any, error) {
 	switch in.Command.Kind {
 	case "steer":
+		if durability := a.durabilityOf(in.SessionID); durability != nil {
+			durability.Activity()
+		}
 		ok, _, err := a.driver.Steer(ctx, in.SessionID, in.TurnID, in.Command.Steer, in.Command.SteerContext)
 		if err != nil {
 			return nil, err
@@ -336,6 +364,9 @@ func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (js
 	if err := a.driver.Close(ctx, in.SessionID); err != nil {
 		return nil, err
 	}
+	a.sandboxesMu.Lock()
+	delete(a.sandboxes, in.SessionID)
+	a.sandboxesMu.Unlock()
 	a.inboundStates.forget(in.SessionID)
 	if a.options.Telemetry != nil {
 		a.options.Telemetry.SessionEnded(ctx, SessionTelemetry{SessionID: in.SessionID}, sessionworkflow.SessionWorkflowOutput{})
@@ -343,9 +374,56 @@ func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (js
 	return state, nil
 }
 
-// ReleaseSandbox frees the Session's sandbox while the Session stays open (Python the sandbox idle point).
+// ReleaseSandbox frees the Session's sandbox while the Session stays open (Python the sandbox idle point): a
+// durability that pauses the sandbox keeps it instead (SandboxCoordinator.release_sandbox).
 func (a *activities) ReleaseSandbox(ctx context.Context, sessionID string) error {
+	if durability := a.durabilityOf(sessionID); durability != nil {
+		kept, err := durability.BeforeRelease(ctx, func() bool { return true })
+		if err != nil || kept {
+			return err
+		}
+	}
 	return a.driver.ReleaseSandbox(ctx, sessionID)
+}
+
+// CheckpointSandbox saves the idle Session's sandbox (Python SandboxCoordinator.watch_idle).
+func (a *activities) CheckpointSandbox(ctx context.Context, sessionID string) error {
+	if durability := a.durabilityOf(sessionID); durability != nil {
+		return durability.Checkpoint(ctx, func() bool { return true })
+	}
+	return nil
+}
+
+// SandboxLifecycle is the sandbox durability's state the Session carries across Continue-As-New, or nil.
+func (a *activities) SandboxLifecycle(_ context.Context, sessionID string) (map[string]any, error) {
+	if durability := a.durabilityOf(sessionID); durability != nil {
+		return durability.Continuation(), nil
+	}
+	return nil, nil
+}
+
+func (a *activities) durabilityOf(sessionID string) SandboxDurability {
+	a.sandboxesMu.Lock()
+	defer a.sandboxesMu.Unlock()
+	if binding := a.sandboxes[sessionID]; binding != nil {
+		return binding.durability
+	}
+	return nil
+}
+
+// sandboxCommandReceived counts a Turn's start as sandbox activity and hands the model the notice the durability
+// owes the user (Python SandboxCoordinator.command_received and context_messages).
+func (a *activities) sandboxCommandReceived(request RunTurnRequest) RunTurnRequest {
+	durability := a.durabilityOf(request.SessionID)
+	if durability == nil {
+		return request
+	}
+	durability.Activity()
+	if notice := durability.Notice(); notice != "" {
+		request.Context = append(slices.Clone(request.Context), harness.TextContent(notice))
+		durability.NoticeDelivered(notice)
+	}
+	return request
 }
 
 // startInputRefused wraps a refused start input as the error the Workflow reads: its type is the refusal's

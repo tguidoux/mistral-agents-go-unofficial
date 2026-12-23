@@ -346,12 +346,30 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 	shown := false
 	turnID := l.turn.idPtr()
 	var attemptErr error
+	var firstToken *time.Duration
+	var finished *Reply
 	defer func() {
-		l.runtime.reportModelCall(ModelCall{SessionID: l.session.id, TurnID: l.turn.id, ActionID: request.ActionID,
+		call := ModelCall{SessionID: l.session.id, TurnID: l.turn.id, ActionID: request.ActionID,
 			Model: request.Model, Purpose: request.Purpose, Status: modelCallStatus(ctx, callCtx, attemptErr),
-			ErrorType: modelCallErrorType(attemptErr), Duration: l.runtime.now().Sub(started), Usage: builder.usage()})
+			ErrorType: modelCallErrorType(attemptErr), Duration: l.runtime.now().Sub(started), Usage: builder.usage(),
+			TimeToFirstToken: firstToken}
+		if attemptErr != nil {
+			call.StopReason = "error"
+			var failed *CompletionError
+			if errors.As(attemptErr, &failed) {
+				call.StatusCode = failed.StatusCode
+			}
+		} else if finished != nil {
+			call.StopReason = finished.FinishReason
+			call.EmptyReply = strings.TrimSpace(finished.Text()) == "" && len(finished.ToolCalls) == 0
+		}
+		l.runtime.reportModelCall(call)
 	}()
 	for item, err := range l.config.Provider.Complete(callCtx, request) {
+		if err == nil && firstToken == nil {
+			elapsed := l.runtime.now().Sub(started)
+			firstToken = &elapsed
+		}
 		if err != nil {
 			attemptErr = err
 			if cause := context.Cause(callCtx); cause != nil && ctx.Err() == nil &&
@@ -391,6 +409,7 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 		return Reply{}, shown, ctx.Err()
 	}
 	reply := builder.build()
+	finished = &reply
 	l.lock()
 	defer l.unlock()
 	l.nameToolCalls(request.ActionID, reply.ToolCalls)

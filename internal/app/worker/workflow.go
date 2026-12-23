@@ -33,16 +33,54 @@ const (
 	activityControlPlane   = "control_plane"
 	activityCloseSession   = "close_session"
 	activityReleaseSandbox = "release_sandbox"
+	// activityCheckpointSandbox and activitySandboxLifecycle run a root Session's sandbox durability (Python
+	// SandboxCoordinator.watch_idle and durability()).
+	activityCheckpointSandbox = "checkpoint_sandbox"
+	activitySandboxLifecycle  = "sandbox_lifecycle"
 )
 
 // sessionWorkflow is the Session Workflow (Python _UnifiedHarnessControlPlaneWorkflow): it serves one Session from
 // its start input to its end, answering commands through Updates and the submit_command signal, driving its Turns
 // through activities, enforcing its limits and continuing as new when its history grows.
 func sessionWorkflow(ctx workflow.Context, params sessionworkflow.SessionWorkflowStartInput) (sessionworkflow.SessionWorkflowOutput, error) {
-	state := newSessionState(params)
-	serve := &sessionServe{state: state, params: params}
+	// Before anything reads the start input: an encrypted Session's values reach it sealed (Python
+	// open_start_input in _serve).
+	opened, err := openWorkflowStartInput(ctx, params)
+	if err != nil {
+		failure := classifyFailure(startInputRefused(err))
+		workflow.GetLogger(ctx).Warn("session start input refused", "session_id", params.SessionID, "reason", failure.FinalMessage)
+		return failedOutput(failure, nil), nil
+	}
+	state := newSessionState(opened)
+	serve := &sessionServe{state: state, params: opened}
 	return serve.run(ctx)
 }
+
+// openWorkflowStartInput opens the start input's sealed values with the worker's key (Python open_start_input), and
+// refuses an encrypted Session this worker cannot keep sealed: it has no codec that seals activity payloads nor a
+// publisher that seals events, so the opened content would reach Temporal and the Agents API in clear.
+func openWorkflowStartInput(ctx workflow.Context, params sessionworkflow.SessionWorkflowStartInput) (
+	sessionworkflow.SessionWorkflowStartInput, error) {
+	key, err := WorkerContentKey(nil)
+	if err != nil {
+		return params, err
+	}
+	opened, err := OpenStartInput(params, key, genuineContinuation(ctx))
+	if err != nil {
+		return params, err
+	}
+	if opened.ContentEncrypted {
+		return params, startRefused(errSealedContentUnsupported)
+	}
+	if key != nil {
+		// A worker with the key runs only encrypted Sessions (Python refuse_plain_activity_payloads).
+		return params, startRefused("This worker runs only encrypted Sessions")
+	}
+	return opened, nil
+}
+
+// errSealedContentUnsupported refuses an encrypted Session the Go worker opened but cannot keep sealed.
+const errSealedContentUnsupported = "This worker does not seal what an encrypted Session publishes, so it does not run encrypted Sessions"
 
 // sessionFailure is why a Session failed (Python SessionFailure).
 type sessionFailure struct {
@@ -66,6 +104,10 @@ type sessionServe struct {
 	clock SessionLimitClock
 	// turnErr is the failure of the Turn that just ended, when it failed the Session.
 	turnErr error
+	// metrics are the run's agent-runtime metrics; nil when the worker records none.
+	metrics *WorkflowRuntimeMetrics
+	// checkpointOwed says a Turn ended since the sandbox was last checkpointed.
+	checkpointOwed bool
 }
 
 // run serves the Session from its start input to its end.
@@ -74,6 +116,7 @@ func (serve *sessionServe) run(ctx workflow.Context) (sessionworkflow.SessionWor
 	logger := workflow.GetLogger(ctx)
 	logger.Info("session workflow started", "session_id", params.SessionID)
 	serve.registerHandlers(ctx)
+	serve.metrics = serve.newRunMetrics(ctx)
 	termination := sessionworkflow.TerminationCompleted
 	var failure *sessionFailure
 	if err := serve.open(ctx); err != nil {
@@ -83,6 +126,7 @@ func (serve *sessionServe) run(ctx workflow.Context) (sessionworkflow.SessionWor
 	} else {
 		switch serve.serveLoop(ctx) {
 		case serveContinuation:
+			serve.metricsContinuationRequested(ctx)
 			return sessionworkflow.SessionWorkflowOutput{}, serve.continueAsNew(ctx)
 		case serveStopped, serveForcedEnd:
 			termination = sessionworkflow.TerminationStopped
@@ -91,6 +135,7 @@ func (serve *sessionServe) run(ctx workflow.Context) (sessionworkflow.SessionWor
 		}
 	}
 	state.phase = phaseTerminal
+	serve.metricsRunEnded(ctx, failure)
 	serve.closeSession(ctx)
 	if failure != nil {
 		return failedOutput(failure, nil), nil
@@ -199,12 +244,16 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 	}
 	// A revived run opens with the conversation the Agents API stored for it.
 	history := serve.revivedHistory(ctx)
+	var lifecycle map[string]any
+	if state.carried != nil {
+		lifecycle = state.carried.SandboxLifecycle
+	}
 	err := workflow.ExecuteActivity(openCtx, activityOpenSession, openSessionInput{Params: params, State: carried,
-		History: history, IdleSinceUnixMs: idleSinceOf(state.carried)}).Get(openCtx, &result)
+		History: history, IdleSinceUnixMs: idleSinceOf(state.carried), SandboxLifecycle: lifecycle}).Get(openCtx, &result)
 	if err != nil {
 		return err
 	}
-	state.binding = &sessionBinding{driverSessionID: result.SessionID, limits: result.Limits}
+	state.binding = &sessionBinding{driverSessionID: result.SessionID, limits: result.Limits, durable: result.Durable}
 	if state.carried != nil && state.carried.StartedAtUnixMs != 0 {
 		state.binding.limits.LifetimeDeadlineUnixMs = state.carried.StartedAtUnixMs + result.Limits.LifetimeLimitMs
 	}
@@ -217,6 +266,7 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 		serve.clock.FreeSinceUnixMs = state.carried.FreeSinceUnixMs
 	}
 	state.phase = phaseAcceptingCommands
+	serve.metricsRunStarted(ctx)
 	serve.publish(ctx, sessionInitializedEntry(params))
 	if params.InitialCommand == nil && params.InitialTurn == nil {
 		serve.publish(ctx, waitingStatusEntry("waiting_for_input"))
@@ -291,6 +341,10 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 			}
 			continue
 		}
+		if serve.checkpointOwed && state.binding.durable {
+			serve.checkpointOwed = false
+			serve.checkpointSandbox(ctx)
+		}
 		event, wait := serve.clock.Next(now, true, true, "")
 		switch event {
 		case sessionworkflow.LimitLifetime, sessionworkflow.LimitIdle:
@@ -313,6 +367,15 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 		selector.AddFuture(workflow.NewTimer(ctx, wait), func(f workflow.Future) {})
 		selector.Select(ctx)
 	}
+}
+
+// checkpointSandbox saves the idle Session's sandbox, when its durability keeps checkpoints (Python
+// SandboxCoordinator.watch_idle). Best effort: a failure is the durability's to log.
+func (serve *sessionServe) checkpointSandbox(ctx workflow.Context) {
+	checkpointCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Minute,
+		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
+	_ = workflow.ExecuteActivity(checkpointCtx, activityCheckpointSandbox, serve.state.binding.driverSessionID).
+		Get(checkpointCtx, nil)
 }
 
 // releaseSandbox frees the Session's sandbox once it has been idle long enough (Python the sandbox idle point).

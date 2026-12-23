@@ -33,6 +33,8 @@ type continuationState struct {
 	SandboxIdleHandled bool
 	FreeSinceUnixMs    *int64
 	EndCause           *string
+	// SandboxLifecycle is the sandbox durability's state (Python sandbox_lifecycle).
+	SandboxLifecycle map[string]any `json:",omitempty"`
 }
 
 // restore takes the state a Continue-As-New carried.
@@ -70,6 +72,10 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 	state := serve.state
 	state.phase = phaseContinuing
 	closeCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute})
+	var lifecycle map[string]any
+	if state.binding.durable {
+		_ = workflow.ExecuteActivity(closeCtx, activitySandboxLifecycle, state.binding.driverSessionID).Get(closeCtx, &lifecycle)
+	}
 	var driverState json.RawMessage
 	_ = workflow.ExecuteActivity(closeCtx, activityCloseSession, closeSessionInput{SessionID: state.binding.driverSessionID,
 		Keep: true}).Get(closeCtx, &driverState)
@@ -79,7 +85,7 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 		DeclaredOutboundIDs: state.declaredOutboundIDs, TurnSeen: state.turnSeen, StopRequested: state.stopRequested,
 		EndCause: state.endCause, StartedAtUnixMs: state.binding.limits.LifetimeDeadlineUnixMs - state.binding.limits.LifetimeLimitMs,
 		IdleSinceUnixMs: serve.clock.IdleSinceUnixMs, SandboxIdleHandled: serve.clock.SandboxIdleHandled,
-		FreeSinceUnixMs: serve.clock.FreeSinceUnixMs}
+		FreeSinceUnixMs: serve.clock.FreeSinceUnixMs, SandboxLifecycle: lifecycle}
 	for key := range state.handledInboundEvents {
 		carried.HandledInboundEvents = append(carried.HandledInboundEvents, key)
 	}
@@ -93,14 +99,27 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 	if len(encoded) > ContinuationPayloadLimitBytes {
 		return &OptionsError{Message: "The Session's continuation state is too large to carry to its next run"}
 	}
-	params := serve.params
+	params, err := continueAsNewInput(serve.params, encoded)
+	if err != nil {
+		return err
+	}
+	workflow.GetLogger(ctx).Info("session continues as new", "session_id", params.SessionID, "bytes", len(encoded))
+	return workflow.NewContinueAsNewError(ctx, sessionWorkflow, params)
+}
+
+// continueAsNewInput is the next run's start input, carrying encoded (Python _continue_as_new_input): an encrypted
+// Session's content is wrapped for the codec, and the next run opens it with OpenStartInput.
+func continueAsNewInput(params sessionworkflow.SessionWorkflowStartInput, encoded []byte) (
+	sessionworkflow.SessionWorkflowStartInput, error) {
 	params.ContinuationState = map[string]any{}
 	if err := json.Unmarshal(encoded, &params.ContinuationState); err != nil {
-		return err
+		return params, err
 	}
 	params.InitialCommand = &sessionworkflow.SystemCommand{Type: "system", Action: "resume", Reason: ptr("continue_as_new")}
 	params.InitialTurn = nil
 	params.Channels = nil
-	workflow.GetLogger(ctx).Info("session continues as new", "session_id", params.SessionID, "bytes", len(encoded))
-	return workflow.NewContinueAsNewError(ctx, sessionWorkflow, params)
+	if !params.ContentEncrypted {
+		return params, nil
+	}
+	return SealedContinueAsNewInput(params)
 }

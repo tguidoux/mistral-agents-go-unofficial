@@ -65,6 +65,12 @@ type Options struct {
 	EventPublisher EventPublisher
 	// Telemetry observes the worker's turns; nil for none.
 	Telemetry Telemetry
+	// SandboxLifecycleFactory builds a root Session's sandbox durability (Python sandbox_lifecycle_factory); nil for
+	// the default, checkpoints for a Blokhus sandbox and none for any other.
+	SandboxLifecycleFactory SandboxLifecycleFactory
+	// RuntimeMetrics records the worker's agent-runtime metrics; nil for the global meter provider, gated by
+	// AGENTS_SDK_RUNTIME_METRICS_ENABLED.
+	RuntimeMetrics *RuntimeMetrics
 	// CompileSharedAgent builds the harness configuration of the agent a shared worker's start input names from its
 	// settings (Python _compile_shared_worker_agent). Required of a shared worker.
 	CompileSharedAgent func(ctx context.Context, settings map[string]any) (*harness.AgentConfig, error)
@@ -82,6 +88,10 @@ type Options struct {
 	OnReady func(Ready)
 	// Logger receives the worker's logs; nil for the default slog logger.
 	Logger *slog.Logger
+
+	// getenv and completionHeaders replace the environment and the Albe reads; for tests.
+	getenv            func(string) string
+	completionHeaders *CompletionHeadersReader
 }
 
 // Ready is what a caller can show once the worker polls and the agent is routable (Python ServeReady).
@@ -270,6 +280,8 @@ func RegisterActivities(registry ActivityRegistrar, a *activities) {
 	registry.RegisterActivityWithOptions(a.ControlPlane, activity.RegisterOptions{Name: activityControlPlane})
 	registry.RegisterActivityWithOptions(a.CloseSession, activity.RegisterOptions{Name: activityCloseSession})
 	registry.RegisterActivityWithOptions(a.ReleaseSandbox, activity.RegisterOptions{Name: activityReleaseSandbox})
+	registry.RegisterActivityWithOptions(a.CheckpointSandbox, activity.RegisterOptions{Name: activityCheckpointSandbox})
+	registry.RegisterActivityWithOptions(a.SandboxLifecycle, activity.RegisterOptions{Name: activitySandboxLifecycle})
 }
 
 // runWithClient serves on an existing client, so tests can use the test framework's client.
@@ -278,6 +290,10 @@ func runWithClient(ctx context.Context, temporalClient client.Client, opts Optio
 		usage.Start()
 		defer usage.Drain()
 	}
+	if opts.RuntimeMetrics == nil {
+		opts.RuntimeMetrics = NewRuntimeMetrics(nil, nil)
+	}
+	observeKoyebSandboxes(opts.RuntimeMetrics)
 	activities := newActivities(opts)
 	w := worker.New(temporalClient, opts.taskQueue(), opts.TemporalOptions)
 	w.RegisterWorkflowWithOptions(sessionWorkflow, workflow.RegisterOptions{Name: opts.workflowName()})
