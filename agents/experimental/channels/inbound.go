@@ -208,7 +208,9 @@ func SessionInboundID(inbound Inbound) (string, error) {
 	return hashedID(inbound.Type(), fields, InboundIDMaxLength), nil
 }
 
-// hashedFields are the fields a default id hashes: all but the id.
+// hashedFields are the fields a default id hashes: all but the id and the top-level ones left at their default
+// (Python hashed_fields), so adding a top-level field with a default keeps the ids. A field at its default is one
+// whose JSON is its type's zero value: null, "", false, 0, an empty list or an empty object.
 func hashedFields(inbound Inbound) (map[string]any, error) {
 	fields, err := inbound.Fields()
 	if err != nil {
@@ -216,7 +218,7 @@ func hashedFields(inbound Inbound) (map[string]any, error) {
 	}
 	hashed := map[string]any{}
 	for name, value := range fields {
-		if name == "id" {
+		if name == "id" || isZeroJSON(value) {
 			continue
 		}
 		var decoded any
@@ -226,6 +228,16 @@ func hashedFields(inbound Inbound) (map[string]any, error) {
 		hashed[name] = decoded
 	}
 	return hashed, nil
+}
+
+// isZeroJSON reports whether a field's JSON is its type's zero value.
+func isZeroJSON(value json.RawMessage) bool {
+	text := strings.TrimSpace(string(value))
+	switch text {
+	case "", "null", `""`, "false", "0", "[]", "{}":
+		return true
+	}
+	return false
 }
 
 // hashedID is kind, '#' and 8 hex characters of a SHA-256 of the kind and fields, as canonical JSON, the kind cut

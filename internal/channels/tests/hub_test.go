@@ -198,3 +198,18 @@ func TestHubSessionOwnInboundGetsEventsInThatSessionOnly(t *testing.T) {
 	assert.Equal(t, session.ID(), deliveries[0].SessionID)
 	assert.Empty(t, deliveries[0].Key, "a session's own inbound is not routed by a key")
 }
+
+func TestApplyPutsTheStateBackWhenTheSessionRefuses(t *testing.T) {
+	// A handler that changed the state, then a session that refuses the prompt: the state is the one it had.
+	agent, _, _ := hubAgent(t, nil, script.Reply("ok"))
+	runtime, err := agents.NewLocalRuntime(agents.LocalRuntimeOptions{})
+	require.NoError(t, err)
+	session, err := agent.OnRuntime(runtime).StartSession(context.Background())
+	require.NoError(t, err)
+	runtime.Close()
+	outcome := hubchannels.InboundOutcome{Prompt: "hello", State: map[string]any{"n": 1.0}}
+	before := map[string]any{}
+	_, state, err := hubchannels.Apply(context.Background(), session, "in", "dedup", outcome, before)
+	require.Error(t, err)
+	assert.Equal(t, before, state, "the state is put back so the next delivery starts from it")
+}

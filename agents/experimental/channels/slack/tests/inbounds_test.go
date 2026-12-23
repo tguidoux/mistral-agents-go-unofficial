@@ -196,3 +196,20 @@ func mustJSON(t *testing.T, v any) []byte {
 	require.NoError(t, err)
 	return data
 }
+
+func TestDefaultIDHashesOnlyTheFieldsSet(t *testing.T) {
+	// A field left at its default changes no id: adding one keeps the ids of the inbounds already stored.
+	plain, _ := slack.NewReactions(webhook, "", channels.ThisSessionRule(), "")
+	plainID, err := channels.SessionInboundID(plain)
+	require.NoError(t, err)
+	// The same inbound with the emoji set to a value changes the id.
+	eyes, _ := slack.NewReactions(webhook, "eyes", channels.ThisSessionRule(), "")
+	eyesID, err := channels.SessionInboundID(eyes)
+	require.NoError(t, err)
+	assert.NotEqual(t, plainID, eyesID)
+	// A different webhook changes it too.
+	other, _ := slack.NewReactions(channels.Webhook{ID: "other"}, "", channels.ThisSessionRule(), "")
+	otherID, err := channels.SessionInboundID(other)
+	require.NoError(t, err)
+	assert.NotEqual(t, plainID, otherID)
+}

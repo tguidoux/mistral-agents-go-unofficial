@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -241,6 +242,10 @@ func RunHandlerWithTimeout(ctx context.Context, inbound channels.Inbound, delive
 			return outcome, nil
 		}
 		var refused *InboundHandlerError
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil {
+			// The caller was cancelled, or the whole call outlasted its own deadline: not the handler's error.
+			return InboundOutcome{}, err
+		}
 		if errorsAs(err, &refused) || attempt >= InboundHandlerAttempts {
 			if attempt >= InboundHandlerAttempts && !errorsAs(err, &refused) {
 				err = fmt.Errorf("%w (the handler failed on each of its %d attempts, of %g seconds each, as a served "+
@@ -340,6 +345,7 @@ func InboundEventKey(inboundID, dedupKey string) string {
 // keeps the state it had. A handler that sent no prompt drops the event, and the session keeps the state it left.
 func Apply(ctx context.Context, session *agents.Session, inboundID, dedupKey string, outcome InboundOutcome,
 	state map[string]any) (Applied, map[string]any, error) {
+	before := state
 	detail := TooLarge(outcome)
 	keepsState := detail == "" || outcome.Prompt == ""
 	if outcome.State != nil && keepsState {
@@ -351,7 +357,7 @@ func Apply(ctx context.Context, session *agents.Session, inboundID, dedupKey str
 	turn, err := Admit(ctx, session, inboundID, dedupKey, outcome.Prompt, outcome.Context)
 	if err != nil {
 		// As the worker gives the event back: its next delivery runs the handler from the state it had.
-		return Applied{}, state, err
+		return Applied{}, before, err
 	}
 	return Applied{Turn: turn}, state, nil
 }
