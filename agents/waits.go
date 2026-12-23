@@ -35,13 +35,10 @@ func (t *Turn) wait(ctx context.Context, config *runConfig) (TurnState, error) {
 	kept := map[string]bool{}
 	answered := map[string]bool{}
 	// Each pass watches on its own context, so the watch of a pass the wait left ends with it.
-	stopWatch := context.CancelFunc(func() {})
-	defer func() { stopWatch() }()
+	var watch passWatch
+	defer watch.stop()
 	for {
-		stopWatch()
-		var watchCtx context.Context
-		watchCtx, stopWatch = context.WithCancel(ctx)
-		changed, err := s.transport.Watch(watchCtx, s.id)
+		changed, err := s.transport.Watch(watch.next(ctx), s.id)
 		if err != nil {
 			return nil, err
 		}

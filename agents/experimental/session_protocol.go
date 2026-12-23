@@ -242,16 +242,22 @@ func (c *SessionClient) Events(ctx context.Context, after string) iter.Seq2[agen
 	return func(yield func(agents.Event, error) bool) {
 		cursor := after
 		// Each pass watches on its own context, so the watch of a pass the reader left ends with it.
-		stopWatch := context.CancelFunc(func() {})
-		defer func() { stopWatch() }()
+		var stopWatch context.CancelFunc
+		defer func() {
+			if stopWatch != nil {
+				stopWatch()
+			}
+		}()
 		for {
 			if err := c.checkOpen(); err != nil {
 				yield(nil, err)
 				return
 			}
-			stopWatch()
-			var watchCtx context.Context
-			watchCtx, stopWatch = context.WithCancel(ctx)
+			if stopWatch != nil {
+				stopWatch()
+			}
+			watchCtx, cancel := context.WithCancel(ctx)
+			stopWatch = cancel
 			changed, err := c.transport.Watch(watchCtx, c.sessionID)
 			if err != nil {
 				yield(nil, err)
