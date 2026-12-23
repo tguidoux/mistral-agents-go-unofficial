@@ -132,7 +132,7 @@ func askAPIKey(install string) string {
 
 func pasteAPIKey() string {
 	for {
-		key, err := initcmd.CheckedAPIKey(prompt("API key", ""))
+		key, err := initcmd.CheckedAPIKey(promptSecret("API key"))
 		if err == nil {
 			return key
 		}

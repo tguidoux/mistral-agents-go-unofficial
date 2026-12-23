@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	_ "github.com/tguidoux/mistralai-agents-go/agents/remote"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
@@ -145,6 +146,23 @@ func prompt(question, defaultAnswer string) string {
 		return defaultAnswer
 	}
 	return strings.TrimSpace(answer)
+}
+
+// promptSecret asks for a secret without echoing it when stdin is a terminal; otherwise it reads a line as prompt
+// does, with the same end-of-input behaviour.
+func promptSecret(question string) string {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return prompt(question, "")
+	}
+	fmt.Printf("%s ", question)
+	answer, err := term.ReadPassword(fd)
+	fmt.Println()
+	if err != nil {
+		stdinEnded = true
+		return ""
+	}
+	return strings.TrimSpace(string(answer))
 }
 
 // confirm asks a yes/no question.
