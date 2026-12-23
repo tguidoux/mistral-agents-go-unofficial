@@ -200,6 +200,23 @@ func (p *ProgrammaticToolCalling) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// clone is a deep copy of b, or nil.
+func (b *Builtins) clone() *Builtins {
+	if b == nil {
+		return nil
+	}
+	copied := *b
+	copied.Skills = clonePointer(b.Skills)
+	copied.Subagents = clonePointer(b.Subagents)
+	copied.BackgroundProcesses = clonePointer(b.BackgroundProcesses)
+	if b.ProgrammaticToolCalling != nil {
+		programmatic := *b.ProgrammaticToolCalling
+		programmatic.Config = clonePointer(programmatic.Config)
+		copied.ProgrammaticToolCalling = &programmatic
+	}
+	return &copied
+}
+
 // Builtins switches the agent's built-in tools. A nil field keeps its default: every switch on, and background
 // processes when the host supports them. A Subagent's Builtins overrides only the fields it sets.
 type Builtins struct {

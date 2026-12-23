@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
 )
@@ -10,10 +11,13 @@ import (
 // The runtime entry points of Agent (Python Agent.run, start_session, session, override).
 
 // Override returns a copy of this agent that sends its model calls to model, in tests (Python
-// Agent.override(model=...)). This agent is unchanged.
+// Agent.override(model=...)). This agent is unchanged. A deployment handle (LoadFrom) refuses it with SdkError.
 func (a *Agent) Override(model *agentstesting.ScriptedModel) (*Agent, error) {
 	if model == nil {
 		return nil, NewSdkError("Agent.override takes a testing.ScriptedModel")
+	}
+	if a.remote != nil {
+		return nil, NewSdkError("Agent.override works only on a local Agent, not on a deployment handle")
 	}
 	copied := *a
 	copied.override = model
@@ -65,6 +69,9 @@ func (a *Agent) outputSchemaFor(config *runConfig) json.RawMessage {
 // running. With WithIdempotencyKey, a second run with the same key returns the same turn's record.
 func (a *Agent) Run(ctx context.Context, content []ContentBlock, opts ...RunOption) (TurnState, error) {
 	config := newRunConfig(opts)
+	if config.err != nil {
+		return nil, config.err
+	}
 	message, err := checkedMessage(content)
 	if err != nil {
 		return nil, err
@@ -98,15 +105,11 @@ func (a *Agent) Run(ctx context.Context, content []ContentBlock, opts ...RunOpti
 // Schema, instead of the agent's output type. It returns the record too, for a turn that did not complete.
 func RunAs[T any](ctx context.Context, agent *Agent, content []ContentBlock, opts ...RunOption) (T, TurnState, error) {
 	var zero T
-	schema, err := JSONSchemaOf[T]()
-	if err != nil {
-		return zero, nil, sdkErrorf("RunAs needs a struct type: %v", err)
-	}
-	encoded, err := json.Marshal(schema)
+	encoded, err := outputSchemaOf[T]()
 	if err != nil {
 		return zero, nil, err
 	}
-	state, err := agent.Run(ctx, content, append(opts, WithOutput(encoded))...)
+	state, err := agent.Run(ctx, content, append(slices.Clone(opts), WithOutput(encoded))...)
 	if err != nil {
 		return zero, state, err
 	}

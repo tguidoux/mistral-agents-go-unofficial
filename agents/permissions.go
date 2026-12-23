@@ -3,6 +3,7 @@ package agents
 import (
 	"encoding/json"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -34,6 +35,25 @@ type PermissionRule struct {
 type PermissionPolicy struct {
 	Default PermissionDecision `json:"default"`
 	Rules   []PermissionRule   `json:"rules"`
+}
+
+// clone is a deep copy of p, or nil.
+func (p *PermissionPolicy) clone() *PermissionPolicy {
+	if p == nil {
+		return nil
+	}
+	copied := *p
+	if p.Rules != nil {
+		copied.Rules = make([]PermissionRule, len(p.Rules))
+		for i, rule := range p.Rules {
+			rule.Tools = slices.Clone(rule.Tools)
+			rule.Allowlist = slices.Clone(rule.Allowlist)
+			rule.Denylist = slices.Clone(rule.Denylist)
+			rule.Sensitive = slices.Clone(rule.Sensitive)
+			copied.Rules[i] = rule
+		}
+	}
+	return &copied
 }
 
 // MarshalJSON writes the lists as lists, never null.

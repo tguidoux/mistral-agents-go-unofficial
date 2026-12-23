@@ -81,6 +81,17 @@ type AllConnectors struct {
 	AllowMCPUI    bool
 }
 
+// clone is a copy of a, or nil.
+func (a *AllConnectors) clone() *AllConnectors {
+	if a == nil {
+		return nil
+	}
+	copied := *a
+	copied.Exclude = slices.Clone(a.Exclude)
+	copied.MaxConnectors = clonePointer(a.MaxConnectors)
+	return &copied
+}
+
 func (*AllConnectors) agentConnector() {}
 
 // AllConnectorsOption configures AllConnectors.

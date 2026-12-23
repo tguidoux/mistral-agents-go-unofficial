@@ -34,6 +34,8 @@ type runConfig struct {
 	contextText    *string
 	// sessionChannels is the inbounds the session starts with (agents/channels.go).
 	sessionChannels ChannelsDeclaration
+	// err is the error of an option that cannot apply, which the call returns before it sends anything.
+	err error
 }
 
 func newRunConfig(opts []RunOption) *runConfig {
@@ -84,13 +86,16 @@ func WithOutput(schema json.RawMessage) RunOption {
 	return func(c *runConfig) { c.outputSchema = schema }
 }
 
-// WithOutputOf makes this call's answer match T's JSON Schema.
+// WithOutputOf makes this call's answer match T's JSON Schema. T must be a struct, as for WithOutputType: the
+// call returns SdkError before it sends anything otherwise.
 func WithOutputOf[T any]() RunOption {
 	return func(c *runConfig) {
-		schema, err := JSONSchemaOf[T]()
-		if err == nil {
-			c.outputSchema, _ = json.Marshal(schema)
+		schema, err := outputSchemaOf[T]()
+		if err != nil {
+			c.err = err
+			return
 		}
+		c.outputSchema = schema
 	}
 }
 
@@ -254,6 +259,9 @@ func (s *Session) StartTurn(ctx context.Context, content []ContentBlock, opts ..
 }
 
 func (s *Session) startTurn(ctx context.Context, content []ContentBlock, config *runConfig) (*Turn, *Busy, error) {
+	if config.err != nil {
+		return nil, nil, config.err
+	}
 	message, err := checkedMessage(content)
 	if err != nil {
 		return nil, nil, err
