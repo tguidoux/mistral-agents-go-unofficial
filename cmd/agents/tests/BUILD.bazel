@@ -3,17 +3,27 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 mag_go_test(
     name = "go_default_test",
     srcs = ["cli_test.go"],
-    # These tests build a Go project with the go command and a module cache, which the Bazel sandbox does
-    # not have: they run in CI's Go toolchain job (`go test ./...`) instead.
-    args = ["-test.skip=^(TestInitCreatesAProjectThatBuilds|TestInitCommitsTheProjectInANewRepository|TestInfoShowsTheAgentOfAProject)$$"],
+    # The init and info tests build a Go project with the hermetic Go SDK, against this checkout (found through
+    # the runfile of cli_test.go), with a module cache under TEST_TMPDIR: see gotool. They download the
+    # project's modules, so they need the network.
     # keep
-    data = ["//cmd/agents"],
+    data = [
+        "cli_test.go",
+        "//cmd/agents",
+        "@rules_go//go",
+    ],
     # keep
-    env = {"AGENTS_CLI_BINARY": "$(rootpath //cmd/agents)"},
+    env = {
+        "AGENTS_CLI_BINARY": "$(rootpath //cmd/agents)",
+        "GO_TOOL_RLOCATIONPATH": "$(rlocationpath @rules_go//go)",
+        "MODULE_ANCHOR_RLOCATIONPATH": "$(rlocationpath cli_test.go)",
+    },
+    tags = ["requires-network"],
     deps = [
         "//agents:go_default_library",
         "//internal/agentsclient:go_default_library",
         "//internal/app/initcmd:go_default_library",
+        "//internal/app/tests/gotool:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
     ],

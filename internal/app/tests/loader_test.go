@@ -12,11 +12,15 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistralai-agents-go/internal/app/tests/gotool"
 )
 
-// goTool is the go command the tests that build a project use: `go` on the PATH. Under Bazel the sandbox has
-// no plain go (the SDK's wrapper shells out to Bazel and the sandbox has no module cache), so those tests skip.
-func goTool() string { return "go" }
+// goTool is the go command the tests that build a project use: `go` on the PATH, or under Bazel the hermetic
+// Go SDK's (see gotool).
+func goTool(t *testing.T) string {
+	t.Helper()
+	return gotool.Setup(t)
+}
 
 // requireGoTool skips a test that builds a Go project when no go command can run it.
 func requireGoTool(t *testing.T) {
@@ -24,7 +28,7 @@ func requireGoTool(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a Go project")
 	}
-	if _, err := exec.LookPath(goTool()); err != nil {
+	if _, err := exec.LookPath(goTool(t)); err != nil {
 		t.Skip("builds a Go project: no go command on the PATH")
 	}
 }
@@ -32,9 +36,7 @@ func requireGoTool(t *testing.T) {
 // moduleRoot is the repository's root, which a test project replaces the SDK module with.
 func moduleRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	require.NoError(t, err)
-	return root
+	return gotool.ModuleRoot(t, "internal/app/tests")
 }
 
 // runfile is the path of a data dependency of the test under Bazel: $(rootpath) is relative to the runfiles
@@ -65,9 +67,9 @@ func writeProject(t *testing.T, name, body string) string {
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "go.mod"), []byte(goMod), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "main.go"), []byte(body), 0o644))
 	// As `agents init` does: resolve the dependencies so the project builds.
-	cmd := exec.Command(goTool(), "mod", "tidy")
+	cmd := exec.Command(goTool(t), "mod", "tidy")
 	cmd.Dir = folder
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
+	cmd.Env = append(os.Environ(), "GOFLAGS="+gotool.Flags(t))
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "go mod tidy: %s", output)
 	return folder

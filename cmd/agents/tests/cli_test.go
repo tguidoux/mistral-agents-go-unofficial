@@ -16,6 +16,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
+	"github.com/tguidoux/mistralai-agents-go/internal/app/tests/gotool"
 )
 
 // agentsBinary is the built CLI, shared by the tests. Under Bazel it is a runfile of the test, at the
@@ -26,7 +27,7 @@ func agentsBinary(t *testing.T) string {
 		return runfile(t, location)
 	}
 	binary := filepath.Join(t.TempDir(), "agents")
-	cmd := exec.Command(goTool(), "build", "-o", binary, "github.com/tguidoux/mistralai-agents-go/cmd/agents")
+	cmd := exec.Command(goTool(t), "build", "-o", binary, "github.com/tguidoux/mistralai-agents-go/cmd/agents")
 	cmd.Dir = moduleRoot(t)
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "go build the CLI: %s", output)
@@ -52,9 +53,12 @@ func runfile(t *testing.T, rootpath string) string {
 	return candidate
 }
 
-// goTool is the go command the tests that build a project use: `go` on the PATH. Under Bazel the sandbox has
-// no plain go (the SDK's wrapper shells out to Bazel and the sandbox has no module cache), so those tests skip.
-func goTool() string { return "go" }
+// goTool is the go command the tests that build a project use: `go` on the PATH, or under Bazel the hermetic
+// Go SDK's, which gotool also puts first on the PATH of the CLI the tests run.
+func goTool(t *testing.T) string {
+	t.Helper()
+	return gotool.Setup(t)
+}
 
 // requireGoTool skips a test that builds a Go project when no go command can run it.
 func requireGoTool(t *testing.T) {
@@ -62,23 +66,21 @@ func requireGoTool(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a Go project")
 	}
-	if _, err := exec.LookPath(goTool()); err != nil {
+	if _, err := exec.LookPath(goTool(t)); err != nil {
 		t.Skip("builds a Go project: no go command on the PATH")
 	}
 }
 
 func moduleRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	require.NoError(t, err)
-	return root
+	return gotool.ModuleRoot(t, "cmd/agents/tests")
 }
 
 // devEnv is the environment an init'd project needs before the SDK is published: it builds against this
 // checkout.
 func devEnv(t *testing.T) []string {
 	t.Helper()
-	return []string{"GOFLAGS=-mod=mod", initcmd.LocalPathEnv + "=" + moduleRoot(t)}
+	return []string{"GOFLAGS=" + gotool.Flags(t), initcmd.LocalPathEnv + "=" + moduleRoot(t)}
 }
 
 // run runs the CLI and returns its combined output and exit code.
@@ -179,7 +181,7 @@ func TestInitCreatesAProjectThatBuilds(t *testing.T) {
 	goMod, err := os.ReadFile(filepath.Join(dir, "weather", "go.mod"))
 	require.NoError(t, err)
 	assert.Contains(t, string(goMod), "github.com/tguidoux/mistralai-agents-go v"+agents.Version)
-	cmd := exec.Command(goTool(), "build", "-o", filepath.Join(t.TempDir(), "weather"), ".")
+	cmd := exec.Command(goTool(t), "build", "-o", filepath.Join(t.TempDir(), "weather"), ".")
 	cmd.Dir = filepath.Join(dir, "weather")
 	cmd.Env = append(os.Environ(), devEnv(t)...)
 	build, err := cmd.CombinedOutput()
@@ -219,7 +221,7 @@ func TestInfoShowsTheAgentOfAProject(t *testing.T) {
 	dir := t.TempDir()
 	_, code := run(t, dir, devEnv(t), "init", "--yes", "--no-git", "weather")
 	require.Equal(t, 0, code)
-	output, code := run(t, filepath.Join(dir, "weather"), []string{"GOFLAGS=-mod=mod"}, "info")
+	output, code := run(t, filepath.Join(dir, "weather"), []string{"GOFLAGS=" + gotool.Flags(t)}, "info")
 	require.Equal(t, 0, code, output)
 	assert.Contains(t, output, "weather  mistral-large-latest")
 	assert.Contains(t, output, "instructions")
