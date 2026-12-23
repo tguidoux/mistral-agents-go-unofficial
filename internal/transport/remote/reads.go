@@ -19,22 +19,30 @@ import (
 // its last read instead of replaying it from the beginning every time.
 func (t *Transport) readCurrentProjection(ctx context.Context) (*projection, error) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.readProjection == nil {
+	projection := t.readProjection
+	t.mu.Unlock()
+	if projection == nil {
+		// The product row is read before the lock is taken: reading it takes the lock itself.
 		product, err := t.readBoundSession(ctx)
 		if err != nil {
 			return nil, err
 		}
-		projection, err := NewProjection(product, t.refusedTurnIDs)
+		projection, err = NewProjection(product, t.refusedTurnIDs)
 		if err != nil {
 			return nil, err
 		}
-		t.readProjection = projection
+		t.mu.Lock()
+		if t.readProjection == nil {
+			t.readProjection = projection
+		} else {
+			projection = t.readProjection
+		}
+		t.mu.Unlock()
 	}
-	if err := t.advanceProjection(ctx, t.readProjection); err != nil {
+	if err := t.advanceProjection(ctx, projection); err != nil {
 		return nil, err
 	}
-	return t.readProjection, nil
+	return projection, nil
 }
 
 // advanceProjection reads each page of the retained history after the projection's cursor and folds it.
@@ -193,4 +201,26 @@ func (t *Transport) openedFrame(observed sessionsclient.ObservedControllerEventR
 	}
 	observed.Event = opened
 	return &observed, nil
+}
+
+// Rename sets the session's title; nil clears it (Python app_server/catalog/rename). An encrypted Session
+// takes no title: it would be stored in clear.
+func (t *Transport) Rename(ctx context.Context, sessionID string, title *string) error {
+	if err := t.requireBound(sessionID); err != nil {
+		return err
+	}
+	if title != nil && t.deployment.ContentKey != nil {
+		return &agents.SessionEncryptionMismatchError{AgentsError: agents.AgentsError{Message: "Encrypted sessions take no title: it would be stored in clear"}}
+	}
+	_, err := t.sessions.RenameSession(ctx, sessionID, title)
+	return publicError(err)
+}
+
+// Archive archives or unarchives the session (Python app_server/catalog/archive).
+func (t *Transport) Archive(ctx context.Context, sessionID string, archived bool) error {
+	if err := t.requireBound(sessionID); err != nil {
+		return err
+	}
+	_, err := t.sessions.ArchiveSession(ctx, sessionID, archived)
+	return publicError(err)
 }

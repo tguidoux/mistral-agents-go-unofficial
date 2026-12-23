@@ -46,7 +46,7 @@ type unservedRoute struct {
 
 // NewDeployment returns the deployment of an agent, by its name or its ID.
 func NewDeployment(serverURL, apiKey, agentID, agentName string) (*Deployment, error) {
-	if (agentID == "") == (agentName == "") {
+	if agentID != "" && agentName != "" {
 		return nil, agents.NewSdkError("Remote Agent Deployment takes an id or a name, not both")
 	}
 	if strings.TrimSpace(serverURL) == "" {

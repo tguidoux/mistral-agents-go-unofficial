@@ -16,7 +16,7 @@ import (
 // A key the Python Workflows codec sealed a document with (AES-GCM, partial mode): the test checks the Go
 // codec opens what Python sealed and seals what Python opens.
 const (
-	testKey        = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+	testKey         = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 	testPreviousKey = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100"
 )
 

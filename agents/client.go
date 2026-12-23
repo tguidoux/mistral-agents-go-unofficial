@@ -1,7 +1,7 @@
 package agents
 
 import (
-	"context"
+	"net/http"
 	"os"
 	"strings"
 )
@@ -14,6 +14,13 @@ type Client struct {
 	serverURL string
 	agentsURL string
 	runtime   *LocalRuntime
+	// local is true for a client that reaches no control plane, so it lists its local runtime's sessions.
+	local bool
+	// contentKey seals and opens the content of encrypted Sessions; nil for plain ones.
+	contentKey RemoteContentKey
+	// http is the client requests go through; nil for the default.
+	http   *http.Client
+	closed bool
 }
 
 // ClientOptions are the arguments of NewClient.
@@ -26,6 +33,12 @@ type ClientOptions struct {
 	AgentsURL string
 	// Runtime is the local runtime the client reads; nil for DefaultLocalRuntime.
 	Runtime *LocalRuntime
+	// ContentEncryptionKey is the hex AES key of encrypted Sessions. Experimental.
+	ContentEncryptionKey string
+	// ContentEncryptionPreviousKey opens what the key before a rotation sealed. Experimental.
+	ContentEncryptionPreviousKey string
+	// HTTPClient is the client requests go through; nil for the default.
+	HTTPClient *http.Client
 }
 
 // NewClient returns a client, or SdkError without an API key from the options or the environment.
@@ -47,13 +60,62 @@ func NewClient(options ClientOptions) (*Client, error) {
 	server = strings.TrimRight(server, "/")
 	agents := options.AgentsURL
 	if agents == "" {
-		agents = server + "/v2/agents"
+		if options.ServerURL == "" && os.Getenv("MISTRAL_API_URL") == "" {
+			// Without server_url, the setting's own default is root + /v2/agents, so the client and the CLI
+			// resolve the same control plane (Python ControlPlaneSettings).
+			if configured := strings.TrimSpace(os.Getenv("AGENTS_SDK_DEPLOY_CONTROL_PLANE_URL")); configured != "" {
+				agents = configured
+			} else {
+				agents = server + "/v2/agents"
+			}
+		} else {
+			agents = server + "/v2/agents"
+		}
 	}
 	runtime := options.Runtime
 	if runtime == nil {
 		runtime = DefaultLocalRuntime()
 	}
-	return &Client{apiKey: key, serverURL: server, agentsURL: strings.TrimRight(agents, "/"), runtime: runtime}, nil
+	if options.ContentEncryptionPreviousKey != "" && options.ContentEncryptionKey == "" {
+		return nil, NewSdkError("content_encryption_previous_key= needs content_encryption_key=")
+	}
+	client := &Client{apiKey: key, serverURL: server, agentsURL: strings.TrimRight(agents, "/"), runtime: runtime,
+		http: options.HTTPClient, local: options.Runtime != nil}
+	if options.ContentEncryptionKey != "" {
+		if key, err := NewRemoteContentKey(options.ContentEncryptionKey, options.ContentEncryptionPreviousKey); err != nil {
+			return nil, err
+		} else {
+			client.contentKey = key
+		}
+	}
+	return client, nil
+}
+
+// checkOpen refuses a closed client.
+func (c *Client) checkOpen() error {
+	if c.closed {
+		return NewSdkError("This agents.Client is closed: create a new one")
+	}
+	return nil
+}
+
+// NewRemoteContentKey returns the key of encrypted Sessions from hex AES keys, or SdkError when main is not
+// a hex AES key of 16, 24 or 32 bytes. The backend registers how; without one, the key is refused.
+func NewRemoteContentKey(main, previous string) (RemoteContentKey, error) {
+	b, err := backend()
+	if err != nil {
+		return nil, err
+	}
+	keyer, ok := b.(RemoteContentKeyer)
+	if !ok {
+		return nil, NewSdkError("the remote backend builds no content key")
+	}
+	return keyer.NewContentKey(main, previous)
+}
+
+// RemoteContentKeyer is a RemoteBackend that builds the key of encrypted Sessions.
+type RemoteContentKeyer interface {
+	NewContentKey(main, previous string) (RemoteContentKey, error)
 }
 
 // ServerURL is the Mistral API root.
@@ -62,10 +124,8 @@ func (c *Client) ServerURL() string { return c.serverURL }
 // AgentsURL is the URL of the agents endpoints of the Mistral API.
 func (c *Client) AgentsURL() string { return c.agentsURL }
 
-// ListSessions lists the sessions the client reaches, newest first: in this phase, those of its local runtime.
-func (c *Client) ListSessions(ctx context.Context, params ListSessionsParams) ([]SessionInfo, error) {
-	return c.runtime.ListSessions(ctx, params)
-}
-
 // Close releases the client.
-func (c *Client) Close() error { return nil }
+func (c *Client) Close() error {
+	c.closed = true
+	return nil
+}

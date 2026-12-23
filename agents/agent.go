@@ -70,6 +70,8 @@ type Agent struct {
 	override *agentstesting.ScriptedModel
 	// runtime runs the agent's local sessions; nil for DefaultLocalRuntime.
 	runtime *LocalRuntime
+	// remote is the deployment the agent's sessions run on, or nil for an agent that runs in-process.
+	remote *RemoteDeployment
 }
 
 type keyedInstruction struct{ key, content string }
