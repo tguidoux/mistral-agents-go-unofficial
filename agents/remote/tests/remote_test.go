@@ -26,13 +26,14 @@ type controlPlane struct {
 	sessions map[string]map[string]any
 	events   map[string][]map[string]any
 	requests []string
-	// streamClosed receives once per event stream the client went away from.
+	// streamOpened and streamClosed receive once per event stream the client opened and went away from.
+	streamOpened chan struct{}
 	streamClosed chan struct{}
 }
 
 func newControlPlane(t *testing.T) *controlPlane {
 	c := &controlPlane{sessions: map[string]map[string]any{}, events: map[string][]map[string]any{},
-		streamClosed: make(chan struct{}, 16)}
+		streamOpened: make(chan struct{}, 16), streamClosed: make(chan struct{}, 16)}
 	c.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The control plane is served under the Mistral API root's /v2/agents, where a client with only a
 		// server_url finds it.
@@ -73,6 +74,7 @@ func newControlPlane(t *testing.T) *controlPlane {
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(200)
 			w.(http.Flusher).Flush()
+			c.streamOpened <- struct{}{}
 			<-r.Context().Done()
 			c.streamClosed <- struct{}{}
 		case r.Method == "GET" && r.URL.Path == "/sessions/"+sessionID:
@@ -234,6 +236,12 @@ func TestSessionEventsClosesItsStreamWhenTheReaderStops(t *testing.T) {
 	for event, err := range session.Events(context.Background()) {
 		require.NoError(t, err)
 		require.NotNil(t, event)
+		// The pass's watch is following the stream when the reader stops.
+		select {
+		case <-c.streamOpened:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the watch opened no stream")
+		}
 		break
 	}
 	select {
