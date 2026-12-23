@@ -105,6 +105,7 @@ the CLI (import `agents/serve` for its side effect):
 ```go
 import (
 	"context"
+	"log"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	_ "github.com/tguidoux/mistralai-agents-go/agents/serve" // serves the agent to the agents CLI
@@ -153,5 +154,8 @@ project. The settings are the `AGENTS_SDK_*` and `MISTRAL_*` environment variabl
 
 ## Feedback
 
-Ask questions and report bugs on the [Mistral AI Discord](https://discord.gg/mistralai). Never paste an API key in a
-report.
+This is an unofficial Go port: ask questions and report bugs in this repository's
+[issues](https://github.com/tguidoux/mistralai-agents-go/issues), not to Mistral. Report security problems
+privately as described in [SECURITY.md](SECURITY.md). Never paste an API key in a report.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build, test and send a change.
