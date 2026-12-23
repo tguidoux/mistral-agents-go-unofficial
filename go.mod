@@ -6,7 +6,6 @@ toolchain go1.26.12
 
 require (
 	github.com/dop251/goja v0.0.0-20261220122146-9812e7653544
-	github.com/dop251/goja_nodejs v0.0.0-20261204204235-85041cb04762
 	github.com/evanw/esbuild v0.28.2
 	github.com/jmespath/go-jmespath v0.4.0
 	github.com/spf13/cobra v1.10.2

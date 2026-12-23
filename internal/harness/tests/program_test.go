@@ -3,6 +3,7 @@ package harness_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,20 +80,8 @@ func TestRunTypescriptCallsToolAndReturnsResult(t *testing.T) {
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 	assert.Equal(t, 1, calls)
-	result := toolResultText(t, rt, sessionID, 0)
-	var decoded struct {
-		Type   string `json:"type"`
-		Stdout string `json:"stdout"`
-		Result struct {
-			Type  string          `json:"type"`
-			Value json.RawMessage `json:"value"`
-		} `json:"result"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(result), &decoded), result)
-	assert.Equal(t, "code_result", decoded.Type)
-	assert.Equal(t, "got Sunny in Paris", decoded.Stdout)
-	assert.Equal(t, "success", decoded.Result.Type)
-	assert.JSONEq(t, `"Sunny in Paris"`, string(decoded.Result.Value))
+	// The model reads the value main() returned, then the program's console output (harness code_result).
+	assert.Equal(t, "\"Sunny in Paris\"\nstdout:\ngot Sunny in Paris", toolResultText(t, rt, sessionID, 0))
 
 	// The model was offered run_typescript and search_tool_functions, not the programmatic tool.
 	names := toolNames(provider.requests[0])
@@ -135,11 +124,11 @@ func TestRunTypescriptReportsErrorsAndTimeout(t *testing.T) {
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 
 	thrown := toolResultText(t, rt, sessionID, 0)
-	assert.Contains(t, thrown, `"name":"Error"`)
-	assert.Contains(t, thrown, `"message":"boom"`)
+	assert.True(t, strings.HasPrefix(thrown, `run_typescript failed: {"name":"Error","message":"boom"`), thrown)
 
+	// A busy round is stopped at the harness's 2 s execution limit, whatever the program's budget.
 	timedOut := toolResultText(t, rt, sessionID, 1)
-	assert.Contains(t, timedOut, "ProgramBudgetExceeded")
+	assert.Contains(t, timedOut, `run_typescript failed: {"name":"ExecutionTimeoutError"`)
 
 	noMain := toolResultText(t, rt, sessionID, 2)
 	assert.Contains(t, noMain, "must define async function main()")
@@ -168,7 +157,7 @@ func TestRunTypescriptToolErrorIsCatchable(t *testing.T) {
 	assert.Equal(t, 0, calls, "the invalid call did not run")
 	result := toolResultText(t, rt, sessionID, 0)
 	assert.Contains(t, result, `"name":"ToolError"`)
-	assert.Contains(t, result, `"code":"invalid_tool_call"`)
+	assert.Contains(t, result, `"code":"invalid_arguments"`)
 	assert.Contains(t, result, `"tool":"tools.client.weather"`)
 }
 
@@ -176,7 +165,7 @@ func TestRunTypescriptSleep(t *testing.T) {
 	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
 		yield func(harness.StreamItem, error) bool) {
 		if call == 1 {
-			programToolCall(yield, "c1", "async function main() { await tools.self.sleep(0.05); return 'slept'; }")
+			programToolCall(yield, "c1", "async function main() { await tools.self.sleep({seconds: 0.05}); return 'slept'; }")
 			return
 		}
 		reply(yield, "done", 0)
@@ -192,7 +181,7 @@ func TestRunTypescriptSleep(t *testing.T) {
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 	assert.GreaterOrEqual(t, time.Since(started), 50*time.Millisecond)
-	assert.Contains(t, toolResultText(t, rt, sessionID, 0), `"value":"slept"`)
+	assert.Equal(t, `"slept"`, toolResultText(t, rt, sessionID, 0))
 }
 
 func TestSearchToolFunctions(t *testing.T) {
@@ -331,7 +320,7 @@ func TestRunTypescriptBudgetEndsAProgramThatAwaits(t *testing.T) {
 	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
 		yield func(harness.StreamItem, error) bool) {
 		if call == 1 {
-			programToolCall(yield, "c1", "async function main() { await tools.self.sleep(20); return 'slept'; }")
+			programToolCall(yield, "c1", "async function main() { await tools.self.sleep({seconds: 20}); return 'slept'; }")
 			return
 		}
 		reply(yield, "done", 0)

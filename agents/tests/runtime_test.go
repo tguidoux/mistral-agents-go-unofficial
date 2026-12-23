@@ -781,7 +781,7 @@ func TestRunTypescript(t *testing.T) {
 	// The programmatic tool is not offered directly; run_typescript and search_tool_functions are.
 	assert.Equal(t, []string{"run_typescript", "search_tool_functions"}, model.ToolNames(0))
 	transcript := model.Transcript(1)
-	assert.Contains(t, transcript[len(transcript)-1], `"value":"Sunny in Paris"`)
+	assert.Equal(t, `tool: "Sunny in Paris"`, transcript[len(transcript)-1])
 
 	// Programmatic tool calling off: the tool is a direct call again, and run_typescript is gone.
 	agent, model = scripted(t, newAgent(t, agents.WithTools(tool), agents.WithBuiltins(agents.Builtins{
@@ -797,11 +797,14 @@ func TestRunTypescript(t *testing.T) {
 }
 
 func TestRunTypescriptProgramTimeout(t *testing.T) {
-	tool, err := agents.NewTool("get_weather", func(_ context.Context, in weatherIn) (weatherOut, error) {
-		return weatherOut{Forecast: "Sunny in " + in.City}, nil
+	// The tool waits until the program stops waiting for it.
+	tool, err := agents.NewTool("get_weather", func(ctx context.Context, in weatherIn) (weatherOut, error) {
+		<-ctx.Done()
+		return weatherOut{}, ctx.Err()
 	}, agents.ToolDescription("Get the weather of a city."))
 	require.NoError(t, err)
-	busy := "async function main() { while (true) {} }"
+	// A program that awaits a call past its budget is stopped (a busy round meets the 2 s execution limit first).
+	busy := "async function main() { await tools.client.get_weather({city: 'a'}); return 1; }"
 
 	// The agent's program_timeout_seconds bounds each program.
 	agent, model := scripted(t, newAgent(t, agents.WithTools(tool), agents.WithProgramTimeout(0.2)),
@@ -812,7 +815,7 @@ func TestRunTypescriptProgramTimeout(t *testing.T) {
 	require.NoError(t, model.AssertConsumed())
 	transcript := model.Transcript(1)
 	require.NotEmpty(t, transcript)
-	assert.Contains(t, transcript[len(transcript)-1], "ProgramBudgetExceeded")
+	assert.Contains(t, transcript[len(transcript)-1], "returned no result within the program's time budget of 200 ms")
 
 	// The runtime's budget applies to an agent that sets none.
 	agent, err = agents.New("mistral-medium-latest", agents.WithTools(tool))
@@ -827,7 +830,7 @@ func TestRunTypescriptProgramTimeout(t *testing.T) {
 	completed(t, state)
 	require.NoError(t, model.AssertConsumed())
 	transcript = model.Transcript(1)
-	assert.Contains(t, transcript[len(transcript)-1], "ProgramBudgetExceeded")
+	assert.Contains(t, transcript[len(transcript)-1], "returned no result within the program's time budget of 200 ms")
 
 	// A program that ends in time is not cut.
 	agent, model = scripted(t, newAgent(t, agents.WithTools(tool), agents.WithProgramTimeout(5)),
@@ -837,7 +840,7 @@ func TestRunTypescriptProgramTimeout(t *testing.T) {
 	completed(t, state)
 	require.NoError(t, model.AssertConsumed())
 	transcript = model.Transcript(1)
-	assert.Contains(t, transcript[len(transcript)-1], `"value":2`)
+	assert.Equal(t, "tool: 2", transcript[len(transcript)-1])
 }
 
 func TestRunTypescriptToolFailureIsAToolError(t *testing.T) {

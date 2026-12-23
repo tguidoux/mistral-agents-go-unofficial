@@ -86,27 +86,36 @@ func TestToolErrorsHideShowAndRaise(t *testing.T) {
 	assert.IsType(t, agents.Failed{}, state, "raise fails the turn")
 }
 
-// programErrorText returns the message of the ToolError a run_typescript program ended with, or "".
+// programError returns the error a run_typescript program failed with: the model reads
+// "run_typescript failed: <error JSON>" first. ok is false for a program that succeeded.
+func programError(t *testing.T, entry agents.Entry) (programFailure, bool) {
+	t.Helper()
+	result, isResult := entry.(agents.ToolResultEntry)
+	if !isResult || result.Name == nil || *result.Name != "run_typescript" || len(result.Content) == 0 {
+		return programFailure{}, false
+	}
+	first, isText := result.Content[0].(agents.TextContentBlock)
+	text, failed := strings.CutPrefix(first.Text, "run_typescript failed: ")
+	if !isText || !failed {
+		return programFailure{}, false
+	}
+	// The error JSON is followed by the call summary and the program's output.
+	var failure programFailure
+	require.NoError(t, json.NewDecoder(strings.NewReader(text)).Decode(&failure))
+	return failure, true
+}
+
+// programFailure is the error a run_typescript program failed with.
+type programFailure struct {
+	Message string `json:"message"`
+	Tool    string `json:"tool"`
+}
+
+// programErrorText returns the message of the error a run_typescript program failed with, or "".
 func programErrorText(t *testing.T, entry agents.Entry) string {
 	t.Helper()
-	result, ok := entry.(agents.ToolResultEntry)
-	if !ok || result.Name == nil || *result.Name != "run_typescript" {
-		return ""
-	}
-	var program struct {
-		Result struct {
-			Type  string `json:"type"`
-			Error struct {
-				Message string `json:"message"`
-				Tool    string `json:"tool"`
-			} `json:"error"`
-		} `json:"result"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(result.Content.Text()), &program))
-	if program.Result.Type != "error" {
-		return ""
-	}
-	return program.Result.Error.Message
+	failure, _ := programError(t, entry)
+	return failure.Message
 }
 
 func mustHistory(t *testing.T, agent *Agent, state agents.TurnState) []agents.Entry {
@@ -181,19 +190,13 @@ func TestPermissionPolicyDecidesPerTool(t *testing.T) {
 	require.Len(t, messages, 1, "the program ends on the refused call")
 	assert.Equal(t, "Tool call denied by permission policy.", messages[0])
 	// The ToolError names the refused tool, so the program can branch on it.
-	var refused struct {
-		Result struct {
-			Error struct {
-				Tool string `json:"tool"`
-			} `json:"error"`
-		} `json:"result"`
-	}
+	var refused programFailure
 	for _, entry := range mustHistory(t, agent, state) {
-		if result, ok := entry.(agents.ToolResultEntry); ok && result.Name != nil && *result.Name == "run_typescript" {
-			require.NoError(t, json.Unmarshal([]byte(result.Content.Text()), &refused))
+		if failure, ok := programError(t, entry); ok {
+			refused = failure
 		}
 	}
-	assert.Equal(t, "tools.client.transfer", refused.Result.Error.Tool)
+	assert.Equal(t, "tools.client.transfer", refused.Tool)
 }
 
 // Agent: "permission_policy ... It needs permission_mode='auto'."
