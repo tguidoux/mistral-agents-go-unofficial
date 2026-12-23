@@ -101,3 +101,14 @@ func (e *RemoteSessionTurnConflictError) Unwrap() error { return &e.RemoteSessio
 func NewSessionDecryptionError(message string) *SessionDecryptionError {
 	return &SessionDecryptionError{AgentsError{Message: message}}
 }
+
+// SourcesLeftOutError is a session that started without the tools of an MCP server or a connector while
+// AGENTS_SDK_STRICT_SOURCES is on (Python SourcesLeftOutError). The check has already cancelled the session.
+type SourcesLeftOutError struct{ SdkError }
+
+// NewSourcesLeftOutError returns a SourcesLeftOutError.
+func NewSourcesLeftOutError(message string) *SourcesLeftOutError {
+	return &SourcesLeftOutError{SdkError: *NewSdkError(message)}
+}
+
+func (e *SourcesLeftOutError) Unwrap() error { return &e.SdkError }

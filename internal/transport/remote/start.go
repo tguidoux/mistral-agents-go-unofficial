@@ -131,6 +131,11 @@ func (t *Transport) StartSession(ctx context.Context, agent *agents.Agent, reque
 			}
 		}
 	}
+	// The worker publishes the open's notices before it reports the Session started, so they are in the
+	// projection here.
+	if err := t.raiseIfSourcesLeftOut(ctx, projection, StrictSources()); err != nil {
+		return "", "", err
+	}
 	return t.sessionID, turnID, nil
 }
 

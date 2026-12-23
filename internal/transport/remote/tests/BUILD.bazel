@@ -6,7 +6,9 @@ mag_go_test(
         "encryption_test.go",
         "fake_test.go",
         "remote_test.go",
+        "strict_sources_test.go",
         "transport_test.go",
+        "uploads_test.go",
     ],
     deps = [
         "//agents:go_default_library",
