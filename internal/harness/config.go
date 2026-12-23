@@ -69,6 +69,9 @@ type AgentConfig struct {
 	ProgramSleep bool
 	// ProgramTimeout bounds one run_typescript program; zero for the runtime's default.
 	ProgramTimeout time.Duration
+
+	// Sources are the MCP servers, connectors and skills the session reaches at run time, or nil.
+	Sources Sources
 }
 
 // The defaults of the Agent docstring.
@@ -97,6 +100,8 @@ type ToolSpec struct {
 	// ProgrammaticOnly keeps the tool out of the model's tool list: with programmatic tool calling on, the model
 	// reaches it only inside run_typescript, as tools.<namespace>.<name>.
 	ProgrammaticOnly bool
+	// AlsoProgrammatic makes a direct tool reachable inside run_typescript too (model access "both").
+	AlsoProgrammatic bool
 	// Run runs the tool in-process; nil for a client tool.
 	Run func(ctx context.Context, call ToolInvocation) ToolOutcome
 }
@@ -109,6 +114,8 @@ type ToolInvocation struct {
 	Arguments  json.RawMessage
 	// UpdateResult records an interim result of a long call; it may be nil.
 	UpdateResult func(ToolOutcome)
+	// OpenSignIn opens a sign-in for the call and waits for its answer; it may be nil.
+	OpenSignIn SignInOpener
 }
 
 // ToolOutcome is the result of a call.

@@ -56,6 +56,9 @@ func interrupted(ctx context.Context) *Termination {
 }
 
 func (l *loop) run(ctx context.Context, message Content, contextInput []Content) *Termination {
+	if term := l.prepareSources(ctx); term != nil {
+		return term
+	}
 	turnID := l.turn.idPtr()
 	// pre_agent_turn: a hook may change the user content or skip the turn.
 	outcome, err := l.runHooks(ctx, HookCall{Point: PointPreAgentTurn, UserContent: message, InputKind: l.turn.inputKind,
@@ -434,7 +437,7 @@ func (l *loop) request(purpose string) *CompletionRequest {
 
 // messages is the transcript the model reads; the caller holds the lock.
 func (l *loop) messages() []Message {
-	system := systemPrompt(l.config, l.subagentsOffered())
+	system := l.withSourcesPrompt(systemPrompt(l.config, l.subagentsOffered()))
 	for _, key := range l.session.baseOrder {
 		system += "\n\n" + fill(instructionsNote, map[string]string{"key": key, "content": l.session.base[key]})
 	}
@@ -452,15 +455,34 @@ func (l *loop) messages() []Message {
 		messages = append(messages, Message{Role: RoleUser, Content: TextContent(b.String())})
 	}
 	var pending *Message
+	var sourceContext []Content
 	flush := func() {
 		if pending != nil {
 			messages = append(messages, *pending)
 			pending = nil
 		}
+		if sourceContext != nil {
+			messages = append(messages, Message{Role: RoleUser, Content: wrapContext(sourceContext)})
+			sourceContext = nil
+		}
 	}
 	for _, entry := range l.session.entries[l.session.compactedAt:] {
 		switch entry.Type {
 		case EntryMessage:
+			if isSourceContext(entry) {
+				if pending != nil {
+					messages = append(messages, *pending)
+					pending = nil
+				}
+				sourceContext = append(sourceContext, entry.Content)
+				continue
+			}
+			if entry.Role == RoleUser && sourceContext != nil {
+				messages = append(messages, Message{Role: RoleUser, Content: append(wrapContext(sourceContext),
+					entry.Content...)})
+				sourceContext = nil
+				continue
+			}
 			flush()
 			if entry.Role == RoleAssistant {
 				pending = &Message{Role: RoleAssistant, Content: entry.Content}
@@ -508,7 +530,7 @@ func (l *loop) modelName(toolID string) string {
 // inside run_typescript, as tools.<group>.<function>.
 func (l *loop) tools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if l.config.Programmatic && tool.ProgrammaticOnly {
 			continue
 		}
@@ -518,13 +540,13 @@ func (l *loop) tools() []*ToolSpec {
 		tools = append(tools, l.subagentTools()...)
 	}
 	tools = append(tools, l.programToolSpecs()...)
-	return tools
+	return append(tools, l.trailingSourceTools()...)
 }
 
 // directTools are the tools the model calls directly, without run_typescript.
 func (l *loop) directTools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if !tool.ProgrammaticOnly {
 			tools = append(tools, tool)
 		}
@@ -716,7 +738,7 @@ func (l *loop) runCall(ctx context.Context, p *pendingCall) ToolOutcome {
 		outcome = l.clientCall(ctx, p)
 	case p.tool.Run != nil:
 		outcome = p.tool.Run(ctx, ToolInvocation{SessionID: l.session.id, TurnID: l.turn.id, ToolCallID: p.model.ID,
-			Arguments: p.arguments})
+			Arguments: p.arguments, OpenSignIn: l.signInOpener(p.model.ID)})
 	default:
 		outcome = ErrorOutcome(CodeToolFailed, fmt.Sprintf("Tool %s cannot run here", p.tool.ID))
 	}

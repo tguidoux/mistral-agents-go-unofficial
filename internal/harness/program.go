@@ -168,8 +168,8 @@ func (l *loop) programToolSpecs() []*ToolSpec {
 // programmaticTools are the tools a program reaches as tools.<group>.<function>.
 func (l *loop) programmaticTools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.config.Tools {
-		if tool.ProgrammaticOnly {
+	for _, tool := range l.configTools() {
+		if tool.ProgrammaticOnly || tool.AlsoProgrammatic {
 			tools = append(tools, tool)
 		}
 	}
