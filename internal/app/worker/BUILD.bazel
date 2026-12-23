@@ -20,6 +20,8 @@ mag_go_library(
         "progress_notice.go",
         "revival.go",
         "runtime_metrics.go",
+        "sandbox_access.go",
+        "sandbox_lifecycle.go",
         "sandbox_progress.go",
         "session_limits.go",
         "start_input.go",
