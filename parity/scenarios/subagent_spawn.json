@@ -11,7 +11,8 @@
  },
  {
   "match": "Find X",
-  "text": "X is 42."
+  "text": "X is 42.",
+  "after": 2
  },
  {
   "tool_calls": [
@@ -21,9 +22,11 @@
      "timeout_ms": 10000
     }
    }
-  ]
+  ],
+  "match": "{\"type\":\"success\"}"
  },
  {
-  "text": "The answer is 42."
+  "text": "The answer is 42.",
+  "match": "Agent result from /root/r1"
  }
 ]

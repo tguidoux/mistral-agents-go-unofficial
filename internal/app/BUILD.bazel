@@ -31,6 +31,7 @@ mag_go_library(
     deps = [
         "//agents:go_default_library",
         "//internal/agentsclient:go_default_library",
+        "//internal/agentsinternal:go_default_library",
         "//internal/mustunderstand:go_default_library",
         "//internal/orderedjson:go_default_library",
         "//internal/pyfmt:go_default_library",

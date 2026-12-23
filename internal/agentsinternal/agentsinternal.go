@@ -11,3 +11,15 @@ var CompileHarness func(agent any) (*harness.AgentConfig, error)
 
 // ScriptedProvider is the completion provider of an *agents/testing.ScriptedModel. Package agents/testing sets it.
 var ScriptedProvider func(model any) harness.CompletionProvider
+
+// SubagentLink is what the runtime knows of one subagent session: its path in the tree, its name and the subagent
+// configuration it runs ("" for a generic child).
+type SubagentLink struct {
+	AgentPath  string
+	Name       string
+	ConfigName string
+}
+
+// SubagentLinks returns the links of a session's direct subagents by session id, read from a local transport (an
+// agents.Transport). It reports false for a transport that keeps no such record. Package agents sets it.
+var SubagentLinks func(transport any, sessionID string) (map[string]SubagentLink, bool, error)

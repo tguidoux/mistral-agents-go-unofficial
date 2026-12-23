@@ -44,7 +44,9 @@ func subagentAgent(t *testing.T) (*agents.Agent, *atomic.Value) {
 		agents.WithHooks(order))
 	require.NoError(t, err)
 	agent, err = agent.Override(agentstesting.NewScriptedModel(
-		agentstesting.Call("agents_spawn", map[string]any{"name": "r1", "message": "Find X", "config_name": "researcher"}),
+		// The model starts subagents from run_typescript, as in Python: spawn is a programmatic-only function.
+		agentstesting.RunTypescript("async function main() {\n  return await tools.agents.spawn({name: 'r1', "+
+			"message: 'Find X', config_name: 'researcher'});\n}"),
 		agentstesting.Reply("X is 42."),
 		agentstesting.Reply("The answer is 42.")))
 	require.NoError(t, err)

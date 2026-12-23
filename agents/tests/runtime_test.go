@@ -935,7 +935,8 @@ func TestSubagentFunctionResults(t *testing.T) {
 	var program, result string
 	for i := range model.Used() {
 		for _, line := range model.Transcript(i) {
-			if strings.HasPrefix(line, "tool: {\"type\":\"code_result\"") && program == "" {
+			// The model reads main()'s value, as in Python, not the code_result wrapper.
+			if strings.HasPrefix(line, "tool: {\"a\":") && program == "" {
 				program = line
 			}
 			if strings.HasPrefix(line, "user: Agent result from /root/r1:") {

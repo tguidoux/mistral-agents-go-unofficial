@@ -182,6 +182,12 @@ func (l *loop) takeSteering() {
 	l.lock()
 	defer l.unlock()
 	l.turn.steered = 0
+	l.addNotifications()
+}
+
+// addNotifications adds the results of children waiting for the model as context entries of the turn. The caller
+// holds the lock.
+func (l *loop) addNotifications() {
 	for _, note := range l.session.notifications {
 		l.session.addEntry(Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryMessage, Role: RoleContext,
 			Kind: resultKind, Content: note.content}, false)
@@ -552,6 +558,10 @@ func (l *loop) view(end, placeholders int) []Message {
 	}
 	for i := l.session.compactedAt; i < end; i++ {
 		entry := l.session.entries[i]
+		if entry.Kind == programCallKind {
+			// The model reads the program's result, not the calls the program made.
+			continue
+		}
 		switch entry.Type {
 		case EntryMessage:
 			if entry.Discarded {
@@ -747,11 +757,20 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		p.toolID, p.arguments, p.outcome = l.checkCall(p.tool, call.Name, arguments)
 		l.lock()
 		name := p.toolID
+		// A run_typescript call and its result are what the model reads; the history and the events show the
+		// calls its program makes instead (Python's program projection).
+		program := p.toolID == RunTypescriptID
+		kind := ""
+		if program {
+			kind = programKind
+		}
 		entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: call.ID, Name: &name,
-			ProviderCallID: call.ProviderID}
-		index := l.session.openEntry(entry, false)
-		l.session.emit(l.turn.idPtr(), EventToolCallArgumentsDelta, map[string]any{"entry_id": entry.ID,
-			"json": call.Arguments})
+			ProviderCallID: call.ProviderID, Kind: kind}
+		index := l.session.openEntry(entry, program)
+		if !program {
+			l.session.emit(l.turn.idPtr(), EventToolCallArgumentsDelta, map[string]any{"entry_id": entry.ID,
+				"json": call.Arguments})
+		}
 		l.unlock()
 		if p.outcome == nil {
 			hook, err := l.runHooks(ctx, HookCall{Point: PointPreToolCall, ToolID: p.toolID, ToolName: p.tool.ModelName,
@@ -773,15 +792,15 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		}
 		l.lock()
 		entry.Arguments = p.arguments
-		l.session.completeEntry(index, entry, false)
+		l.session.completeEntry(index, entry, program)
 		result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: call.ID,
-			Name: &name, Content: Content{}, ProviderCallID: call.ProviderID}
+			Name: &name, Content: Content{}, ProviderCallID: call.ProviderID, Kind: kind}
 		if p.outcome != nil {
 			result = resultEntry(result, *p.outcome)
 		}
-		results[i] = l.session.openEntry(result, false)
+		results[i] = l.session.openEntry(result, program)
 		if p.outcome != nil {
-			l.session.completeEntry(results[i], result, false)
+			l.session.completeEntry(results[i], result, program)
 		}
 		l.unlock()
 	}
@@ -810,7 +829,8 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		}
 		if p.ran {
 			l.lock()
-			l.session.completeEntry(results[i], resultEntry(l.session.entries[results[i]], outcome), false)
+			finished := l.session.entries[results[i]]
+			l.session.completeEntry(results[i], resultEntry(finished, outcome), finished.Kind == programKind)
 			l.unlock()
 		}
 		if l.countFailure(p, outcome) || outcome.StopReason != "" {

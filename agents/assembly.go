@@ -200,6 +200,9 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 	cfg.GenericSubagents = cfg.SubagentsEnabled
 	resolved = a.builtins.resolve()
 	cfg.Programmatic = resolved.programmatic
+	// tools.self.sleep is on with programmatic tool calling unless its config turns it off (Python
+	// ProgrammaticToolCallingConfig.sleep defaults to True).
+	cfg.ProgramSleep = resolved.programmatic
 	if resolved.programmatic && a.builtins != nil && a.builtins.ProgrammaticToolCalling != nil &&
 		a.builtins.ProgrammaticToolCalling.Config != nil {
 		cfg.ProgramSleep = a.builtins.ProgrammaticToolCalling.Config.Sleep
@@ -675,6 +678,14 @@ func unexpectedHookResult(hook *Hook, point HookPoint, result HookResult) error 
 // The agent's harness configuration, for a host that runs the agent outside the local runtime (the worker's
 // activities), reached through internal/agentsinternal so that no exported name returns an internal type.
 func init() {
+	agentsinternal.SubagentLinks = func(transport any, sessionID string) (map[string]agentsinternal.SubagentLink, bool, error) {
+		local, ok := transport.(*localTransport)
+		if !ok {
+			return nil, false, nil
+		}
+		links, err := local.subagentLinks(sessionID)
+		return links, true, err
+	}
 	agentsinternal.CompileHarness = func(agent any) (*harness.AgentConfig, error) {
 		a, ok := agent.(*Agent)
 		if !ok || a == nil {

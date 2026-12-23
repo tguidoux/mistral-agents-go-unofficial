@@ -118,7 +118,7 @@ type callback struct {
 func (s *session) info() SessionInfo {
 	info := SessionInfo{ID: s.id, ParentID: s.parentID, RootID: s.rootID, Title: s.title, Status: s.status,
 		CreatedAt: s.createdAt.UTC().Format(time.RFC3339Nano), UpdatedAt: s.updatedAt.UTC().Format(time.RFC3339Nano),
-		Termination: s.term}
+		Termination: s.term, AgentPath: s.path, Name: s.name, ConfigName: s.configName}
 	return info
 }
 
@@ -219,6 +219,9 @@ const (
 	feedbackKind = "feedback"
 	// programKind marks a run_typescript call and its result: the history shows the calls the program made.
 	programKind = "program"
+	// programCallKind marks a call a program made, and its result: the history shows them, the model reads the
+	// program's own result instead.
+	programCallKind = "program_call"
 	// resultKind marks a child's result: a context entry the model reads as a user message.
 	resultKind = "result"
 )

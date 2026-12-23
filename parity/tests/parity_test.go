@@ -259,12 +259,7 @@ func normalize(trace any) any {
 
 // knownDifferences are the scenarios whose traces still differ for a reason parity/README.md documents under
 // "Accepted differences". While they differ the test skips them; once they match it fails, so that the entry goes.
-var knownDifferences = map[string]string{
-	"run_typescript_tool": "run_typescript programs: the history shows the program's inner calls and the model reads " +
-		"main()'s value in Python; the program runtime (internal/harness/program_runtime.go) is being rewritten apart",
-	"subagent_spawn": "run_typescript programs: tools.agents.spawn runs inside a program, whose inner calls and " +
-		"value the program runtime rewrite renders",
-}
+var knownDifferences = map[string]string{}
 
 func compare(t *testing.T, prefix, name string, pyTrace, goTrace any) {
 	t.Helper()

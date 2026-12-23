@@ -256,6 +256,10 @@ func (l *loop) waitForInput(ctx context.Context, call ToolInvocation) ToolOutcom
 	for {
 		rt.mu.Lock()
 		available := len(l.session.notifications) > 0 || l.turn.steered > 0
+		if available {
+			// The input the wait returns for enters the history before the wait's result completes (Python).
+			l.addNotifications()
+		}
 		changed := rt.changed
 		rt.mu.Unlock()
 		if available {
@@ -279,12 +283,11 @@ func (s *session) childResult(child *session, t *turn) {
 	s.childResults[child.path] = text
 	note := fill(subagentHeader, map[string]string{"kind": "result", "sender_agent_path": child.path}) + "\n" +
 		childStatus(child, t.term, text)
+	// The result waits for the parent's next model call (Python): a running wait returns input_available, and the
+	// result entry is added when the model reads it, after the call that waited.
+	s.notifications = append(s.notifications, notification{path: child.path, content: TextContent(note)})
 	if active := s.activeTurn; active != nil && !active.ending {
-		s.addEntry(Entry{ID: s.rt.idFunc(), TurnID: active.idPtr(), Type: EntryMessage, Role: RoleContext,
-			Kind: resultKind, Content: TextContent(note)}, false)
 		active.steered++
-	} else {
-		s.notifications = append(s.notifications, notification{path: child.path, content: TextContent(note)})
 	}
 	s.rt.broadcast()
 }

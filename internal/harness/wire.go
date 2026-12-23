@@ -375,6 +375,11 @@ type SessionInfo struct {
 	UpdatedAt   string       `json:"updated_at"`
 	ArchivedAt  *string      `json:"archived_at"`
 	Termination *Termination `json:"termination"`
+	// AgentPath, Name and ConfigName describe a subagent's session: its path in the tree, its name and the
+	// subagent configuration it runs (empty for a root or a generic child).
+	AgentPath  string `json:"agent_path,omitempty"`
+	Name       string `json:"name,omitempty"`
+	ConfigName string `json:"config_name,omitempty"`
 }
 
 // wireCallID is the id of the entry's tool call in the model's requests.

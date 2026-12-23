@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"strings"
 	"time"
 
@@ -196,9 +197,23 @@ type spawnLink struct {
 // name is the subagent's name: the last segment of its agent path.
 func (l spawnLink) name() string { return l.agentPath[strings.LastIndexByte(l.agentPath, '/')+1:] }
 
-// spawnedChildren maps each subagent the parent spawned to its link, read from the parent's spawn tool calls and
-// their results.
+// spawnedChildren maps each subagent the parent spawned to its link: from the runtime's own record of the tree
+// when the transport keeps one, else from the parent's spawn tool calls and their results.
 func (s *LocalSessionServer) spawnedChildren(ctx context.Context, parentID string) (map[string]spawnLink, error) {
+	if recorded, ok, err := agentsinternal.SubagentLinks(s.transport, parentID); ok || err != nil {
+		if err != nil {
+			return nil, err
+		}
+		links := make(map[string]spawnLink, len(recorded))
+		for id, link := range recorded {
+			var configName *string
+			if link.ConfigName != "" {
+				configName = &link.ConfigName
+			}
+			links[id] = spawnLink{agentPath: link.AgentPath, configName: configName}
+		}
+		return links, nil
+	}
 	entries, err := s.transport.History(ctx, parentID)
 	if err != nil {
 		return nil, err

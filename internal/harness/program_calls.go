@@ -42,18 +42,21 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 	approvalTool.ModelName, approvalTool.Title = display, display
 	pending := &pendingCall{model: ModelToolCall{ID: op.ID, Name: tool.ModelName}, tool: &approvalTool, toolID: tool.ID,
 		arguments: arguments}
+	// The history and the events show the call the program made, with its result (Python's program projection).
+	record := s.openProgramCall(op.ID, tool.ID, arguments)
+	defer func() { record.close() }()
 
 	s.clock.pause()
 	hook, err := s.loop.runHooks(turnCtx, HookCall{Point: PointPreToolCall, ToolID: tool.ID, ToolName: toolFunction(tool.ID),
 		ToolCallID: op.ID, Arguments: arguments}, tool.ID)
 	s.clock.resume()
 	if err != nil {
-		return ToolOutcome{Content: TextContent(err.Error()), IsError: true, FailTurn: true,
-			Error: &ProtocolError{Code: CodeHookFailed, Message: err.Error()}}
+		return record.finish(ToolOutcome{Content: TextContent(err.Error()), IsError: true, FailTurn: true,
+			Error: &ProtocolError{Code: CodeHookFailed, Message: err.Error()}})
 	}
 	if hook.Kind == HookSkip {
-		return s.counted(pending, ToolOutcome{Content: hook.Content, IsError: true,
-			Error: &ProtocolError{Code: CodeToolSkipped, Message: hook.Content.Text()}})
+		return record.finish(s.counted(pending, ToolOutcome{Content: hook.Content, IsError: true,
+			Error: &ProtocolError{Code: CodeToolSkipped, Message: hook.Content.Text()}}))
 	}
 	if hook.Arguments != nil {
 		pending.arguments = hook.Arguments
@@ -63,7 +66,7 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 	refused := s.loop.permit(turnCtx, pending)
 	s.clock.resume()
 	if refused != nil {
-		return s.counted(pending, *refused)
+		return record.finish(s.counted(pending, *refused))
 	}
 	if !tool.Client {
 		started()
@@ -80,7 +83,7 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 		return ErrorOutcome(CodeToolFailed, fmt.Sprintf("Tool %s cannot run here", tool.ID))
 	})
 	if callCtx.Err() != nil {
-		return ErrorOutcome(CodeToolCallCancelled, "The turn ended before the tool call finished.")
+		return record.finish(ErrorOutcome(CodeToolCallCancelled, "The turn ended before the tool call finished."))
 	}
 	if !outcome.FailTurn {
 		s.clock.pause()
@@ -94,7 +97,49 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 			outcome = *post.Result
 		}
 	}
-	return s.counted(pending, outcome)
+	return record.finish(s.counted(pending, outcome))
+}
+
+// programCallRecord is the history entry pair of one call a program made.
+type programCallRecord struct {
+	scheduler   *programScheduler
+	resultIndex int
+	result      Entry
+	done        bool
+}
+
+// openProgramCall adds the call entry of a program's call, and opens its result entry.
+func (s *programScheduler) openProgramCall(callID, toolID string, arguments json.RawMessage) *programCallRecord {
+	l := s.loop
+	l.lock()
+	defer l.unlock()
+	name := toolID
+	call := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: callID, Name: &name,
+		Arguments: arguments, Kind: programCallKind}
+	l.session.addEntry(call, false)
+	result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: callID,
+		Name: &name, Content: Content{}, Kind: programCallKind}
+	return &programCallRecord{scheduler: s, resultIndex: l.session.openEntry(result, false), result: result}
+}
+
+// finish completes the call's result entry with outcome, and returns outcome.
+func (r *programCallRecord) finish(outcome ToolOutcome) ToolOutcome {
+	if r.done {
+		return outcome
+	}
+	r.done = true
+	l := r.scheduler.loop
+	l.lock()
+	l.session.completeEntry(r.resultIndex, resultEntry(r.result, outcome), false)
+	l.unlock()
+	return outcome
+}
+
+// close completes a result entry the call never finished, such as one whose hook failed.
+func (r *programCallRecord) close() {
+	if !r.done {
+		r.finish(ErrorOutcome(CodeToolCallCancelled, "The program stopped before the tool call finished."))
+	}
 }
 
 // whenCallbackOpens calls opened once the session opens a callback for the call toolCallID. It returns a function

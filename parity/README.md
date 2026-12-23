@@ -53,7 +53,6 @@ matches, so that the entry is removed. The comparison also masks one field, belo
 
 | Where | Python | Go | Why |
 |-------|--------|----|-----|
-| `run_typescript_tool`, `subagent_spawn` (skipped) | The history and events show the calls the program made (`client.get_weather`, `agents.spawn`, each with its result), not the `run_typescript` call; `Completed.tool_calls` lists them; the model reads `main()`'s value as JSON (`"Sunny in Paris"`). | The history shows the `run_typescript` call and its `code_result`, which the model reads. | The program runtime (`internal/harness/program_runtime.go`) is rewritten by another change (replayable workflows); its program rendering and its inner entries belong there. Everything around it (the tools offered, the system prompt, the `agents.*` results, `wait`, the child's prompt and metadata, the child result note) already matches. |
 | `InvalidOutput.error` (masked) | Pydantic's message: `1 validation error for Answer\nscore\n  Field required [type=missing, ...]`. | The JSON Schema validator's: `score: Field required`. | Go validates against the JSON Schema, not a Pydantic model; the message is meant for people, and the record's other fields (raw text, no output, one model call) match. |
 
 Behaviour outside the scenarios that is known to differ:

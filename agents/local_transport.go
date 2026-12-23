@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"strconv"
 	"strings"
 	"sync"
@@ -406,6 +407,20 @@ func (t *localTransport) Subagents(ctx context.Context, sessionID string) ([]Ses
 		return nil, t.publicError(err, sessionID, "")
 	}
 	return publicInfos(infos)
+}
+
+// subagentLinks returns the path, name and configuration of each direct subagent of sessionID.
+func (t *localTransport) subagentLinks(sessionID string) (map[string]agentsinternal.SubagentLink, error) {
+	infos, err := t.rt().Subagents(sessionID)
+	if err != nil {
+		return nil, t.publicError(err, sessionID, "")
+	}
+	links := make(map[string]agentsinternal.SubagentLink, len(infos))
+	for _, info := range infos {
+		links[info.ID] = agentsinternal.SubagentLink{AgentPath: info.AgentPath, Name: info.Name,
+			ConfigName: info.ConfigName}
+	}
+	return links, nil
 }
 
 func (t *localTransport) SessionInfo(ctx context.Context, sessionID string) (SessionInfo, error) {

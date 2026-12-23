@@ -12,6 +12,8 @@ list of steps, streamed as Server-Sent Events:
 - Optional on all: "delay" (seconds to wait before answering), "finish_reason" (default "stop" or "tool_calls") and "usage" ({"prompt_tokens": ...}).
 - {"match": "substring", ...}: the step answers only a request whose last message contains the substring; the server
   answers with the first unused step that matches, so concurrent sessions (subagents) get their own steps.
+- {"after": INDEX, ...}: the step answers only once step INDEX (0-based) has been answered, so a scenario does not
+  depend on which of two concurrent sessions calls the model first.
 
 When the script is exhausted the server answers "(script exhausted)". Tool call ids are deterministic.
 """
@@ -25,6 +27,8 @@ PORT_FILE, LOG, SCRIPT = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(SCRIPT) as script_file:
     STEPS = json.load(script_file)
 USED = [False] * len(STEPS)
+# ANSWERED marks the steps whose answer was fully sent.
+ANSWERED = [False] * len(STEPS)
 LOCK = threading.Lock()
 CALL_COUNTER = [0]
 
@@ -42,8 +46,20 @@ def all_messages_text(body):
 
 
 def next_step(body):
+    # A step that waits on another ("after") answers once that one has; retry while such a step is pending.
+    import time
+    for _ in range(200):
+        step = _pick_step(body)
+        if step is not None:
+            return step
+        time.sleep(0.05)
+    return {"text": "(script exhausted)"}
+
+
+def _pick_step(body):
     last = last_message_text(body)
     everything = all_messages_text(body)
+    waiting = False
     with LOCK:
         for index, step in enumerate(STEPS):
             if USED[index]:
@@ -54,9 +70,13 @@ def next_step(body):
             within = step.get("within")
             if within is not None and within not in everything:
                 continue
+            after = step.get("after")
+            if after is not None and not ANSWERED[after]:
+                waiting = True
+                continue
             USED[index] = True
-            return step
-    return {"text": "(script exhausted)"}
+            return dict(step, _index=index)
+    return None if waiting else {"text": "(script exhausted)"}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -131,6 +151,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(("%x\r\n" % len(done)).encode() + done + b"\r\n")
         self.wfile.write(b"0\r\n\r\n")
         self.wfile.flush()
+        if "_index" in step:
+            with LOCK:
+                ANSWERED[step["_index"]] = True
 
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
