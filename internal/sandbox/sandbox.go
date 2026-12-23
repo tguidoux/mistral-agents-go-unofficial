@@ -121,6 +121,22 @@ type Runtime interface {
 	WriteFiles(ctx context.Context, request WriteFilesRequest) (WriteFilesResult, error)
 }
 
+// NativeFileTools is a Runtime that runs the built-in file tools itself, on its own filesystem (Python
+// bashkit_tools.dispatch): the tools call it instead of reading and writing through the runtime.
+type NativeFileTools interface {
+	Runtime
+	// RunFileTool runs "read_file", "write_file" or "edit" and returns its JSON result, or a *ToolFailure.
+	RunFileTool(ctx context.Context, operation string, arguments map[string]json.RawMessage) (json.RawMessage, error)
+}
+
+// ToolFailure is a file tool's failure, with the code the model reads.
+type ToolFailure struct {
+	Code    string
+	Message string
+}
+
+func (e *ToolFailure) Error() string { return e.Message }
+
 // FileHolder is a Runtime whose files live under a root it maps (Python resolve_files_root): nil when it holds none.
 type FileHolder interface {
 	Runtime

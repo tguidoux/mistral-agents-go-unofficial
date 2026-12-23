@@ -43,13 +43,16 @@ func (s State) StringMap(key string) map[string]string {
 	return values
 }
 
-// Set stores value under key.
-func (s State) Set(key string, value any) {
+// Set stores value under key; a nil state becomes an empty one.
+func (s *State) Set(key string, value any) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		encoded = []byte("null")
 	}
-	s[key] = encoded
+	if *s == nil {
+		*s = State{}
+	}
+	(*s)[key] = encoded
 }
 
 // Clone returns a copy.

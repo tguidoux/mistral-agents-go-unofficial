@@ -1,262 +1,417 @@
 package agents
 
 import (
-	"bytes"
 	"context"
+	cryptoRand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/bashkit"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/blokhus"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/localdocker"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/localhost"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/mistral"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/socket"
 )
 
-// The built-in file and shell tools of a sandbox (Python harness file_system.* tools). The Go runtime runs them for
-// DangerousLocalSandbox only, on the host: the other sandboxes need a remote or container backend that a later
-// phase adds, so an agent that declares one gets no file or shell tool locally.
+// The built-in file and shell tools of a sandbox (Python harness file_system.* tools and assembly/sandbox.py).
+// Every sandbox kind runs them on its internal/sandbox runtime: the host, a Docker container, the virtual bash,
+// Mistral Cloud, Blokhus or a sandbox served on a socket. NoSandbox has no tools.
 
 // The bash timeouts the Agent docstring gives: 120 seconds when the call gives none, at most 300.
 const (
 	defaultBashSeconds = 120
 	maxBashSeconds     = 300
-	maxReadBytes       = 256 * 1024
 )
 
-const (
-	bashDescription = "Run a shell command and capture stdout, stderr, and its return code.\nThe call blocks until " +
-		"the command exits, and a command still running after `timeout_seconds` is stopped."
-	readDescription  = "Read a text file of the workspace. `offset` and `limit` select lines."
-	writeDescription = "Write content to a file of the workspace, creating it and its directories."
-	editDescription  = "Exact string replacement in a file.\nRead the current file first. `old_string` must match " +
-		"exactly, including whitespace and indentation. With `replace_all=false` (the default), `old_string` must " +
-		"occur exactly once; set `replace_all=true` only to replace every occurrence. If an edit fails, re-read the " +
-		"file before retrying."
-)
+// sandboxHost is the sandbox of one session tree: the manager that provisions the runtime and runs the hooks
+// around it. It is the harness.SandboxHost the runtime releases when the session ends.
+type sandboxHost struct {
+	manager *sandbox.Manager
+}
 
-// assembleSandboxTools builds the file and shell tools the sandbox's access level gives: none for "none", the file
-// tools for "files", and bash too for "full".
-func assembleSandboxTools(sandbox Sandbox, timeout *BashTimeout) ([]*harness.ToolSpec, error) {
-	local, ok := sandbox.(*DangerousLocalSandbox)
-	if !ok || local == nil {
-		return nil, nil
+// Stop releases the sandbox: the hooks' on_destroy, then the sandbox's own deletion.
+func (h *sandboxHost) Stop(ctx context.Context) error { return h.manager.Stop(ctx) }
+
+// sandboxRuntime is what one sandbox declaration compiles to (Python compile_sandbox).
+type sandboxRuntime struct {
+	// Build returns a fresh runtime; it is called once per generation of the sandbox.
+	Build func() sandbox.Runtime
+	// Hooks are the sandbox hooks, adapted to the runtime.
+	Hooks []sandbox.Hook
+	// SupportsBackgroundProcesses says whether the model may keep commands running.
+	SupportsBackgroundProcesses bool
+}
+
+// compileSandbox turns the agent's sandbox declaration into what the session runs.
+func compileSandbox(authored Sandbox) (*sandboxRuntime, error) {
+	hooks, err := sandboxHooks(authored)
+	if err != nil {
+		return nil, err
 	}
-	access := local.Access()
+	compiled := &sandboxRuntime{Hooks: hooks}
+	switch s := authored.(type) {
+	case *NoSandbox:
+		return nil, NewSdkError("NoSandbox runs no commands")
+	case *DangerousLocalSandbox:
+		def := localhost.Definition{Shell: string(s.Shell), Workspace: s.Workspace, DeleteOnCleanup: s.DeleteOnCleanup,
+			DefaultExecTimeoutSeconds: derefInt(s.DefaultExecTimeoutSeconds)}
+		compiled.SupportsBackgroundProcesses = true
+		compiled.Build = func() sandbox.Runtime {
+			box := localhost.New(def)
+			// The author declared the host sandbox, which is the consent the driver asks the environment for.
+			box.Allow = func() bool { return true }
+			return box
+		}
+	case *LocalDockerSandbox:
+		def := localdocker.Definition{Image: derefString(s.Image), Shell: string(s.Shell), Network: string(s.Network().Mode),
+			DefaultExecTimeoutSeconds: derefInt(s.DefaultExecTimeoutSeconds),
+			SetupScript:               derefString(s.SetupScript),
+			SetupScriptTimeoutSeconds: derefInt(s.SetupScriptTimeoutSeconds)}
+		compiled.SupportsBackgroundProcesses = s.SupportsBackgroundProcesses()
+		compiled.Build = func() sandbox.Runtime { return localdocker.New(def, nil) }
+	case *BashkitSandbox:
+		def := bashkit.Definition{InstanceID: bashkitInstanceID(s.InstanceID), Network: bashkitNetwork(s)}
+		compiled.SupportsBackgroundProcesses = true
+		compiled.Build = func() sandbox.Runtime { return bashkit.New(def) }
+	case *BlokhusSandbox:
+		def, err := blokhusDefinition(s)
+		if err != nil {
+			return nil, err
+		}
+		compiled.SupportsBackgroundProcesses = s.SupportsBackgroundProcesses()
+		compiled.Build = func() sandbox.Runtime {
+			box, err := blokhus.New(def)
+			if err != nil {
+				return failedRuntime{err: err}
+			}
+			return box
+		}
+	case *MistralSandbox:
+		def, err := mistralDefinition(s)
+		if err != nil {
+			return nil, err
+		}
+		compiled.SupportsBackgroundProcesses = s.SupportsBackgroundProcesses()
+		compiled.Build = func() sandbox.Runtime { return mistral.New(def, mistral.Settings{}) }
+	case *SocketSandbox:
+		compiled.SupportsBackgroundProcesses = false
+		compiled.Build = func() sandbox.Runtime { return socket.New(s.Path) }
+	default:
+		return nil, NewSdkError("The local runtime does not support sandbox " + sandboxTypeName(authored))
+	}
+	return compiled, nil
+}
+
+// failedRuntime is the runtime of a sandbox whose declaration the driver refuses: every call fails at once.
+type failedRuntime struct{ err error }
+
+func (f failedRuntime) Workspace() string                 { return "" }
+func (f failedRuntime) State() map[string]json.RawMessage { return nil }
+func (f failedRuntime) Start(context.Context, sandbox.ProvisioningIdentity) error {
+	return f.err
+}
+func (f failedRuntime) Stop(context.Context) error { return nil }
+func (f failedRuntime) Execute(context.Context, sandbox.ExecuteRequest) (sandbox.ExecuteResult, error) {
+	return sandbox.ExecuteResult{}, f.err
+}
+func (f failedRuntime) ReadFile(context.Context, sandbox.ReadFileRequest) (sandbox.ReadFileResult, error) {
+	return sandbox.ReadFileResult{}, f.err
+}
+func (f failedRuntime) WriteFiles(context.Context, sandbox.WriteFilesRequest) (sandbox.WriteFilesResult, error) {
+	return sandbox.WriteFilesResult{}, f.err
+}
+
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func derefInt(value *int) int {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+func derefFloat(value *float64) float64 {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+func derefBool(value *bool) bool { return value != nil && *value }
+
+// mistralDefinition is the Koyeb definition of a MistralSandbox (Python KoyebSandboxDefinition.of).
+func mistralDefinition(s *MistralSandbox) (mistral.Definition, error) {
+	o := s.Settings
+	def := mistral.Definition{
+		Image:                        derefString(o.Image),
+		InstanceType:                 derefString(o.InstanceType),
+		Region:                       derefString(o.Region),
+		NamePrefix:                   derefString(o.NamePrefix),
+		TTLSeconds:                   derefInt(o.TTLSeconds),
+		IdleTimeoutSeconds:           derefInt(o.IdleTimeoutSeconds),
+		DefaultExecTimeoutSeconds:    derefInt(o.DefaultExecTimeoutSeconds),
+		Privileged:                   derefBool(o.Privileged),
+		DockerDaemonEnabled:          derefBool(o.DockerDaemonEnabled),
+		DockerDaemonNetworkMode:      derefString(o.DockerDaemonNetworkMode),
+		EnableLightSleep:             derefBool(o.EnableLightSleep),
+		SetupScript:                  derefString(o.SetupScript),
+		SetupScriptTimeoutSeconds:    derefInt(o.SetupScriptTimeoutSeconds),
+		ReadinessMaxRetries:          derefInt(o.ReadinessMaxRetries),
+		ReadinessIntervalSeconds:     derefFloat(o.ReadinessIntervalSeconds),
+		ReadinessProbeTimeoutSeconds: derefInt(o.ReadinessProbeTimeoutSeconds),
+		WaitReadyTimeoutSeconds:      derefInt(o.WaitReadyTimeoutSeconds),
+		EnableMesh:                   derefBool(o.EnableMesh),
+		PreProvisionedSandboxID:      derefString(o.PreProvisionedSandboxID),
+		Entrypoint:                   o.Entrypoint,
+		Cmd:                          o.Cmd,
+		LimitRuntimeMemory:           o.LimitRuntimeMemory,
+	}
+	integrations, err := proxyIntegrations(s.HeaderBindings(), s.secretOrigins)
+	if err != nil {
+		return mistral.Definition{}, err
+	}
+	def.Proxy = integrations
+	return def, nil
+}
+
+// blokhusDefinition is the Blokhus definition of a BlokhusSandbox (Python BlokhusSandboxDefinition.from_authored).
+func blokhusDefinition(s *BlokhusSandbox) (blokhus.Definition, error) {
+	o := s.MistralSandbox.Settings
+	def := blokhus.Definition{
+		Image:                     derefString(o.Image),
+		InstanceType:              derefString(o.InstanceType),
+		NamePrefix:                derefString(o.NamePrefix),
+		TTLSeconds:                derefInt(o.TTLSeconds),
+		IdleTimeoutSeconds:        derefInt(o.IdleTimeoutSeconds),
+		DefaultExecTimeoutSeconds: derefInt(o.DefaultExecTimeoutSeconds),
+		DockerDaemonEnabled:       derefBool(o.DockerDaemonEnabled),
+		SetupScript:               derefString(o.SetupScript),
+		SetupScriptTimeoutSeconds: derefInt(o.SetupScriptTimeoutSeconds),
+		PreProvisionedSandboxID:   derefString(o.PreProvisionedSandboxID),
+		PrivateHosts:              s.PrivateHosts,
+		LimitRuntimeMemory:        o.LimitRuntimeMemory,
+		CheckpointTag:             s.CheckpointTag,
+	}
+	egress := s.EgressPolicy()
+	def.Egress = sandbox.EgressPolicy{Mode: string(egress.Mode), AllowCIDRs: egress.AllowCIDRs}
+	for _, volume := range s.Volumes {
+		def.Volumes = append(def.Volumes, blokhus.Volume{Volume: volume.Volume, Path: volume.Path, Ref: volume.Ref,
+			ReadOnly: volume.ReadOnly})
+	}
+	integrations, err := proxyIntegrations(s.HeaderBindings(), s.secretOrigins)
+	if err != nil {
+		return blokhus.Definition{}, err
+	}
+	def.Proxy = integrations
+	return def, nil
+}
+
+// proxyIntegrations translates the header bindings Sandbox Proxy serves into its integrations (Python
+// proxy_integrations).
+func proxyIntegrations(bindings []SandboxHeaderBinding, origins map[string]MistralSecret) ([]sandbox.ProxyIntegration, error) {
+	var integrations []sandbox.ProxyIntegration
+	var rules []sandbox.SecretInjectionRule
+	for _, binding := range bindings {
+		header, ok := binding.(HeaderBinding)
+		if !ok {
+			continue
+		}
+		origin, declared := origins[header.SecretName]
+		name, isWorkspace := origin.workspaceName()
+		if !declared || !isWorkspace {
+			return nil, NewSdkError("agents.HeaderBinding secret " + pyRepr(header.SecretName) +
+				" has no workspace secret reference")
+		}
+		rules = append(rules, sandbox.SecretInjectionRule{Host: header.Host, PathPrefix: header.PathPrefix,
+			SecretRef: sandbox.WorkspaceSecretRef{Scope: "workspace", Name: name}, Header: header.Header,
+			Prefix: header.Prefix, Suffix: header.Suffix})
+	}
+	if len(rules) > 0 {
+		integrations = append(integrations, sandbox.ProxyIntegration{Type: sandbox.ProxyIntegrationSecretInjection,
+			Rules: rules})
+	}
+	for _, binding := range bindings {
+		switch b := binding.(type) {
+		case GitHubBinding:
+			integrations = append(integrations, sandbox.ProxyIntegration{Type: sandbox.ProxyIntegrationGitHub,
+				RepoWhitelist: b.Repos, AllAccessibleRepos: b.AllRepos, TTLSeconds: b.TTLSeconds, Host: b.Host})
+		case MistralApiBinding:
+			integrations = append(integrations, sandbox.ProxyIntegration{Type: sandbox.ProxyIntegrationMistralAPI,
+				TTLSeconds: b.TTLSeconds})
+		case WorkspaceHeaderBindings:
+			integrations = append(integrations, sandbox.ProxyIntegration{Type: sandbox.ProxyIntegrationSecretInjection})
+		}
+	}
+	return integrations, nil
+}
+
+// sandboxHooks adapts the agent's sandbox hooks to the runtime's.
+func sandboxHooks(authored Sandbox) ([]sandbox.Hook, error) {
+	var hooks []sandbox.Hook
+	for _, hook := range authored.Hooks() {
+		if hook == nil {
+			return nil, NewSdkError("Sandbox hooks must subclass agents.SandboxHook")
+		}
+		hooks = append(hooks, sandboxHookAdapter{hook: hook})
+	}
+	return hooks, nil
+}
+
+// sandboxHookAdapter runs an agents.SandboxHook on the session's runtime.
+type sandboxHookAdapter struct {
+	hook SandboxHook
+}
+
+func (a sandboxHookAdapter) OnCreate(ctx context.Context, box *sandbox.HookSandbox) error {
+	return a.hook.OnCreate(ctx, NewSandboxCallbackContext(&hookSandboxPort{box}, nil))
+}
+
+func (a sandboxHookAdapter) OnDestroy(ctx context.Context, box *sandbox.HookSandbox) error {
+	return a.hook.OnDestroy(ctx, NewSandboxCallbackContext(&hookSandboxPort{box}, nil))
+}
+
+// hookSandboxPort is the agents.HookSandbox of a session's runtime.
+type hookSandboxPort struct {
+	box *sandbox.HookSandbox
+}
+
+func (p *hookSandboxPort) Workspace() string  { return p.box.Workspace() }
+func (p *hookSandboxPort) IsExecutable() bool { return p.box.IsExecutable() }
+
+func (p *hookSandboxPort) Execute(ctx context.Context, command string, options ExecuteOptions) (SandboxExecutionResult, error) {
+	result, err := p.box.Execute(ctx, command, sandbox.ExecuteOptions{Cwd: options.Cwd,
+		TimeoutSeconds: options.TimeoutSeconds, Env: options.Env})
+	if err != nil {
+		return SandboxExecutionResult{}, err
+	}
+	return SandboxExecutionResult{ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr}, nil
+}
+
+func (p *hookSandboxPort) ReadFile(ctx context.Context, path string, maxBytes int) ([]byte, error) {
+	return p.box.ReadFile(ctx, path, maxBytes)
+}
+
+func (p *hookSandboxPort) WriteFile(ctx context.Context, name string, content []byte) (string, error) {
+	return p.box.WriteFile(ctx, name, content)
+}
+
+// bashkitInstanceID names the virtual bash's host folders, one per session (Python _session_instance_id).
+func bashkitInstanceID(instanceID *string) string {
+	if instanceID != nil && *instanceID != "" {
+		return *instanceID
+	}
+	var b [16]byte
+	_, _ = cryptoRand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// bashkitNetwork is the network policy of the virtual bash (Python _bashkit_network): an allowed host is reached
+// over HTTPS only.
+func bashkitNetwork(s *BashkitSandbox) *bashkit.NetworkPolicy {
+	network := s.Network()
+	switch network.Mode {
+	case NetworkNone:
+		return nil
+	case NetworkAll:
+		return &bashkit.NetworkPolicy{AllowAll: true, BlockPrivateIPs: s.BlockPrivateIPs}
+	}
+	allow := make([]string, 0, len(network.Hosts))
+	for _, host := range network.Hosts {
+		allow = append(allow, "https://"+host)
+	}
+	return &bashkit.NetworkPolicy{Allow: allow, BlockPrivateIPs: s.BlockPrivateIPs}
+}
+
+// sessionDigest is the hash of a session ID that names its sandbox's folders.
+func sessionDigest(sessionID string) string {
+	sum := sha256.Sum256([]byte(sessionID))
+	return hex.EncodeToString(sum[:])
+}
+
+// assembleSandboxTools builds the file and shell tools the sandbox's access level gives, and the host the
+// runtime releases: none for "none" or NoSandbox, the file tools for "files", and bash and the process tools
+// too for "full".
+func assembleSandboxTools(authored Sandbox, timeout *BashTimeout) ([]*harness.ToolSpec, harness.SandboxHost, error) {
+	if authored == nil || !authored.IsExecutable() {
+		return nil, nil, nil
+	}
+	access := authored.Access()
 	if access == "" {
 		access = SandboxAccessFull
 	}
+	compiled, err := compileSandbox(authored)
+	if err != nil {
+		return nil, nil, err
+	}
+	host := &sandboxHost{manager: sandbox.NewManager(compiled.Build, compiled.Hooks)}
 	if access == SandboxAccessNone {
-		return nil, nil
+		return nil, host, nil
 	}
-	workspace := local.Workspace
-	if workspace == "" {
-		dir, err := os.MkdirTemp("", "agents-workspace-")
-		if err != nil {
-			return nil, NewSdkError("DangerousLocalSandbox cannot create its workspace: " + err.Error())
-		}
-		workspace = dir
-	}
-	box := &localBox{workspace: workspace, shell: string(local.Shell), defaultSeconds: defaultBashSeconds,
-		maxSeconds: maxBashSeconds}
-	if box.shell == "" {
-		box.shell = string(ShellBash)
-	}
-	if local.DefaultExecTimeoutSeconds != nil {
-		box.defaultSeconds = int64(*local.DefaultExecTimeoutSeconds)
-	}
+	timeouts := sandbox.BashTimeouts{DefaultSeconds: defaultBashSeconds, MaxSeconds: maxBashSeconds}
 	if timeout != nil {
-		box.defaultSeconds, box.maxSeconds = timeout.DefaultSeconds, timeout.MaxSeconds
+		timeouts = sandbox.BashTimeouts{DefaultSeconds: int(timeout.DefaultSeconds), MaxSeconds: int(timeout.MaxSeconds)}
 	}
-	object := func(properties string, required ...string) json.RawMessage {
-		req, _ := json.Marshal(required)
-		return json.RawMessage(`{"type":"object","properties":{` + properties + `},"required":` + string(req) + `}`)
+	tools := sandbox.NewTools(host.manager, sandbox.ToolAccess(access), timeouts)
+	if compiled.SupportsBackgroundProcesses {
+		tools = tools.WithProcesses()
 	}
-	readOnly, _ := json.Marshal(ToolAnnotations{ReadOnlyHint: true})
-	destructive, _ := json.Marshal(DefaultToolAnnotations())
-	tools := []*harness.ToolSpec{
-		{ID: "file_system.read_file", ModelName: "read_file", Kind: string(ApprovalToolBuiltin),
-			Description: readDescription, Annotations: readOnly,
-			InputSchema: object(`"file_path":{"type":"string"},"offset":{"type":"integer","minimum":0},`+
-				`"limit":{"type":"integer","minimum":1}`, "file_path"), Run: box.readFile},
-		{ID: "file_system.write_file", ModelName: "write_file", Kind: string(ApprovalToolBuiltin),
-			Description: writeDescription, Annotations: destructive,
-			InputSchema: object(`"file_path":{"type":"string"},"content":{"type":"string"}`, "file_path", "content"),
-			Run:         box.writeFile},
-		{ID: "file_system.edit", ModelName: "edit", Kind: string(ApprovalToolBuiltin), Description: editDescription,
-			Annotations: destructive,
-			InputSchema: object(`"file_path":{"type":"string"},"old_string":{"type":"string"},`+
-				`"new_string":{"type":"string"},"replace_all":{"type":"boolean"}`, "file_path", "old_string", "new_string"),
-			Run: box.edit},
+	specs := make([]*harness.ToolSpec, 0, 8)
+	for _, tool := range tools.Specs() {
+		specs = append(specs, sandboxToolSpec(tool))
 	}
-	if access == SandboxAccessFull {
-		tools = append(tools, &harness.ToolSpec{ID: "file_system.bash", ModelName: "bash",
-			Kind: string(ApprovalToolBuiltin), Description: bashDescription, Annotations: destructive,
-			InputSchema: object(fmt.Sprintf(`"command":{"type":"string"},"timeout_seconds":{"type":"integer",`+
-				`"minimum":1,"maximum":%d}`, box.maxSeconds), "command"), Run: box.bash})
+	return specs, host, nil
+}
+
+// sandboxToolSpec turns a sandbox tool into the harness's tool specification.
+func sandboxToolSpec(tool sandbox.Tool) *harness.ToolSpec {
+	annotations, _ := json.Marshal(ToolAnnotations{ReadOnlyHint: tool.ReadOnly})
+	return &harness.ToolSpec{ID: tool.ID, ModelName: tool.Name, Kind: string(ApprovalToolBuiltin), Description: tool.Description,
+		InputSchema: tool.InputSchema, Annotations: annotations, Run: func(ctx context.Context, call harness.ToolInvocation) harness.ToolOutcome {
+			return sandboxOutcome(tool.Run(ctx, call.Arguments))
+		}}
+}
+
+// sandboxOutcome turns a sandbox tool's result into the harness's.
+func sandboxOutcome(outcome sandbox.Outcome) harness.ToolOutcome {
+	result := harness.ToolOutcome{Content: harness.TextContent(outcome.Content), StructuredContent: outcome.Structured,
+		IsError: outcome.IsError}
+	if outcome.Code != "" {
+		result.Error = &harness.ProtocolError{Code: outcome.Code, Message: outcome.Content}
 	}
-	return tools, nil
+	return result
+}
+
+// builtinToolsOf returns the built-in sandbox tools among tools.
+func builtinToolsOf(tools []*harness.ToolSpec) []*harness.ToolSpec {
+	var builtins []*harness.ToolSpec
+	for _, tool := range tools {
+		if strings.HasPrefix(tool.ID, "file_system.") || strings.HasPrefix(tool.ID, "process.") {
+			builtins = append(builtins, tool)
+		}
+	}
+	return builtins
 }
 
 // filterSandboxTools keeps the tools a subagent's access level gives.
 func filterSandboxTools(tools []*harness.ToolSpec, access SandboxAccess) []*harness.ToolSpec {
+	if access == SandboxAccessFull || access == "" {
+		return tools
+	}
 	var kept []*harness.ToolSpec
 	for _, tool := range tools {
-		switch {
-		case access == SandboxAccessNone:
-		case access == SandboxAccessFiles && tool.ID == "file_system.bash":
-		default:
+		if access == SandboxAccessFiles && strings.HasPrefix(tool.ID, "file_system.") && tool.ID != "file_system.bash" {
 			kept = append(kept, tool)
 		}
 	}
 	return kept
-}
-
-type localBox struct {
-	workspace      string
-	shell          string
-	defaultSeconds int64
-	maxSeconds     int64
-}
-
-func (b *localBox) resolve(path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(b.workspace, path)
-}
-
-func decodeInput[T any](arguments json.RawMessage) (T, *harness.ToolOutcome) {
-	var input T
-	if err := json.Unmarshal(arguments, &input); err != nil {
-		outcome := harness.ErrorOutcome(harness.CodeInvalidToolCall, err.Error())
-		return input, &outcome
-	}
-	return input, nil
-}
-
-func (b *localBox) readFile(_ context.Context, call harness.ToolInvocation) harness.ToolOutcome {
-	input, failed := decodeInput[struct {
-		FilePath string `json:"file_path"`
-		Offset   int    `json:"offset"`
-		Limit    int    `json:"limit"`
-	}](call.Arguments)
-	if failed != nil {
-		return *failed
-	}
-	data, err := os.ReadFile(b.resolve(input.FilePath))
-	if err != nil {
-		return harness.ErrorOutcome(harness.CodeToolFailed, err.Error())
-	}
-	if len(data) > maxReadBytes {
-		data = data[:maxReadBytes]
-	}
-	lines := strings.SplitAfter(string(data), "\n")
-	if input.Offset > 0 {
-		lines = lines[min(input.Offset, len(lines)):]
-	}
-	if input.Limit > 0 && input.Limit < len(lines) {
-		lines = lines[:input.Limit]
-	}
-	return harness.ToolOutcome{Content: harness.TextContent(strings.Join(lines, ""))}
-}
-
-func (b *localBox) writeFile(_ context.Context, call harness.ToolInvocation) harness.ToolOutcome {
-	input, failed := decodeInput[struct {
-		FilePath string `json:"file_path"`
-		Content  string `json:"content"`
-	}](call.Arguments)
-	if failed != nil {
-		return *failed
-	}
-	path := b.resolve(input.FilePath)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return harness.ErrorOutcome(harness.CodeToolFailed, err.Error())
-	}
-	if err := os.WriteFile(path, []byte(input.Content), 0o644); err != nil {
-		return harness.ErrorOutcome(harness.CodeToolFailed, err.Error())
-	}
-	return harness.ToolOutcome{Content: harness.TextContent(fmt.Sprintf("Wrote %d bytes to %s", len(input.Content),
-		input.FilePath))}
-}
-
-func (b *localBox) edit(_ context.Context, call harness.ToolInvocation) harness.ToolOutcome {
-	input, failed := decodeInput[struct {
-		FilePath   string `json:"file_path"`
-		OldString  string `json:"old_string"`
-		NewString  string `json:"new_string"`
-		ReplaceAll bool   `json:"replace_all"`
-	}](call.Arguments)
-	if failed != nil {
-		return *failed
-	}
-	path := b.resolve(input.FilePath)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return harness.ErrorOutcome(harness.CodeToolFailed, err.Error())
-	}
-	text := string(data)
-	count := strings.Count(text, input.OldString)
-	switch {
-	case input.OldString == "" || count == 0:
-		return harness.ErrorOutcome(harness.CodeToolFailed, "old_string was not found in the file")
-	case count > 1 && !input.ReplaceAll:
-		return harness.ErrorOutcome(harness.CodeToolFailed, fmt.Sprintf("old_string occurs %d times; make it "+
-			"unique or set replace_all=true", count))
-	}
-	if input.ReplaceAll {
-		text = strings.ReplaceAll(text, input.OldString, input.NewString)
-	} else {
-		text = strings.Replace(text, input.OldString, input.NewString, 1)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		return harness.ErrorOutcome(harness.CodeToolFailed, err.Error())
-	}
-	replaced := 1
-	if input.ReplaceAll {
-		replaced = count
-	}
-	return harness.ToolOutcome{Content: harness.TextContent(fmt.Sprintf("Replaced %d occurrence(s) in %s", replaced,
-		input.FilePath))}
-}
-
-// bash runs a command in the workspace, stopped after its timeout: the call's timeout_seconds, else the default,
-// capped at the maximum.
-func (b *localBox) bash(ctx context.Context, call harness.ToolInvocation) harness.ToolOutcome {
-	input, failed := decodeInput[struct {
-		Command        string `json:"command"`
-		TimeoutSeconds *int64 `json:"timeout_seconds"`
-	}](call.Arguments)
-	if failed != nil {
-		return *failed
-	}
-	seconds := b.defaultSeconds
-	if input.TimeoutSeconds != nil {
-		seconds = *input.TimeoutSeconds
-	}
-	seconds = min(max(seconds, 1), b.maxSeconds)
-	runCtx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
-	defer cancel()
-	command := exec.CommandContext(runCtx, b.shell, "-c", input.Command)
-	command.Dir = b.workspace
-	var stdout, stderr bytes.Buffer
-	command.Stdout, command.Stderr = &stdout, &stderr
-	err := command.Run()
-	code := 0
-	var exitErr *exec.ExitError
-	switch {
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		code = -1
-		stderr.WriteString(fmt.Sprintf("\nThe command was stopped after %d seconds.", seconds))
-	case errors.As(err, &exitErr):
-		code = exitErr.ExitCode()
-	case err != nil:
-		return harness.ErrorOutcome(harness.CodeToolFailed, err.Error())
-	}
-	result := map[string]any{"stdout": stdout.String(), "stderr": stderr.String(), "return_code": code}
-	structured, _ := json.Marshal(result)
-	return harness.ToolOutcome{Content: harness.TextContent(string(structured)), StructuredContent: structured,
-		IsError: code != 0}
 }

@@ -166,10 +166,11 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 	if err != nil {
 		return nil, err
 	}
-	sandboxTools, err := assembleSandboxTools(a.sandbox, a.bashTimeout)
+	sandboxTools, host, err := assembleSandboxTools(a.sandbox, a.bashTimeout)
 	if err != nil {
 		return nil, err
 	}
+	cfg.Sandbox = host
 	cfg.Tools = append(tools, sandboxTools...)
 	cfg.Hooks = assembleHooks(append(slices.Clone(a.guardrails), a.hooks...))
 	policy := DefaultSubagentPolicy()
@@ -247,10 +248,9 @@ func (a *Agent) assembleSubagent(sub *Subagent, parent *harness.AgentConfig, pro
 	if err != nil {
 		return nil, err
 	}
-	sandboxTools, err := assembleSandboxTools(a.sandbox, a.bashTimeout)
-	if err != nil {
-		return nil, err
-	}
+	// A subagent runs in its root session's sandbox (child.Sandbox, copied with the parent's configuration), with
+	// the tools its access level gives.
+	sandboxTools := builtinToolsOf(parent.Tools)
 	if sub.sandboxAccess != "" {
 		sandboxTools = filterSandboxTools(sandboxTools, sub.sandboxAccess)
 	}

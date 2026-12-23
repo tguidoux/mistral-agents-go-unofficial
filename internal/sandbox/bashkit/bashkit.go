@@ -244,6 +244,8 @@ func (s *Sandbox) runTool(_ context.Context, request sandbox.ExecuteRequest) (sa
 		output = s.toolReadFile(request.Arguments)
 	case "write_file":
 		output = s.toolWriteFile(request.Arguments)
+	case "edit":
+		output = s.toolEdit(request.Arguments)
 	case "grep":
 		output = s.toolGrep(request.Arguments)
 	default:
@@ -304,6 +306,80 @@ func (s *Sandbox) toolWriteFile(arguments map[string]json.RawMessage) any {
 		return toolFailure("tool_failed", err.Error())
 	}
 	return map[string]any{"path": full, "bytes_written": len(input.Content), "file_existed": existed}
+}
+
+// RunFileTool runs a built-in file tool on the virtual filesystem (Python bashkit_tools.dispatch).
+func (s *Sandbox) RunFileTool(ctx context.Context, operation string, arguments map[string]json.RawMessage) (json.RawMessage, error) {
+	if !s.started() {
+		return nil, errors.New("Bashkit sandbox is not created")
+	}
+	var output any
+	switch operation {
+	case "read_file":
+		output = s.toolReadFile(arguments)
+	case "write_file":
+		output = s.toolWriteFile(arguments)
+	case "edit":
+		output = s.toolEdit(arguments)
+	default:
+		return nil, fmt.Errorf("Unsupported Bashkit tool metadata: file_system.%s", operation)
+	}
+	if failure, ok := output.(map[string]any)["outcome"]; ok {
+		if failed, ok := failure.(map[string]any)["failure"].(map[string]any); ok {
+			code, _ := failed["code"].(string)
+			message, _ := failed["message"].(string)
+			return nil, &sandbox.ToolFailure{Code: code, Message: message}
+		}
+	}
+	return json.Marshal(output)
+}
+
+func (s *Sandbox) started() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state.String("host_workspace") != ""
+}
+
+func (s *Sandbox) toolEdit(arguments map[string]json.RawMessage) any {
+	var input struct {
+		Path       string `json:"path"`
+		OldString  string `json:"old_string"`
+		NewString  string `json:"new_string"`
+		ReplaceAll bool   `json:"replace_all"`
+	}
+	if err := decodeArguments(arguments, &input); err != nil {
+		return toolFailure("invalid_arguments", err.Error())
+	}
+	full, err := s.sandboxPath(input.Path)
+	if err != nil {
+		return toolFailure("invalid_arguments", err.Error())
+	}
+	content, err := s.fs.ReadFile(full)
+	if err != nil {
+		return toolFailure("missing_file", fmt.Sprintf("File not found at: %s", full))
+	}
+	text := string(content)
+	count := strings.Count(text, input.OldString)
+	switch {
+	case input.OldString == "" || count == 0:
+		return toolFailure("tool_failed", "old_string was not found in the file")
+	case count > 1 && !input.ReplaceAll:
+		return toolFailure("tool_failed", fmt.Sprintf("old_string occurs %d times; make it unique or set replace_all=true",
+			count))
+	}
+	if input.ReplaceAll {
+		text = strings.ReplaceAll(text, input.OldString, input.NewString)
+	} else {
+		text = strings.Replace(text, input.OldString, input.NewString, 1)
+	}
+	if err := s.fs.WriteFile(full, []byte(text), 0o644); err != nil {
+		return toolFailure("tool_failed", err.Error())
+	}
+	replaced := 1
+	if input.ReplaceAll {
+		replaced = count
+	}
+	return map[string]any{"path": full, "replaced": replaced}
 }
 
 func (s *Sandbox) toolGrep(arguments map[string]json.RawMessage) any {
@@ -521,4 +597,5 @@ var (
 	_ sandbox.Runtime             = (*Sandbox)(nil)
 	_ sandbox.FileHolder          = (*Sandbox)(nil)
 	_ sandbox.BackgroundProcesses = (*Sandbox)(nil)
+	_ sandbox.NativeFileTools     = (*Sandbox)(nil)
 )

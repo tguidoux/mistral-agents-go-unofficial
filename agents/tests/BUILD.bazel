@@ -6,6 +6,7 @@ mag_go_test(
         "agent_test.go",
         "errors_test.go",
         "runtime_test.go",
+        "sandbox_runtime_test.go",
         "sandbox_test.go",
         "tool_test.go",
         "unions_test.go",

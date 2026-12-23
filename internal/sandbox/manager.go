@@ -222,6 +222,20 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return runtime.Stop(ctx)
 }
 
+// Native returns the file tools the runtime runs itself, provisioning the sandbox when needed, or nil when the
+// runtime has none (the generic tools then read and write through it).
+func (m *Manager) Native(ctx context.Context) NativeFileTools {
+	runtime, err := m.Runtime(ctx)
+	if err != nil {
+		return nil
+	}
+	native, ok := runtime.(NativeFileTools)
+	if !ok {
+		return nil
+	}
+	return native
+}
+
 // SupportsBackgroundProcesses reports whether the model may keep commands running in the sandbox.
 func (m *Manager) SupportsBackgroundProcesses() bool {
 	m.mu.Lock()

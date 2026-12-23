@@ -657,6 +657,12 @@ func cloneSandbox(sandbox Sandbox) Sandbox {
 	case *BashkitSandbox:
 		c := *s
 		return &c
+	case *BlokhusSandbox:
+		c := *s
+		return &c
+	case *SocketSandbox:
+		c := *s
+		return &c
 	}
 	return sandbox
 }

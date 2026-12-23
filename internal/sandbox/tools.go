@@ -201,6 +201,43 @@ func toolFailure(err error) *Outcome {
 	return nil
 }
 
+// native returns the sandbox's own file tools, when it runs them.
+func (t *Tools) native(ctx context.Context) (NativeFileTools, bool) {
+	holder, ok := t.sandbox.(interface {
+		Native(context.Context) NativeFileTools
+	})
+	if !ok {
+		return nil, false
+	}
+	native := holder.Native(ctx)
+	return native, native != nil
+}
+
+// runNative runs a file tool on the sandbox's own filesystem. The arguments are the model's, with the tool's
+// "file_path" renamed to the "path" the native tools take.
+func (t *Tools) runNative(ctx context.Context, native NativeFileTools, operation string, arguments json.RawMessage) Outcome {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &fields); err != nil {
+		return failure(CodeInvalidToolCall, err.Error())
+	}
+	if path, ok := fields["file_path"]; ok {
+		delete(fields, "file_path")
+		fields["path"] = path
+	}
+	result, err := native.RunFileTool(ctx, operation, fields)
+	if err != nil {
+		var failed *ToolFailure
+		if errors.As(err, &failed) {
+			return failure(failed.Code, failed.Message)
+		}
+		if outcome := t.sandboxError(err); outcome != nil {
+			return *outcome
+		}
+		return failure(CodeToolFailed, err.Error())
+	}
+	return Outcome{Content: string(result), Structured: result}
+}
+
 func (t *Tools) sandboxError(err error) *Outcome {
 	if IsLost(err) || IsUnavailable(err) {
 		return toolFailure(err)
@@ -209,6 +246,9 @@ func (t *Tools) sandboxError(err error) *Outcome {
 }
 
 func (t *Tools) readFile(ctx context.Context, arguments json.RawMessage) Outcome {
+	if native, ok := t.native(ctx); ok {
+		return t.runNative(ctx, native, "read_file", arguments)
+	}
 	input, failed := decode[struct {
 		FilePath string `json:"file_path"`
 		Offset   int    `json:"offset"`
@@ -259,6 +299,9 @@ func (t *Tools) readFile(ctx context.Context, arguments json.RawMessage) Outcome
 }
 
 func (t *Tools) writeFile(ctx context.Context, arguments json.RawMessage) Outcome {
+	if native, ok := t.native(ctx); ok {
+		return t.runNative(ctx, native, "write_file", arguments)
+	}
 	input, failed := decode[struct {
 		FilePath string `json:"file_path"`
 		Content  string `json:"content"`
@@ -310,6 +353,9 @@ func (t *Tools) exists(ctx context.Context, file string) (bool, error) {
 }
 
 func (t *Tools) edit(ctx context.Context, arguments json.RawMessage) Outcome {
+	if native, ok := t.native(ctx); ok {
+		return t.runNative(ctx, native, "edit", arguments)
+	}
 	input, failed := decode[struct {
 		FilePath   string `json:"file_path"`
 		OldString  string `json:"old_string"`
