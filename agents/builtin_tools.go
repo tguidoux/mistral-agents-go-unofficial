@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
 	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/bashkit"
 	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/blokhus"
@@ -230,7 +231,7 @@ func proxyIntegrations(bindings []SandboxHeaderBinding, origins map[string]Mistr
 		origin, declared := origins[header.SecretName]
 		name, isWorkspace := origin.workspaceName()
 		if !declared || !isWorkspace {
-			return nil, NewSdkError("agents.HeaderBinding secret " + pyRepr(header.SecretName) +
+			return nil, NewSdkError("agents.HeaderBinding secret " + pyfmt.Repr(header.SecretName) +
 				" has no workspace secret reference")
 		}
 		rules = append(rules, sandbox.SecretInjectionRule{Host: header.Host, PathPrefix: header.PathPrefix,

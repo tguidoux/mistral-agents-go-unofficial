@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Network and the header bindings mirror vibe_agents.session_workflow.agent_settings (Network, EgressPolicy),
@@ -61,7 +63,7 @@ func (n *Network) normalize() error {
 		n.Mode = NetworkNone
 	}
 	if n.Mode != NetworkNone && n.Mode != NetworkAll && n.Mode != NetworkAllow {
-		return sdkErrorf("Network mode must be 'none', 'all' or 'allow', not %s", pyRepr(string(n.Mode)))
+		return sdkErrorf("Network mode must be 'none', 'all' or 'allow', not %s", pyfmt.Repr(string(n.Mode)))
 	}
 	hosts, err := normalizeNetworkHosts(n.Hosts)
 	if err != nil {
@@ -101,7 +103,7 @@ var hostLabel = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
 // normalizeHost returns entry as a lowercase host name or IP address with an optional :port.
 func normalizeHost(entry string) (string, error) {
 	host := strings.ToLower(strings.TrimSpace(entry))
-	invalid := sdkErrorf("Invalid host %s: expected a host name or IP address, with an optional :port", pyRepr(entry))
+	invalid := sdkErrorf("Invalid host %s: expected a host name or IP address, with an optional :port", pyfmt.Repr(entry))
 	if host == "" || strings.ContainsAny(host, "/?#@*\\ ") || strings.HasSuffix(host, ":") {
 		return "", invalid
 	}
@@ -183,16 +185,16 @@ func (e *EgressPolicy) normalize() error {
 		e.Mode = EgressBlockAll
 	}
 	if e.Mode != EgressBlockAll && e.Mode != EgressAllowAll && e.Mode != EgressCustom {
-		return sdkErrorf("EgressPolicy mode must be 'block_all', 'allow_all' or 'custom', not %s", pyRepr(string(e.Mode)))
+		return sdkErrorf("EgressPolicy mode must be 'block_all', 'allow_all' or 'custom', not %s", pyfmt.Repr(string(e.Mode)))
 	}
 	stripped := make([]string, len(e.AllowCIDRs))
 	for i, entry := range e.AllowCIDRs {
 		entry = strings.TrimSpace(entry)
 		if strings.Contains(entry, "%") {
-			return sdkErrorf("Invalid allow_cidrs entry %s: zone-ID addresses are not allowed", pyRepr(entry))
+			return sdkErrorf("Invalid allow_cidrs entry %s: zone-ID addresses are not allowed", pyfmt.Repr(entry))
 		}
 		if _, err := parseNetwork(entry); err != nil {
-			return sdkErrorf("Invalid allow_cidrs entry %s: expected an IP address or CIDR", pyRepr(entry))
+			return sdkErrorf("Invalid allow_cidrs entry %s: expected an IP address or CIDR", pyfmt.Repr(entry))
 		}
 		stripped[i] = entry
 	}
@@ -201,7 +203,7 @@ func (e *EgressPolicy) normalize() error {
 		return NewSdkError("EgressPolicy.custom needs at least one CIDR; use Network.none() instead")
 	}
 	if e.Mode != EgressCustom && len(e.AllowCIDRs) > 0 {
-		return sdkErrorf("allow_cidrs is only valid with mode 'custom', not %s", pyRepr(string(e.Mode)))
+		return sdkErrorf("allow_cidrs is only valid with mode 'custom', not %s", pyfmt.Repr(string(e.Mode)))
 	}
 	return nil
 }
@@ -273,10 +275,10 @@ var forbiddenHeaders = []string{"connection", "content-length", "host", "keep-al
 
 func checkSecretHeader(header string) error {
 	if !headerName.MatchString(header) {
-		return sdkErrorf("Invalid header name %s", pyRepr(header))
+		return sdkErrorf("Invalid header name %s", pyfmt.Repr(header))
 	}
 	if slices.Contains(forbiddenHeaders, strings.ToLower(header)) {
-		return sdkErrorf("Header %s frames the request or is hop-by-hop; it cannot carry a secret", pyRepr(header))
+		return sdkErrorf("Header %s frames the request or is hop-by-hop; it cannot carry a secret", pyfmt.Repr(header))
 	}
 	return nil
 }
@@ -297,10 +299,10 @@ func checkPathPrefix(pathPrefix string) error {
 		return sdkErrorf("Invalid path_prefix: it must be at most %d characters", maxPathPrefixLength)
 	}
 	if !strings.HasPrefix(pathPrefix, "/") || strings.ContainsAny(pathPrefix, "?#") {
-		return sdkErrorf("Invalid path_prefix %s: it must start with / and have no query", pyRepr(pathPrefix))
+		return sdkErrorf("Invalid path_prefix %s: it must start with / and have no query", pyfmt.Repr(pathPrefix))
 	}
 	if hasDotSegments(pathPrefix) {
-		return sdkErrorf("Invalid path_prefix %s: it must not contain . or .. segments", pyRepr(pathPrefix))
+		return sdkErrorf("Invalid path_prefix %s: it must not contain . or .. segments", pyfmt.Repr(pathPrefix))
 	}
 	return nil
 }
@@ -410,7 +412,7 @@ func (b GitHubBinding) validate() error {
 		return NewSdkError(`repos takes a sequence of repositories or "all", not both`)
 	}
 	if host := strings.TrimSpace(b.Host); host != "" && host != "github.com" {
-		return sdkErrorf("GitHubBinding supports only github.com, not %s", pyRepr(b.Host))
+		return sdkErrorf("GitHubBinding supports only github.com, not %s", pyfmt.Repr(b.Host))
 	}
 	if b.TTLSeconds != 0 && b.TTLSeconds <= sandboxProxyRenewalMarginSeconds {
 		return sdkErrorf("GitHubBinding ttl_seconds: Input should be greater than %d", sandboxProxyRenewalMarginSeconds)
@@ -424,7 +426,7 @@ func (b MistralApiBinding) validate() error {
 			`service account no Mistral API access yet. Use run_as="auto", the session user.`)
 	}
 	if b.RunAs != "" && b.RunAs != "auto" {
-		return sdkErrorf("MistralApiBinding run_as must be 'auto', not %s", pyRepr(b.RunAs))
+		return sdkErrorf("MistralApiBinding run_as must be 'auto', not %s", pyfmt.Repr(b.RunAs))
 	}
 	if b.TTLSeconds != 0 && b.TTLSeconds <= sandboxProxyRenewalMarginSeconds {
 		return sdkErrorf("MistralApiBinding ttl_seconds: Input should be greater than %d", sandboxProxyRenewalMarginSeconds)
@@ -527,7 +529,7 @@ func (b *GitHubBinding) UnmarshalJSON(data []byte) error {
 	var all string
 	if err := json.Unmarshal(decoded.Repos, &all); err == nil {
 		if all != "all" {
-			return fmt.Errorf(`repos takes a sequence of repositories or "all": write repos=(%s,)`, pyRepr(all))
+			return fmt.Errorf(`repos takes a sequence of repositories or "all": write repos=(%s,)`, pyfmt.Repr(all))
 		}
 		b.AllRepos = true
 		return nil
@@ -606,7 +608,7 @@ func validateSecretName(name string) error {
 		problem = "is reserved by the platform: " + strings.Join(reservedEnvVarNames, ", ")
 	}
 	if problem != "" {
-		return sdkErrorf("Secret name %s %s", pyRepr(name), problem)
+		return sdkErrorf("Secret name %s %s", pyfmt.Repr(name), problem)
 	}
 	return nil
 }

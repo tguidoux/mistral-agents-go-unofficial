@@ -17,6 +17,7 @@ mag_go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//agents:go_default_library",
+        "//internal/pyfmt:go_default_library",
         "@com_github_jmespath_go_jmespath//:go_default_library",
     ],
 )

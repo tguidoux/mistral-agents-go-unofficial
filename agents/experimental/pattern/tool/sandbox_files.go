@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // What analyze_image and ocr_document share: reading a file from the Session's sandbox and bounding text (Python
@@ -42,7 +43,7 @@ func normalizeSandboxPath(rawPath, workspace, tool string) (string, error) {
 	parsed, err := urlSplit(rawPath)
 	if err != nil {
 		// A malformed URI, such as an unclosed IPv6 bracket.
-		return "", agents.NewToolError(fmt.Sprintf("%s cannot read the path %s.", tool, pyQuote(rawPath)))
+		return "", agents.NewToolError(fmt.Sprintf("%s cannot read the path %s.", tool, pyfmt.Repr(rawPath)))
 	}
 	candidate := rawPath
 	switch {
@@ -50,7 +51,7 @@ func normalizeSandboxPath(rawPath, workspace, tool string) (string, error) {
 	case parsed.Scheme == "upload":
 		return "", agents.NewToolError(fmt.Sprintf(
 			"%s is an uploaded file, not a sandbox path. Call materialize_resource with this URI first, then call %s "+
-				"with the path it returns.", pyQuote(rawPath), tool))
+				"with the path it returns.", pyfmt.Repr(rawPath), tool))
 	case parsed.Scheme != "":
 		if parsed.Scheme != "file" || parsed.Host != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 			return "", agents.NewToolError(fmt.Sprintf("%s accepts only sandbox paths or local file:/// URIs.", tool))
@@ -58,7 +59,7 @@ func normalizeSandboxPath(rawPath, workspace, tool string) (string, error) {
 		candidate = parsed.Path
 	}
 	if candidate == "" || strings.ContainsRune(candidate, 0) {
-		return "", agents.NewToolError(fmt.Sprintf("%s cannot read the path %s.", tool, pyQuote(rawPath)))
+		return "", agents.NewToolError(fmt.Sprintf("%s cannot read the path %s.", tool, pyfmt.Repr(rawPath)))
 	}
 	if !path.IsAbs(candidate) {
 		candidate = path.Join(workspace, candidate)
@@ -127,9 +128,6 @@ func truncateUTF8(value string, maxBytes int) string {
 	}
 	return strings.ToValidUTF8(value[:maxBytes], "")
 }
-
-// pyQuote is the Python repr of a string, for messages that quote one.
-func pyQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "\\'") + "'" }
 
 // newUUID is a random v4 UUID, as Python uuid4().hex.
 func newUUID() string {

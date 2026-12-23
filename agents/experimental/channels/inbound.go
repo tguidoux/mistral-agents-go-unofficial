@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Limits of the inbound wire types (Python session_workflow.inbound).
@@ -262,21 +264,21 @@ func checkInbound(inbound Inbound) error {
 	kind := inbound.Type()
 	if kind == "" || len(kind) > InboundIDMaxLength || !inboundIDPattern.MatchString(kind) {
 		return fmt.Errorf("inbound type must be a string of letters, digits and '_.:-', starting with a letter or "+
-			"a digit, at most %d characters, such as 'mattermost.posts'; got %s", InboundIDMaxLength, pyRepr(kind))
+			"a digit, at most %d characters, such as 'mattermost.posts'; got %s", InboundIDMaxLength, pyfmt.Repr(kind))
 	}
 	if inbound.Session() == nil {
-		return fmt.Errorf("inbound %s sets no session rule", pyRepr(kind))
+		return fmt.Errorf("inbound %s sets no session rule", pyfmt.Repr(kind))
 	}
 	if id := inbound.ID(); id != "" {
 		_, own := inbound.Session().(ThisSession)
 		if own {
 			if len(id) > InboundIDMaxLength || !sessionInboundIDPattern.MatchString(id) {
 				return fmt.Errorf("an inbound the agent declares takes an id of letters, digits and '_.:-', not %s: "+
-					"'#' is only for a session's own inbound, with channels.ThisSessionRule()", pyRepr(id))
+					"'#' is only for a session's own inbound, with channels.ThisSessionRule()", pyfmt.Repr(id))
 			}
 		} else if len(id) > InboundIDMaxLength || !inboundIDPattern.MatchString(id) {
 			return fmt.Errorf("an inbound the agent declares takes an id of letters, digits and '_.:-', not %s: "+
-				"'#' is only for a session's own inbound, with channels.ThisSessionRule()", pyRepr(id))
+				"'#' is only for a session's own inbound, with channels.ThisSessionRule()", pyfmt.Repr(id))
 		}
 	}
 	return checkExpression(inbound.Subscription().Match)

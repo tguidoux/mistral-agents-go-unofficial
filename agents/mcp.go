@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // RemoteMCP mirrors vibe_agents.sdk.authoring.contracts.RemoteMCP and the MCP source checks of mcp_sources.
@@ -58,7 +60,7 @@ func NewRemoteMCP(rawURL string, options RemoteMCPOptions) (*RemoteMCP, error) {
 	if rawURL == "" {
 		problems = append(problems, "url: String should have at least 1 character")
 	} else if !isHTTPURL(mcp.URL) {
-		problems = append(problems, fmt.Sprintf("url: %s is not an http:// or https:// URL with a host", pyRepr(rawURL)))
+		problems = append(problems, fmt.Sprintf("url: %s is not an http:// or https:// URL with a host", pyfmt.Repr(rawURL)))
 	}
 	if options.AuthHeaderEnvVars != nil {
 		if problem := checkAuthHeaderEnvVars(options.AuthHeaderEnvVars); problem != "" {
@@ -120,11 +122,11 @@ func checkAuthHeaderEnvVars(value map[string]string) string {
 		}
 		if !httpFieldName.MatchString(header) {
 			return fmt.Sprintf("auth_header_env_vars has an invalid header name %s: a header name is an HTTP token "+
-				"such as 'Authorization' or 'X-Api-Key', without spaces, colons or other separators", pyRepr(header))
+				"such as 'Authorization' or 'X-Api-Key', without spaces, colons or other separators", pyfmt.Repr(header))
 		}
 		if previous, ok := seen[strings.ToLower(header)]; ok && previous != header {
 			return fmt.Sprintf("auth_header_env_vars sets the same header twice, as %s and %s; header names are "+
-				"case-insensitive", pyRepr(previous), pyRepr(header))
+				"case-insensitive", pyfmt.Repr(previous), pyfmt.Repr(header))
 		}
 		seen[strings.ToLower(header)] = header
 		credential := false
@@ -133,7 +135,7 @@ func checkAuthHeaderEnvVars(value map[string]string) string {
 		}
 		if !envVarPattern.MatchString(variable) || credential {
 			return fmt.Sprintf("auth_header_env_vars[%s] must be the NAME of an environment variable holding the "+
-				"header value, such as 'MY_MCP_TOKEN', never the value itself", pyRepr(header))
+				"header value, such as 'MY_MCP_TOKEN', never the value itself", pyfmt.Repr(header))
 		}
 	}
 	return ""
@@ -189,22 +191,22 @@ func checkMCPSources(mcps map[string]*RemoteMCP, programmatic *bool, owner strin
 	for _, key := range sortedKeys(mcps) {
 		source := mcps[key]
 		if source == nil {
-			return sdkErrorf("%sMCP source %s must be an agents.RemoteMCP", where, pyRepr(key))
+			return sdkErrorf("%sMCP source %s must be an agents.RemoteMCP", where, pyfmt.Repr(key))
 		}
 		sourceID := stringOr(source.ID, key)
 		if previous, ok := ids[sourceID]; ok && previous != key {
 			return sdkErrorf("%sMCP sources %s and %s both have id %s; give one of them another id= or leave id unset",
-				where, pyRepr(previous), pyRepr(key), pyRepr(sourceID))
+				where, pyfmt.Repr(previous), pyfmt.Repr(key), pyfmt.Repr(sourceID))
 		}
 		ids[sourceID] = key
 		namespace := normalizeCoreToolIdentifier(stringOr(source.Namespace, key))
 		if IsReservedNamespace(namespace) {
 			return sdkErrorf("%sMCP source %s: namespace %s holds the Harness's or the SDK's own tools; give the "+
-				"source another namespace= or key", where, pyRepr(key), pyRepr(namespace))
+				"source another namespace= or key", where, pyfmt.Repr(key), pyfmt.Repr(namespace))
 		}
 		if previous, ok := namespaces[namespace]; ok && previous != key {
 			return sdkErrorf("%sMCP sources %s and %s both put their tools in namespace %s; give one of them another "+
-				"namespace= or key", where, pyRepr(previous), pyRepr(key), pyRepr(namespace))
+				"namespace= or key", where, pyfmt.Repr(previous), pyfmt.Repr(key), pyfmt.Repr(namespace))
 		}
 		namespaces[namespace] = key
 		direct := source.ModelAccess == ToolAccessDirect || source.ModelAccess == ToolAccessBoth ||
@@ -215,8 +217,8 @@ func checkMCPSources(mcps map[string]*RemoteMCP, programmatic *bool, owner strin
 		prefix := normalizeSourceIdentifier(stringOr(source.Name, key))
 		if previous, ok := prefixes[prefix]; ok && previous != key {
 			return sdkErrorf("%sMCP sources %s and %s both name their direct tools '%s_<tool>', so a tool both "+
-				"servers list would collide; give one of them another name= or key", where, pyRepr(previous),
-				pyRepr(key), prefix)
+				"servers list would collide; give one of them another name= or key", where, pyfmt.Repr(previous),
+				pyfmt.Repr(key), prefix)
 		}
 		prefixes[prefix] = key
 	}
@@ -231,13 +233,13 @@ func refuseToolNamespaces(tools []Tool, mcps map[string]*RemoteMCP, subagent []s
 	}
 	where := ""
 	if len(subagent) > 0 {
-		where = " in subagent " + pyRepr(strings.Join(subagent, "/"))
+		where = " in subagent " + pyfmt.Repr(strings.Join(subagent, "/"))
 	}
 	for _, tool := range tools {
 		if source, ok := sources[tool.Namespace()]; ok {
 			return sdkErrorf("Tool %s%s: namespace %s holds the tools of MCP source %s; give the tool another "+
-				"namespace= or the source another name", pyRepr(tool.Definition().Name), where,
-				pyRepr(tool.Namespace()), pyRepr(source))
+				"namespace= or the source another name", pyfmt.Repr(tool.Definition().Name), where,
+				pyfmt.Repr(tool.Namespace()), pyfmt.Repr(source))
 		}
 	}
 	return nil

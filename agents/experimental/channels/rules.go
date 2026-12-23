@@ -4,6 +4,7 @@ import (
 	"regexp"
 
 	jmespath "github.com/jmespath/go-jmespath"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Session rules (Python rules.py): which session each event of an inbound reaches. The control plane applies the
@@ -91,27 +92,5 @@ type invalidExpressionError struct {
 }
 
 func (e *invalidExpressionError) Error() string {
-	return "Invalid jmespath expression " + pyRepr(e.expression) + ": " + e.problem
-}
-
-// pyRepr is Python's repr of a string, for messages that quote one.
-func pyRepr(value string) string {
-	out := []byte{'\''}
-	for _, r := range value {
-		switch r {
-		case '\'':
-			out = append(out, '\'', '\\', '\'', '\'')
-		case '\\':
-			out = append(out, '\\', '\\')
-		case '\n':
-			out = append(out, '\\', 'n')
-		case '\r':
-			out = append(out, '\\', 'r')
-		case '\t':
-			out = append(out, '\\', 't')
-		default:
-			out = append(out, string(r)...)
-		}
-	}
-	return string(append(out, '\''))
+	return "Invalid jmespath expression " + pyfmt.Repr(e.expression) + ": " + e.problem
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 )
 
@@ -443,7 +444,7 @@ func (t *Transport) writeInstructions(ctx context.Context, sessionID, key string
 	}, refusing(withCommandRefusal(route, func(err error) error {
 		return instructionsRefusal(err, "app_server/session/"+string(route), idempotencyKey)
 	})), func() error {
-		return unconfirmed(fmt.Sprintf("the instructions under %s", pyRepr(key)), idempotencyKey)
+		return unconfirmed(fmt.Sprintf("the instructions under %s", pyfmt.Repr(key)), idempotencyKey)
 	}, true, 0, outcomeDeadline())
 	if err != nil {
 		return t.commandError(ctx, err)

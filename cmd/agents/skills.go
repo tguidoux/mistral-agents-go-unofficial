@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/skills"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 func newSkillsCommand() *cobra.Command {
@@ -29,7 +30,7 @@ func newSkillsAddCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 			if _, ok := skills.Skills[name]; !ok {
-				return fail(fmt.Sprintf("The SDK ships no skill named %s.", pyRepr(name)),
+				return fail(fmt.Sprintf("The SDK ships no skill named %s.", pyfmt.Repr(name)),
 					"Choose one of: "+joinNames(skills.Names())+".")
 			}
 			folder, outcome, err := skills.Install(name)

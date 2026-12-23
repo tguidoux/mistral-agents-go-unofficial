@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Subagent mirrors vibe_agents.sdk.authoring.subagent.
@@ -66,7 +68,7 @@ func NewSubagent(name, description, instructions string, options SubagentOptions
 			return nil, sdkErrorf("Subagent %s must not be blank", field.name)
 		}
 	}
-	label := "Subagent " + pyRepr(name)
+	label := "Subagent " + pyfmt.Repr(name)
 	if options.Model != nil && strings.TrimSpace(*options.Model) == "" {
 		return nil, sdkErrorf("%s model must not be blank; omit it to inherit", label)
 	}
@@ -78,7 +80,7 @@ func NewSubagent(name, description, instructions string, options SubagentOptions
 	}
 	if options.Completion != nil && options.Model != nil && options.Completion.CompletionModel() != *options.Model {
 		return nil, sdkErrorf("%s completion.model %s must match model %s", label,
-			pyRepr(options.Completion.CompletionModel()), pyRepr(*options.Model))
+			pyfmt.Repr(options.Completion.CompletionModel()), pyfmt.Repr(*options.Model))
 	}
 	if options.MaxIterations != nil && *options.MaxIterations <= 0 {
 		return nil, sdkErrorf("%s max_iterations must be greater than 0; omit it to inherit", label)
@@ -94,11 +96,11 @@ func NewSubagent(name, description, instructions string, options SubagentOptions
 	}
 	if options.ReasoningEffort != nil && !options.ReasoningEffort.valid() {
 		return nil, sdkErrorf("%s reasoning_effort %s is not one of 'off', 'none', 'minimal', 'low', 'medium', "+
-			"'high', 'xhigh', 'max'", label, pyRepr(string(*options.ReasoningEffort)))
+			"'high', 'xhigh', 'max'", label, pyfmt.Repr(string(*options.ReasoningEffort)))
 	}
 	if options.SandboxAccess != "" && options.SandboxAccess.rank() < 0 {
 		return nil, sdkErrorf("%s sandbox_access must be one of %s, not %s", label, sandboxAccessLevelsRepr,
-			pyRepr(string(options.SandboxAccess)))
+			pyfmt.Repr(string(options.SandboxAccess)))
 	}
 	for _, hook := range options.Hooks {
 		if hook == nil {
@@ -260,7 +262,7 @@ func (s *Subagent) Builtins() *Builtins { return s.builtins.clone() }
 func (s *Subagent) SandboxAccess() SandboxAccess { return s.sandboxAccess }
 
 // String names the subagent, as the Python repr.
-func (s *Subagent) String() string { return fmt.Sprintf("Subagent(name=%s)", pyRepr(s.name)) }
+func (s *Subagent) String() string { return fmt.Sprintf("Subagent(name=%s)", pyfmt.Repr(s.name)) }
 
 // IdleMessageStarts says which agents a message to an idle agent starts: "direct_children" or "none".
 type IdleMessageStarts string
@@ -366,7 +368,7 @@ func refuseSubagentsWithoutTheirBuiltins(agentName string, builtins *Builtins, s
 			fields = append(fields, "subagent_policy")
 		}
 		if len(fields) > 0 {
-			return NewSdkError(builtinsMessage("Agent "+pyRepr(agentName), fields, "subagents", false))
+			return NewSdkError(builtinsMessage("Agent "+pyfmt.Repr(agentName), fields, "subagents", false))
 		}
 	}
 	type pending struct {
@@ -385,7 +387,7 @@ func refuseSubagentsWithoutTheirBuiltins(agentName string, builtins *Builtins, s
 		if err != nil {
 			return err
 		}
-		owner := "Subagent " + pyRepr(strings.Join(item.path, "/"))
+		owner := "Subagent " + pyfmt.Repr(strings.Join(item.path, "/"))
 		for _, check := range []struct {
 			name     string
 			declares bool
@@ -414,7 +416,7 @@ func mergeBuiltins(parent resolvedBuiltins, layer *Builtins, path []string) (res
 		return merged, nil
 	}
 	if err := merged.validate(); err != nil {
-		return resolvedBuiltins{}, sdkErrorf("Subagent %s builtins: %s", pyRepr(strings.Join(path, "/")),
+		return resolvedBuiltins{}, sdkErrorf("Subagent %s builtins: %s", pyfmt.Repr(strings.Join(path, "/")),
 			messageOf(err))
 	}
 	return merged, nil
@@ -463,7 +465,7 @@ func refuseConnectorsWithoutProgrammaticToolCalling(builtins resolvedBuiltins, h
 				childHas = len(layer.connectors) > 0 || layer.connectorDiscovery != nil
 			}
 			if childHas && !childBuiltins.programmatic {
-				return connectorsNeedProgrammaticToolCalling("Subagent "+pyRepr(strings.Join(childPath, "/")), true)
+				return connectorsNeedProgrammaticToolCalling("Subagent "+pyfmt.Repr(strings.Join(childPath, "/")), true)
 			}
 			if !childBuiltins.subagents {
 				continue

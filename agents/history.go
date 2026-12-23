@@ -3,6 +3,8 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // ProtocolError is an error the session reported, such as the error of a failed turn or tool call.
@@ -143,7 +145,7 @@ func (h HistoryImportMessage) Validate() error {
 	switch h.Role {
 	case "system", "user", "assistant":
 	default:
-		return sdkErrorf("history message role must be 'system', 'user' or 'assistant', not %s", pyRepr(h.Role))
+		return sdkErrorf("history message role must be 'system', 'user' or 'assistant', not %s", pyfmt.Repr(h.Role))
 	}
 	if err := refuseUnsupportedBlocks(h.Content, true); err != nil {
 		return NewSdkError(err.Error())
@@ -190,5 +192,5 @@ func DecodeHistoryImportEntry(data []byte) (HistoryImportEntry, error) {
 		return *entry, nil
 	}
 	return nil, sdkErrorf("history entry type %s is not one of 'message', 'reasoning', 'tool_call', "+
-		"'tool_result' or 'snapshot'", pyRepr(tag))
+		"'tool_result' or 'snapshot'", pyfmt.Repr(tag))
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
@@ -413,7 +414,7 @@ func turnStartRefusal(err error, idempotencyKey string) error {
 		if active == "" {
 			return agents.NewSessionMessageRejectedError(fmt.Sprintf(
 				"The Session refused the start with idempotency key %s while a Turn ran, and still refuses that "+
-					"key with no Turn running; start the Turn again with a new key", pyRepr(idempotencyKey)), "", "")
+					"key with no Turn running; start the Turn again with a new key", pyfmt.Repr(idempotencyKey)), "", "")
 		}
 		return &turnActiveError{activeTurnID: active, message: detailMessage(err, "A Turn is already running")}
 	}

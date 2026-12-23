@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Channels is where events come from, inbounds, and where a session's events go, outbounds (Python Channels). Pass
@@ -113,7 +114,7 @@ func (c *Channels) ToInput() ([]InboundInput, error) {
 		}
 		if seen[id] {
 			return nil, agents.NewSdkError(fmt.Sprintf("channels declare the inbound ids %s more than once; give "+
-				"each inbound its own id", pyRepr(id)))
+				"each inbound its own id", pyfmt.Repr(id)))
 		}
 		seen[id] = true
 		session, err := ruleInput(inbound.Session())
@@ -156,7 +157,7 @@ func (c *Channels) ToSessionForms() ([]ClassInbound, error) {
 		}
 		if seen[id] {
 			return nil, NewInboundError(CodeIDConflict, fmt.Sprintf("Two of the session's inbounds have the id %s: "+
-				"give each its own id.", pyRepr(id)), id)
+				"give each its own id.", pyfmt.Repr(id)), id)
 		}
 		seen[id] = true
 		dumped, err := json.Marshal(form)

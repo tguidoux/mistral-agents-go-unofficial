@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Connectors mirror mistralai.workflows.plugins.mistralai.connectors (ConnectorSlot, connector) and
@@ -66,7 +68,7 @@ func NewConnector(name string, opts ...ConnectorOption) (*Connector, error) {
 				"'auto' or 'deployment'")
 		}
 		return nil, sdkErrorf("Invalid connector run_as %s; expected 'auto', 'deployment', or None",
-			pyRepr(string(connector.RunAs)))
+			pyfmt.Repr(string(connector.RunAs)))
 	}
 	return connector, nil
 }
@@ -194,7 +196,7 @@ func splitConnectors(entries []AgentConnector, owner string) ([]*Connector, *All
 func connectorLabels(connectors []*Connector) string {
 	labels := make([]string, len(connectors))
 	for i, connector := range connectors {
-		labels[i] = fmt.Sprintf("connector(%s)", pyRepr(connector.ConnectorName))
+		labels[i] = fmt.Sprintf("connector(%s)", pyfmt.Repr(connector.ConnectorName))
 	}
 	return strings.Join(labels, ", ")
 }
@@ -216,7 +218,7 @@ func connectorDeclarationError(connectors []*Connector, selection *AllConnectors
 	if len(duplicates) > 0 {
 		slices.Sort(duplicates)
 		return fmt.Sprintf("%s connectors declare %s more than once; declare each connector once", owner,
-			pyJoinRepr(duplicates, ", "))
+			pyfmt.JoinRepr(duplicates, ", "))
 	}
 	var asking, notAsking, asDeployment, asUser []*Connector
 	for _, connector := range connectors {

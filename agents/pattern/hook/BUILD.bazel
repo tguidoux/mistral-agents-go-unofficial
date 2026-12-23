@@ -8,5 +8,6 @@ mag_go_library(
     deps = [
         "//agents:go_default_library",
         "//internal/harness:go_default_library",
+        "//internal/pyfmt:go_default_library",
     ],
 )

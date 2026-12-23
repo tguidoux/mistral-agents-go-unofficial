@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 func newInitCommand() *cobra.Command {
@@ -23,7 +24,7 @@ func newInitCommand() *cobra.Command {
 			agentName := nameOption
 			if len(args) > 0 {
 				if agentName != "" && agentName != args[0] {
-					return fail(fmt.Sprintf("Two names were given, %s and %s. Pass one.", pyRepr(args[0]), pyRepr(agentName)))
+					return fail(fmt.Sprintf("Two names were given, %s and %s. Pass one.", pyfmt.Repr(args[0]), pyfmt.Repr(agentName)))
 				}
 				agentName = args[0]
 			}
@@ -241,32 +242,4 @@ func hostOf(url string) string {
 		return withoutScheme[:i]
 	}
 	return withoutScheme
-}
-
-func pyRepr(s string) string {
-	quote := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(quote)
-	for _, r := range s {
-		switch r {
-		case '\\':
-			b.WriteString(`\\`)
-		case rune(quote):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(quote)
-	return b.String()
 }

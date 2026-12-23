@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/mustunderstand"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
 
@@ -231,34 +232,5 @@ func IsReservedAgentName(agentName string) bool {
 // ReservedAgentNameMessage is the refusal of a reserved agent name.
 func ReservedAgentNameMessage(agentName string) string {
 	return fmt.Sprintf("Agent name %s is reserved by the platform: names that contain %s belong to platform agents",
-		pyRepr(agentName), pyRepr(PlatformAgentNamespaceSeparator))
-}
-
-// pyRepr formats s as Python's repr() of a str.
-func pyRepr(s string) string {
-	quote := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(quote)
-	for _, r := range s {
-		switch r {
-		case '\\':
-			b.WriteString(`\\`)
-		case rune(quote):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(quote)
-	return b.String()
+		pyfmt.Repr(agentName), pyfmt.Repr(PlatformAgentNamespaceSeparator))
 }

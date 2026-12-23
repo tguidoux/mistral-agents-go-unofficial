@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	jmespath "github.com/jmespath/go-jmespath"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Where an inbound event goes: which of an agent's inbounds it reaches, and which session it reaches there
@@ -175,12 +176,12 @@ func (e *InvalidRoutingKey) Error() string { return e.Detail }
 func RoutingKey(expression, eventType string, body map[string]any) (string, error) {
 	if body == nil {
 		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s has no JSON object to read on this event",
-			pyRepr(expression))}
+			pyfmt.Repr(expression))}
 	}
 	value, err := jmespath.Search(expression, FilterableBody(body, eventType))
 	if err != nil {
 		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s does not evaluate on this event: %v",
-			pyRepr(expression), err)}
+			pyfmt.Repr(expression), err)}
 	}
 	var key string
 	switch v := value.(type) {
@@ -189,23 +190,23 @@ func RoutingKey(expression, eventType string, body map[string]any) (string, erro
 	case float64:
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s gives no finite number for this event",
-				pyRepr(expression))}
+				pyfmt.Repr(expression))}
 		}
 		key = numberJSON(v)
 	default:
 		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s gives no string or number for this event",
-			pyRepr(expression))}
+			pyfmt.Repr(expression))}
 	}
 	if key == "" {
-		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s is empty for this event", pyRepr(expression))}
+		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s is empty for this event", pyfmt.Repr(expression))}
 	}
 	if len(key) > InboundRoutingKeyMaxLength {
 		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s is longer than %d characters for this event",
-			pyRepr(expression), InboundRoutingKeyMaxLength)}
+			pyfmt.Repr(expression), InboundRoutingKeyMaxLength)}
 	}
 	if strings.ContainsRune(key, 0) {
 		return "", &InvalidRoutingKey{Detail: fmt.Sprintf("the routing key %s contains a NUL character for this event",
-			pyRepr(expression))}
+			pyfmt.Repr(expression))}
 	}
 	return key, nil
 }

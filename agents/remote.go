@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // The remote API (Python Agent.load_from, agents.Client, agents.list_sessions and Agent.load_session): a
@@ -260,7 +262,7 @@ func ListSessionsOn(ctx context.Context, params ListSessionsParams, host string,
 		}
 		return DefaultLocalRuntime().ListSessions(ctx, params)
 	}
-	return nil, NewSdkError(fmt.Sprintf("host must be 'deployed' or 'local', got %s", pyRepr(host)))
+	return nil, NewSdkError(fmt.Sprintf("host must be 'deployed' or 'local', got %s", pyfmt.Repr(host)))
 }
 
 // LoadSession reattaches to a durable session by its ID alone, without the agent's code or name (Python

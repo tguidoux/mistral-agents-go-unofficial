@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 	"github.com/tguidoux/mistralai-agents-go/internal/transport/socket"
 	"github.com/tguidoux/mistralai-agents-go/internal/transport/unixjsonrpc"
 )
@@ -87,7 +88,7 @@ func (s *LocalSessionServer) dispatch(ctx context.Context, method string, params
 			"the agent belongs to the served project; start a Session with "+socket.CreateSessionMethod)
 	}
 	if !servedProcedures[method] {
-		return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyRepr(method))}
+		return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyfmt.Repr(method))}
 	}
 	return s.forward(ctx, method, params)
 }
@@ -367,7 +368,7 @@ func (s *LocalSessionServer) forward(ctx context.Context, method string, params 
 	case "app_server/session/config/read", "app_server/session/config/write":
 		return nil, agents.NewUnsupportedSessionProcedureError(method, Backend, "this server keeps no session config")
 	}
-	return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyRepr(method))}
+	return nil, &unixjsonrpc.Error{Code: unixjsonrpc.MethodNotFound, Message: fmt.Sprintf("no method %s", pyfmt.Repr(method))}
 }
 
 func stringField(request map[string]json.RawMessage, name string) string {
@@ -588,4 +589,3 @@ func removeStaleSocket(path string) error {
 	}
 	return os.Remove(path)
 }
-

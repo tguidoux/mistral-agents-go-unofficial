@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // LLMProvider is a built-in model provider (Python authoring.types.LLMProvider).
@@ -116,7 +118,7 @@ func checkTemperature(temperature *float64, owner string) error {
 	t := *temperature
 	if math.IsNaN(t) || t < MinTemperature || t > MaxTemperature {
 		return sdkErrorf("%s temperature must be between %s and %s, got %s",
-			owner, pyFormatG(MinTemperature), pyFormatG(MaxTemperature), pyFloatRepr(t))
+			owner, pyfmt.FormatG(MinTemperature), pyfmt.FormatG(MaxTemperature), pyfmt.FloatRepr(t))
 	}
 	return nil
 }

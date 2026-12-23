@@ -25,6 +25,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 func init() {
@@ -252,7 +253,7 @@ func requireOffered(step ToolCallStep, index int, request *harness.CompletionReq
 		code := fmt.Sprintf("async function main() {\n  return await tools.%s.%s(%s);\n}", namespaceOrClient(namespace),
 			name, arguments)
 		message += fmt.Sprintf(" If '%s' is a tool with the default model_access, the model calls it from "+
-			"run_typescript; script the step as:\nagents.testing.run_typescript(%s)", step.Name, pyRepr(code))
+			"run_typescript; script the step as:\nagents.testing.run_typescript(%s)", step.Name, pyfmt.Repr(code))
 		if !namespaced {
 			message += "\nIf the tool has a namespace, write it in place of client."
 		}
@@ -271,10 +272,5 @@ func namespaceOrClient(namespace string) string {
 // callLine is the testing.Call(...) line that scripts the tool name with arguments (Python _call_line).
 func callLine(name string, arguments map[string]any) string {
 	encoded, _ := json.Marshal(arguments)
-	return fmt.Sprintf("testing.Call(%q, json.RawMessage(%s))", name, pyRepr(string(encoded)))
-}
-
-// pyRepr is the Python repr of a string, for messages that quote one.
-func pyRepr(value string) string {
-	return "'" + strings.ReplaceAll(strings.ReplaceAll(value, "\\", "\\\\"), "'", "\\'") + "'"
+	return fmt.Sprintf("testing.Call(%q, json.RawMessage(%s))", name, pyfmt.Repr(string(encoded)))
 }

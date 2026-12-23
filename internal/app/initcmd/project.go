@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Distribution is the Go module a new project depends on.
@@ -42,11 +42,11 @@ func (e *ProjectError) Error() string { return e.Message }
 func CheckName(name string) error {
 	if len(name) > nameMaxLength || !namePattern.MatchString(name) {
 		return &ProjectError{Message: fmt.Sprintf("%s cannot name an agent. Use 1 to %d lowercase letters, digits and "+
-			"hyphens (-), starting and ending with a letter or digit.", pyRepr(name), nameMaxLength)}
+			"hyphens (-), starting and ending with a letter or digit.", pyfmt.Repr(name), nameMaxLength)}
 	}
 	if windowsDevices[name] {
 		return &ProjectError{Message: fmt.Sprintf("%s names a device on Windows, so it cannot name a folder. Choose "+
-			"another name.", pyRepr(name))}
+			"another name.", pyfmt.Repr(name))}
 	}
 	return nil
 }
@@ -194,32 +194,3 @@ FROM gcr.io/distroless/base-debian12
 COPY --from=build /agent /agent
 CMD ["agents", "run-worker"]
 `
-
-// pyRepr formats s as Python's repr() of a str, which the CLI's messages follow.
-func pyRepr(s string) string {
-	quote := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(quote)
-	for _, r := range s {
-		switch r {
-		case '\\':
-			b.WriteString(`\\`)
-		case rune(quote):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(quote)
-	return b.String()
-}

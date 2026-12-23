@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Patches mirror the *Patch models of vibe_agents.session_workflow.agent_settings and SessionAgentCustomization of
@@ -119,7 +121,7 @@ func checkSandboxPatchKind(kind *string, fields []string) error {
 		}
 	}
 	if len(foreign) > 0 {
-		return sdkErrorf("a %s sandbox has no %s", pyRepr(*kind), strings.Join(foreign, ", "))
+		return sdkErrorf("a %s sandbox has no %s", pyfmt.Repr(*kind), strings.Join(foreign, ", "))
 	}
 	return nil
 }
@@ -509,16 +511,16 @@ func (c SessionAgentCustomization) Validate() error {
 		}
 		if connector.RunAs == ConnectorRunAsDeployment {
 			issues = append(issues, fmt.Sprintf("connector %s cannot run as the deployment in a Session",
-				pyRepr(connector.ConnectorName)))
+				pyfmt.Repr(connector.ConnectorName)))
 		}
 		if slices.Contains(gatewayConnectorNames, connector.ConnectorName) {
 			issues = append(issues, fmt.Sprintf("connector %s comes from the agent's code: a Session keeps it",
-				pyRepr(connector.ConnectorName)))
+				pyfmt.Repr(connector.ConnectorName)))
 		}
 		for _, name := range []*string{&connector.ConnectorName, connector.CredentialsName} {
 			if name != nil && !urlPathSafeConnectorName(*name) {
 				issues = append(issues, fmt.Sprintf("connector name %s may use only letters, digits, '_', '.' and "+
-					"'-', and cannot be '.' or '..'", pyRepr(*name)))
+					"'-', and cannot be '.' or '..'", pyfmt.Repr(*name)))
 			}
 		}
 	}

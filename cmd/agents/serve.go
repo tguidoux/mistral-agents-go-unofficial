@@ -11,6 +11,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
 	worker "github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // noDefaultHelp is shared by `agents serve` and `agents deploy`, so their public option cannot drift apart.
@@ -148,7 +149,7 @@ func printInboundTriggers(cmd *cobra.Command, triggers []worker.Trigger, declare
 	for _, inboundID := range declaredIDs {
 		if !listed[inboundID] {
 			cmd.PrintErrf("Warning: the control plane registered no trigger for inbound %s, so it gets no event.\n",
-				pyRepr(inboundID))
+				pyfmt.Repr(inboundID))
 		}
 	}
 	if len(triggers) == 0 {
@@ -158,7 +159,7 @@ func printInboundTriggers(cmd *cobra.Command, triggers []worker.Trigger, declare
 	for _, trigger := range triggers {
 		if trigger.TriggerID == nil {
 			cmd.PrintErrf("Warning: inbound %s has no trigger, so it gets no event. The control plane keeps trying to "+
-				"create it; if it never does, serve or deploy again with a user API key.\n", pyRepr(trigger.InboundID))
+				"create it; if it never does, serve or deploy again with a user API key.\n", pyfmt.Repr(trigger.InboundID))
 			cmd.Printf("  • %s: no trigger\n", trigger.InboundID)
 		} else {
 			cmd.Printf("  • %s: trigger %s\n", trigger.InboundID, *trigger.TriggerID)

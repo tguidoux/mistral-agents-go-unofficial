@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Handles mirror vibe_agents.sdk.client.handles: Session and Turn name a session and one of its turns; binding one
@@ -156,7 +158,7 @@ type Session struct {
 func (s *Session) ID() string { return s.id }
 
 // String names the session.
-func (s *Session) String() string { return fmt.Sprintf("Session(id=%s)", pyRepr(s.id)) }
+func (s *Session) String() string { return fmt.Sprintf("Session(id=%s)", pyfmt.Repr(s.id)) }
 
 // Turn returns the handle of a turn of this session. It sends nothing.
 func (s *Session) Turn(turnID string) *Turn { return &Turn{session: s, id: turnID} }
@@ -425,7 +427,7 @@ func (t *Turn) Started() *bool { return t.started }
 
 // String names the turn.
 func (t *Turn) String() string {
-	return fmt.Sprintf("Turn(session_id=%s, id=%s)", pyRepr(t.session.id), pyRepr(t.id))
+	return fmt.Sprintf("Turn(session_id=%s, id=%s)", pyfmt.Repr(t.session.id), pyfmt.Repr(t.id))
 }
 
 // Get reads the turn's state now: Running, Blocked, or the record of how it ended. It never waits.

@@ -15,6 +15,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Assembly mirrors vibe_agents.sdk.assembly: it turns an authored Agent into what the harness runs. With
@@ -127,7 +128,7 @@ func providerFor(provider string, completion CompletionConfig, model string) (ha
 			MaxTokens: tokens}, nil
 	}
 	return nil, NewUnsupportedAgentFeatureError("completion", fmt.Sprintf("the local runtime has no completion "+
-		"provider of type %s", pyRepr(provider)))
+		"provider of type %s", pyfmt.Repr(provider)))
 }
 
 // assembleConfig builds the configuration of the agent, or of one of its subagents when sub is set.
@@ -400,7 +401,7 @@ func toolFailure(name string, err error, toolErrors ToolErrors) harness.ToolOutc
 	var toolError *ToolError
 	if toolErrors == ToolErrorsRaise && !errors.As(err, &toolError) {
 		return harness.ToolOutcome{IsError: true, FailTurn: true, Error: &harness.ProtocolError{Code: harness.CodeToolRaised,
-			Message: fmt.Sprintf("Tool %s raised %s", pyRepr(name), errorTypeName(err))}}
+			Message: fmt.Sprintf("Tool %s raised %s", pyfmt.Repr(name), errorTypeName(err))}}
 	}
 	result, convErr := FailedToolResult(err, toolErrors)
 	if convErr != nil {

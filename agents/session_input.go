@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // Session inputs mirror vibe_agents.sdk.authoring.session_input: values a session's starter gives, such as the
@@ -47,10 +49,10 @@ func SessionInputValue[T SessionInput](ctx context.Context, consumer string) (T,
 	inputs, _ := ctx.Value(sessionInputsKey{}).(map[string]json.RawMessage)
 	raw, ok := inputs[id]
 	if !ok {
-		return value, NewSdkError(fmt.Sprintf("%s declares Session input %s that was not delivered", consumer, pyRepr(id)))
+		return value, NewSdkError(fmt.Sprintf("%s declares Session input %s that was not delivered", consumer, pyfmt.Repr(id)))
 	}
 	if err := json.Unmarshal(raw, &value); err != nil {
-		return value, NewSdkError(fmt.Sprintf("%s cannot use Session input %s: %v", consumer, pyRepr(id), err))
+		return value, NewSdkError(fmt.Sprintf("%s cannot use Session input %s: %v", consumer, pyfmt.Repr(id), err))
 	}
 	return value, nil
 }

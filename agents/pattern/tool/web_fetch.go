@@ -19,6 +19,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // WebFetchEgressProxyEnv names the egress proxy every web_fetch request goes through.
@@ -244,7 +245,7 @@ func fetchThroughProxy(ctx context.Context, client *http.Client, target string, 
 	if isBinaryMediaType(mediaType) {
 		return fetchedPage{}, failure("Could not fetch %s: its content type %s is not supported. "+
 			"This tool reads only text, such as HTML, JSON or XML. For a PDF or another document, "+
-			"look for an HTML version of it, or use another tool that reads that format.", target, pyRepr(mediaType))
+			"look for an HTML version of it, or use another tool that reads that format.", target, pyfmt.Repr(mediaType))
 	}
 	charset := "utf-8"
 	if params != nil && params["charset"] != "" {
@@ -258,7 +259,7 @@ func fetchThroughProxy(ctx context.Context, client *http.Client, target string, 
 	encoding := strings.ToLower(strings.TrimSpace(response.Header.Get("Content-Encoding")))
 	if encoding != "" && encoding != "identity" && !compressedEncodingSet[encoding] {
 		return fetchedPage{}, failure("Could not fetch %s: the site sent the content encoding %s, "+
-			"which this tool does not read.", target, pyRepr(encoding))
+			"which this tool does not read.", target, pyfmt.Repr(encoding))
 	}
 	body, cut, readErr := readBounded(response.Body, encoding, readLimit)
 	if readErr != nil {
@@ -415,9 +416,4 @@ func decodeUTF32(body []byte, charset string) string {
 		b.WriteRune(value)
 	}
 	return b.String()
-}
-
-// pyRepr is the Python repr of a string, for messages that quote one.
-func pyRepr(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", "\\'") + "'"
 }

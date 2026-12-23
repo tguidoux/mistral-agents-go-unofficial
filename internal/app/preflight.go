@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // The checks a command runs before it starts an agent (Python preflight.py): name each missing requirement as one
@@ -85,7 +87,7 @@ func MCPCredentialIssues(app *AgentApp, env Env) []string {
 			if strings.TrimSpace(env.get(variable)) == "" {
 				issues = append(issues, fmt.Sprintf("MCP server %s reads its auth headers from %s, which is not set %s. "+
 					"Export it in your shell, or put it in .env and run the command with `agents --env-file .env ...`.",
-					pyRepr(server.Name), variable, whereTheAgentRuns(env)))
+					pyfmt.Repr(server.Name), variable, whereTheAgentRuns(env)))
 			}
 		}
 	}

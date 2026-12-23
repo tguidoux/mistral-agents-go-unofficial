@@ -17,6 +17,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/mustunderstand"
 	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // `agents deploy` (Python deploy.py): check the environment and the project, resolve what a deploy sends, then
@@ -276,7 +277,7 @@ func ParseSecretBindings(values []string) ([]agentsclient.SecretBindingInput, er
 			return nil, &DeployError{Message: "--secret-binding must be ENV_VAR=secret:workspace:NAME"}
 		}
 		if problem := agentsclient.EnvVarNameError(envVarName); problem != "" {
-			return nil, &DeployError{Message: fmt.Sprintf("--secret-binding environment variable %s %s.", pyRepr(envVarName), problem)}
+			return nil, &DeployError{Message: fmt.Sprintf("--secret-binding environment variable %s %s.", pyfmt.Repr(envVarName), problem)}
 		}
 		if seen[envVarName] {
 			return nil, &DeployError{Message: fmt.Sprintf("--secret-binding sets %s more than once.", envVarName)}

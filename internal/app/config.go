@@ -11,6 +11,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
 )
 
 // PublicMistralAPI is the root of the public Mistral API (Python SERVERS[SERVER_GLOBAL]).
@@ -207,7 +209,7 @@ func LoadDeploySettings(env Env) (*DeploySettings, error) {
 func positiveFloat(value string) (float64, error) {
 	var number float64
 	if _, err := fmt.Sscanf(value, "%g", &number); err != nil || number <= 0 {
-		return 0, fmt.Errorf("must be greater than 0 (got %s)", pyRepr(value))
+		return 0, fmt.Errorf("must be greater than 0 (got %s)", pyfmt.Repr(value))
 	}
 	return number, nil
 }
@@ -319,7 +321,7 @@ func StrictMode(env Env) (bool, error) {
 		if !isBoolValue(value) {
 			return false, &UnusedEnvironmentError{Message: fmt.Sprintf(
 				"%s=%s is not a boolean. Use 1, true, yes or on to refuse unread variables, or 0, false, no or off "+
-					"to warn about them.", name, pyRepr(raw))}
+					"to warn about them.", name, pyfmt.Repr(raw))}
 		}
 	}
 	return value == "1" || value == "true" || value == "yes" || value == "on", nil
@@ -425,32 +427,4 @@ func parseBool(value string) bool {
 		return true
 	}
 	return false
-}
-
-func pyRepr(s string) string {
-	quote := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
-		quote = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(quote)
-	for _, r := range s {
-		switch r {
-		case '\\':
-			b.WriteString(`\\`)
-		case rune(quote):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(quote)
-	return b.String()
 }
