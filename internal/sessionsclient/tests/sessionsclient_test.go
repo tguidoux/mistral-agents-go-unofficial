@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -209,3 +210,27 @@ func TestListSessionsSendsScopeParameters(t *testing.T) {
 }
 
 func strp(s string) *string { return &s }
+
+func TestStreamSessionEventsEndsAStreamSilentForTheIdleTimeout(t *testing.T) {
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request, rec recorded) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		for range 6 {
+			io.WriteString(w, ": heartbeat\n\n")
+			w.(http.Flusher).Flush()
+			time.Sleep(30 * time.Millisecond)
+		}
+		<-r.Context().Done()
+	})
+	client, _ := sessionsclient.New(f.URL, "key", nil)
+	client.SetStreamIdleTimeout(100 * time.Millisecond)
+	activity := 0
+	next, closeStream, err := client.StreamSessionEvents(context.Background(), "s1", "", nil, func() { activity++ })
+	require.NoError(t, err)
+	defer closeStream()
+	_, _, err = next()
+	var timeout *vibehttp.TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	// The heartbeats kept the stream open until the server went silent.
+	assert.Equal(t, 12, activity)
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
@@ -310,58 +311,155 @@ func (t *Transport) reconnectBudgetSeconds() float64 {
 // watchStream follows the event stream after cursor until a frame the reader was not given arrives, the
 // session ends, or ctx is done. It returns the lost-stream error when reconnecting fails within the budget.
 func (t *Transport) watchStream(ctx context.Context, sessionID, cursor string) error {
-	budget := time.Duration(t.reconnectBudgetSeconds() * float64(time.Second))
-	delay := time.Duration(streamReconnectInitialSeconds * float64(time.Second))
-	var lostSince *time.Time
-	var lastErr error
+	budget := newLostStreamBudget(sessionID, time.Duration(t.reconnectBudgetSeconds()*float64(time.Second)))
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
 		}
-		lost := lostSince != nil
-		attemptCtx := ctx
-		cancel := func() {}
-		if lost {
-			attemptCtx, cancel = context.WithDeadline(ctx, lostSince.Add(budget))
-		}
-		err := t.followStream(attemptCtx, sessionID, cursor)
+		attemptCtx, stop := budget.startAttempt(ctx)
+		err := t.followStream(attemptCtx, sessionID, cursor, budget.streamOpened, budget.streamActive)
+		expired := budget.attemptExpired()
+		stop()
 		if err == nil {
-			cancel()
 			return nil
 		}
-		cancel()
-		if attemptCtx.Err() != nil && ctx.Err() == nil && !lost {
-			// The caller's context ended the attempt: nothing to report.
+		if ctx.Err() != nil {
 			return nil
 		}
-		if !isTransientReadFailure(err) && attemptCtx.Err() == nil {
+		if !expired && !isTransientReadFailure(err) {
 			return publicError(err)
 		}
-		if attemptCtx.Err() != nil && ctx.Err() != nil {
-			return nil
+		if expired {
+			// An attempt hung until the budget ran out, such as a connect that never answers.
+			return budget.lostError(err)
 		}
-		now := time.Now()
-		if lostSince == nil {
-			lostSince = &now
-		}
-		lastErr = err
-		remaining := lostSince.Add(budget).Sub(now)
+		remaining := budget.recordFailure(err)
 		if remaining <= 0 {
-			return agents.NewRemoteStreamLostError(sessionID, nil, fmt.Sprintf(
-				"reconnecting failed for %.0f seconds, last error: %v", now.Sub(*lostSince).Seconds(), lastErr))
+			return budget.lostError(err)
 		}
-		if err := sleepContext(ctx, min(delay, remaining)); err != nil {
+		if err := budget.waitBeforeRetry(ctx, remaining); err != nil {
 			return nil
 		}
-		delay = min(time.Duration(delay.Seconds()*2*float64(time.Second)),
-			time.Duration(streamReconnectMaxSeconds*float64(time.Second)))
 	}
+}
+
+// streamStableOpen is how long a reopened stream that sent something must stay open to count as reconnected
+// (Python _STREAM_STABLE_OPEN_SECONDS).
+const streamStableOpen = 10 * time.Second
+
+// lostStreamBudget is the time limit for getting a dropped event stream back (Python _LostStreamBudget). It
+// starts at the first failed read, and ends when a frame arrives, or when a reopened stream sends something and
+// stays open for streamStableOpen. While it runs, each attempt is bounded by what is left of it until the
+// server accepts the stream; an accepted stream is bounded by the stream's idle timeout instead.
+type lostStreamBudget struct {
+	sessionID string
+	budget    time.Duration
+	delay     time.Duration
+
+	mu        sync.Mutex
+	lostSince *time.Time
+	openedAt  *time.Time
+	active    bool
+	lastErr   error
+	timer     *time.Timer
+	expired   bool
+}
+
+func newLostStreamBudget(sessionID string, budget time.Duration) *lostStreamBudget {
+	return &lostStreamBudget{sessionID: sessionID, budget: budget, delay: streamReconnectInitial}
+}
+
+// startAttempt is the context of the next connection attempt: unbounded while no stream is lost, else bounded
+// by the rest of the budget until the server accepts the stream.
+func (b *lostStreamBudget) startAttempt(ctx context.Context) (context.Context, func()) {
+	attemptCtx, cancel := context.WithCancel(ctx)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.openedAt, b.active, b.expired = nil, false, false
+	if b.lostSince != nil {
+		b.timer = time.AfterFunc(time.Until(b.lostSince.Add(b.budget)), func() {
+			b.mu.Lock()
+			b.expired = true
+			b.mu.Unlock()
+			cancel()
+		})
+	}
+	return attemptCtx, func() {
+		b.mu.Lock()
+		if b.timer != nil {
+			b.timer.Stop()
+			b.timer = nil
+		}
+		b.mu.Unlock()
+		cancel()
+	}
+}
+
+// streamOpened records that the server accepted a stream: an open stream is not bounded by the budget.
+func (b *lostStreamBudget) streamOpened() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now()
+	b.openedAt = &now
+	if b.timer != nil {
+		b.timer.Stop()
+	}
+}
+
+// streamActive records that the open stream sent a line, a heartbeat or a frame.
+func (b *lostStreamBudget) streamActive() {
+	b.mu.Lock()
+	b.active = true
+	b.mu.Unlock()
+}
+
+func (b *lostStreamBudget) attemptExpired() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.expired
+}
+
+// recordFailure records a failed read and returns what is left of the budget.
+func (b *lostStreamBudget) recordFailure(err error) time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now()
+	if b.active && b.openedAt != nil && now.Sub(*b.openedAt) >= streamStableOpen {
+		// The stream that just dropped was a working one: this is a new outage.
+		b.lostSince, b.delay = nil, streamReconnectInitial
+	}
+	if b.lostSince == nil {
+		b.lostSince = &now
+	}
+	b.lastErr = err
+	return b.lostSince.Add(b.budget).Sub(now)
+}
+
+func (b *lostStreamBudget) waitBeforeRetry(ctx context.Context, remaining time.Duration) error {
+	err := sleepContext(ctx, min(b.delay, remaining))
+	b.delay = min(b.delay*2, streamReconnectMax)
+	return err
+}
+
+func (b *lostStreamBudget) lostError(err error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	elapsed := time.Duration(0)
+	if b.lostSince != nil {
+		elapsed = time.Since(*b.lostSince)
+	}
+	last := b.lastErr
+	if last == nil {
+		last = err
+	}
+	return agents.NewRemoteStreamLostError(b.sessionID, nil, fmt.Sprintf(
+		"reconnecting failed for %.0f seconds, last error: %v", elapsed.Seconds(), last))
 }
 
 // followStream opens the event stream after cursor and returns nil at the first frame the reader was not
 // given, when the session ended, or when the stream ended cleanly.
-func (t *Transport) followStream(ctx context.Context, sessionID, cursor string) error {
-	next, closeStream, err := t.sessions.StreamSessionEvents(ctx, sessionID, cursor, nil, nil)
+func (t *Transport) followStream(ctx context.Context, sessionID, cursor string, onOpen, onActivity func()) error {
+	next, closeStream, err := t.sessions.StreamSessionEvents(ctx, sessionID, cursor, onOpen, onActivity)
 	if err != nil {
 		return err
 	}
@@ -369,6 +467,10 @@ func (t *Transport) followStream(ctx context.Context, sessionID, cursor string) 
 	for {
 		frame, ok, err := next()
 		if err != nil {
+			var timeout *vibehttp.TimeoutError
+			if errors.As(err, &timeout) {
+				return timeout
+			}
 			return &vibehttp.TransportError{Err: err}
 		}
 		if !ok {

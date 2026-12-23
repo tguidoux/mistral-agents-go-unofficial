@@ -838,3 +838,70 @@ func TestWatchRaisesStreamLostWhenReconnectingFails(t *testing.T) {
 	assert.Equal(t, sessionID, lost.SessionID)
 	assert.ErrorIs(t, err, agents.ErrObservationLost)
 }
+
+// A reopened stream that stays quiet, sending only heartbeats, is a working stream: the reconnect budget
+// does not bound it (Python _LostStreamBudget.stream_opened).
+func TestWatchKeepsAQuietReopenedStreamPastTheBudget(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	transport.SetStreamIdleTimeout(150 * time.Millisecond)
+	// Longer than the first reconnect delay (0.5 s), shorter than the reopened stream's quiet time.
+	transport.SetReconnectBudget(700 * time.Millisecond)
+	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
+	require.NoError(t, err)
+	// The first stream open is refused; the reopened one only sends heartbeats for longer than the budget.
+	refused := false
+	f.on("GET /sessions/"+sessionID+"/events", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		if refused {
+			return false
+		}
+		refused = true
+		answer(w, 503, map[string]any{"detail": "unavailable"})
+		return true
+	})
+	live := f.openStream(sessionID)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	changed, err := transport.Watch(ctx, sessionID)
+	require.NoError(t, err)
+	go func() {
+		for range 40 {
+			live <- ": heartbeat\n\n"
+			time.Sleep(40 * time.Millisecond)
+		}
+		f.addEvent(sessionID, turnEvent("turn_started", "t1", "running", nil))
+		live <- "data: {\"sequence\":\"seq-1\",\"event\":{\"type\":\"event\",\"payload\":{\"type\":\"turn_started\"}}}\n\n"
+	}()
+	select {
+	case <-changed:
+	case <-ctx.Done():
+		t.Fatal("Watch did not close on the frame")
+	}
+	_, err = transport.Watch(ctx, sessionID)
+	require.NoError(t, err, "a quiet reopened stream is not a lost stream")
+}
+
+// A stream whose server goes silent, heartbeats included, is dropped after the idle timeout and reconnected.
+func TestWatchReconnectsAStreamSilentForTheIdleTimeout(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	transport.SetStreamIdleTimeout(100 * time.Millisecond)
+	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
+	require.NoError(t, err)
+	silent := f.openStream(sessionID)
+	defer close(silent)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	changed, err := transport.Watch(ctx, sessionID)
+	require.NoError(t, err)
+	f.waitOpened(t)
+	// A frame the silent stream never sends: the reopened stream replays it.
+	f.addEvent(sessionID, turnEvent("turn_started", "t1", "running", nil))
+	select {
+	case <-changed:
+	case <-ctx.Done():
+		t.Fatal("Watch did not reconnect the silent stream")
+	}
+}
