@@ -7,6 +7,15 @@ The upstream changelog of each version applies; this file lists the Go-specific 
 
 ### Added
 
+- The durable worker (`internal/app/worker`, `internal/sessionworkflow`): the Temporal Session Workflow and its
+  activities, with the send message, start turn, steer, interrupt, cancel, callback answer, instructions and
+  subagent commands as Updates and the `submit_command` signal; the Session limit clock (lifetime, idle and the
+  sandbox idle release), Continue-As-New that carries the conversation, the start input read and refused with its
+  failure code, a revived Session's stored conversation, the Session control plane, the inbound and outbound seam
+  for channels, and `worker.Run(ctx, opts)` for the CLI's `run-worker` and `run-shared-worker`.
+- The datalake telemetry (`internal/transport/telemetry`): the `agents.*` events, the OTLP log exporter over HTTP
+  or `track=true` log lines, the `/v1/datalake/events` poster, the bounded usage queue, and the Studio GenAI tracer.
+
 - First Go release, mirroring `mistralai-agents` 1.2.1: agents, tools, hooks, subagents, connectors, skills,
   sandboxes, sessions (local and remote), channels, the Temporal worker and the `agents` CLI.
 - Authoring layer of package `agents`: `agents.New` and its options, tools (`NewTool`, `NewClientTool`, JSON Schema
@@ -63,5 +72,9 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   `search_tool_functions` has no `all_connector_capabilities` mode (connectors do not run locally).
 - MCP servers, connectors, skills and sign-ins from sources are declared but not run locally.
 - The socket transport calls the app server's procedures and maps its errors, but does not yet adapt the harness
-  wire models (camelCase by alias) to the `agents.Transport` seam; the datalake telemetry and the GenAI tracing of
-  the worker are not ported.
+  wire models (camelCase by alias) to the `agents.Transport` seam.
+- The worker does not run the mailbox workflow of a listened agent (`listen_mailbox`), nor the completion gateway
+  identity, the worker-owned sandbox lifecycle or the runtime metrics of the Python worker. Its channel seam
+  (`worker.InboundRouter`, `worker.OutboundSink`) waits for the channels package's adapter. The OTLP gRPC exporters
+  are not shipped: with `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, datalake events stay log lines, as Python's do
+  without their exporter.
