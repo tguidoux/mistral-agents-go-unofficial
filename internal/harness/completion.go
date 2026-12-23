@@ -40,6 +40,9 @@ type ModelToolCall struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
+	// ProviderID is the id the model gave the call, which the provider sends back; ID is then the harness's own
+	// (Python keeps the provider's id in the call's _meta).
+	ProviderID string `json:"-"`
 }
 
 // Message is one message of a completion request (Python CompletionMessage).

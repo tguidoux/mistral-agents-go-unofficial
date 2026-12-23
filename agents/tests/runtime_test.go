@@ -402,12 +402,23 @@ func TestToolErrors(t *testing.T) {
 
 	agent, _ = scripted(t, newAgent(t, agents.WithTools(failing), agents.WithToolErrors(agents.ToolErrorsRaise)),
 		script.Call("flaky", map[string]any{"city": "x"}))
-	state, err := agent.Run(ctx, agents.UserText("Go"))
+	var results []agents.ToolResultEntry
+	state, err := agent.Run(ctx, agents.UserText("Go"), agents.OnEvent(func(ctx context.Context, event agents.Event) error {
+		if done, ok := event.(agents.EntryCompleted); ok {
+			if result, ok := done.Entry.(agents.ToolResultEntry); ok {
+				results = append(results, result)
+			}
+		}
+		return nil
+	}))
 	require.NoError(t, err)
 	failed, ok := state.(agents.Failed)
 	require.True(t, ok, "%T", state)
 	assert.Equal(t, "tool_raised", *failed.Error.Code)
 	assert.Equal(t, "Tool 'flaky' raised errorString", failed.Error.Message)
+	// Python's result of the call that failed the turn carries the failure's message.
+	require.Len(t, results, 1)
+	assert.Equal(t, "Tool 'flaky' raised errorString", results[0].Content.Text())
 }
 
 func TestMaxIterations(t *testing.T) {
@@ -901,4 +912,98 @@ func TestACorruptJournalIsAnAgentsError(t *testing.T) {
 	_, err = base.OnRuntime(newRuntime(t, agents.LocalRuntimeOptions{JournalDir: dir})).GetSession(ctx, sessionID)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, agents.ErrAgents, "%T: %v", err, err)
+}
+
+// The agents.* functions answer as Python's do: spawn, send_message and interrupt {"type":"success"}, list each
+// child's name, config, status and pending turn; a child stopped at its iteration limit reports it.
+func TestSubagentFunctionResults(t *testing.T) {
+	researcher, err := agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+		agents.SubagentOptions{MaxIterations: agents.Int(1)})
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher)),
+		script.RunTypescript("async function main() {\n  const a = await tools.agents.spawn({name: 'r1', message: 'Find X', "+
+			"config_name: 'researcher'});\n  const c = await tools.agents.list_configs({});\n  return {a, c};\n}"),
+		script.RunTypescript("async function main() { return 1; }"),
+		script.Call("wait", map[string]any{"timeout_ms": 5000}),
+		script.Reply("Done."))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	assert.Equal(t, "Done.", text(completed(t, state)))
+	var program, result string
+	for i := range model.Used() {
+		for _, line := range model.Transcript(i) {
+			if strings.HasPrefix(line, "tool: {\"type\":\"code_result\"") && program == "" {
+				program = line
+			}
+			if strings.HasPrefix(line, "user: Agent result from /root/r1:") {
+				result = line
+			}
+		}
+	}
+	assert.Contains(t, program, `"a":{"type":"success"}`)
+	assert.Contains(t, program, `"c":{"configs":[{"description":"Finds facts.","name":"researcher"}]}`)
+	assert.Equal(t, "user: Agent result from /root/r1:\n\nStatus: stopped, iteration limit reached before the agent "+
+		"finished\nTo let it continue with its history, send a message to /root/r1.", result)
+}
+
+// A child inherits the tree's subagents, as in Python: it may start the named configurations and generic children
+// until the tree's maximum depth, where an agent keeps send_message alone.
+func TestSubagentChildrenInheritTheTreeAgents(t *testing.T) {
+	researcher, err := agents.NewSubagent("researcher", "Finds facts.", "Research the question.", agents.SubagentOptions{})
+	require.NoError(t, err)
+	// The steps play in order: the root's model waits for its children's turns to end before its second call.
+	var rootID atomic.Value
+	rootID.Store("")
+	childrenDone := make(chan struct{}, 2)
+	var rootCalls atomic.Int32
+	order := &agents.Hook{
+		PreLlmCall: func(ctx context.Context, hc *agents.HookCallbackContext, call agents.PreLlmCall) (agents.HookResult, error) {
+			if hc.Session().ID == rootID.Load() && rootCalls.Add(1) == 2 {
+				for range 2 {
+					select {
+					case <-childrenDone:
+					case <-time.After(5 * time.Second):
+						return nil, errors.New("a child did not end its turn")
+					}
+				}
+			}
+			return nil, nil
+		},
+		PostAgentTurn: func(ctx context.Context, hc *agents.HookCallbackContext, turn agents.PostAgentTurn) (agents.HookResult, error) {
+			if hc.Session().ID != rootID.Load() {
+				childrenDone <- struct{}{}
+			}
+			return nil, nil
+		},
+	}
+	agent, model := scripted(t, newAgent(t, agents.WithSubagents(researcher), agents.WithHooks(order)),
+		script.RunTypescript("async function main() { return await tools.agents.spawn({name: 'r1', message: 'Find X', "+
+			"config_name: 'researcher'}); }"),
+		script.RunTypescript("async function main() { return await tools.agents.spawn({name: 'g', message: 'Dig', "+
+			"instructions: 'Dig.'}); }"),
+		script.Reply("deep"),
+		script.Reply("found"),
+		script.Reply("Done."))
+	session, err := agent.StartSession(ctx)
+	require.NoError(t, err)
+	rootID.Store(session.ID())
+	_, _, err = session.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	// The child's first call, and the grandchild's, at depth 2: it has the messaging section alone.
+	first := func(identity string) int {
+		for i := range model.Used() {
+			if transcript := model.Transcript(i); len(transcript) == 2 && strings.Contains(transcript[1], identity) {
+				return i
+			}
+		}
+		t.Fatalf("no first call of %s", identity)
+		return -1
+	}
+	childCall, grandchildCall := first("identity is /root/r1 that"), first("identity is /root/r1/g that")
+	child, grandchild := model.Transcript(childCall)[0], model.Transcript(grandchildCall)[0]
+	assert.Contains(t, child, "## Use-case instructions\n\nResearch the question.")
+	assert.Contains(t, child, "- `researcher`: Finds facts.")
+	assert.Contains(t, grandchild, "## Agents\n\nUse the available functions in `tools.agents` through `run_typescript`.")
+	assert.NotContains(t, grandchild, "researcher`: Finds facts.")
+	assert.Equal(t, []string{"search_tool_functions", "run_typescript", "wait"}, model.ToolNames(grandchildCall))
 }

@@ -158,8 +158,27 @@ func (s *session) openEntry(entry Entry, hidden bool) int {
 // nothing.
 func (s *session) completeEntry(i int, entry Entry, hidden bool) {
 	s.entries[i] = entry
+	if entry.Type == EntryToolCall {
+		s.dropArgumentDeltas(entry)
+	}
 	if !hidden {
 		s.emit(entry.TurnID, EventEntryCompleted, map[string]any{"entry": entry})
+	}
+}
+
+// dropArgumentDeltas drops the arguments deltas of a completed call entry from the events a later read gets.
+func (s *session) dropArgumentDeltas(entry Entry) {
+	var from int64
+	if entry.TurnID != nil {
+		if t := s.turnByID(*entry.TurnID); t != nil {
+			from = t.startSeq
+		}
+	}
+	for i := len(s.events) - 1; i >= 0 && s.events[i].Seq > from; i-- {
+		event := &s.events[i]
+		if event.Type == EventToolCallArgumentsDelta && event.Fields["entry_id"] == entry.ID {
+			event.droppedBefore = max(from, 1)
+		}
 	}
 }
 

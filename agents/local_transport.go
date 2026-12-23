@@ -95,7 +95,7 @@ func outputType(schema json.RawMessage) *harness.OutputType {
 	if len(schema) == 0 {
 		return nil
 	}
-	return &harness.OutputType{Name: "output", Schema: schema}
+	return &harness.OutputType{Name: outputTypeName(schema), Schema: schema}
 }
 
 // importEntry turns an imported history entry into a harness entry.

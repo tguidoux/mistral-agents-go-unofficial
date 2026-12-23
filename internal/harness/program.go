@@ -160,7 +160,7 @@ func (l *loop) searchable() bool {
 			return true
 		}
 	}
-	return l.subagentsOffered()
+	return l.agentsEnabled()
 }
 
 // programmaticTools are the tools a program reaches as tools.<group>.<function>: the agent's programmatic tools,
@@ -172,7 +172,7 @@ func (l *loop) programmaticTools() []*ToolSpec {
 			tools = append(tools, tool)
 		}
 	}
-	if l.config.Programmatic && l.subagentsOffered() {
+	if l.config.Programmatic && l.agentsEnabled() {
 		tools = append(tools, l.subagentFunctions()...)
 	}
 	return tools
@@ -296,7 +296,8 @@ func (l *loop) searchToolFunctions(_ context.Context, call ToolInvocation) ToolO
 		if len(missing) > 0 {
 			return ErrorOutcome(CodeInvalidToolCall, "# Missing Exact Names\n\n"+strings.Join(missing, ", "))
 		}
-		return jsonOutcome(map[string]any{"functions": functions})
+		encoded, _ := json.Marshal(map[string]any{"functions": functions})
+		return ToolOutcome{Content: TextContent(string(encoded)), StructuredContent: encoded}
 	}
 	return ErrorOutcome(CodeInvalidToolCall, "mode must be 'best_match' or 'details'")
 }

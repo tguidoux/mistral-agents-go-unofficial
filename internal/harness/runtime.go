@@ -782,7 +782,13 @@ func (rt *Runtime) Events(sessionID string, after int64, cfg *AgentConfig) ([]Ev
 	if start < 0 {
 		start = 0
 	}
-	out := slices.Clone(s.events[start:])
+	out := make([]Event, 0, len(s.events)-start)
+	for _, event := range s.events[start:] {
+		if event.droppedBefore > 0 && after < event.droppedBefore {
+			continue
+		}
+		out = append(out, event)
+	}
 	return out, s.status == SessionTerminated && s.activeTurn == nil, rt.changed, nil
 }
 

@@ -2,9 +2,11 @@ package harness
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"sync"
 	"time"
@@ -382,6 +384,7 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 	reply := builder.build()
 	l.lock()
 	defer l.unlock()
+	l.nameToolCalls(request.ActionID, reply.ToolCalls)
 	if reply.Usage != nil {
 		l.session.lastInput = reply.Usage.InputTokens + reply.Usage.OutputTokens
 	}
@@ -396,6 +399,51 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 		l.session.emit(turnID, EventEntryCompleted, map[string]any{"entry": entry})
 	}
 	return reply, shown, nil
+}
+
+// nameToolCalls gives the calls of a reply the harness's ids (Python model_tool_call_id): 9 characters drawn from
+// the SHA-256 of the model call's action id and the call's index, unique in the session's history. The model's own
+// id stays the call's ProviderID. The caller holds the lock.
+func (l *loop) nameToolCalls(actionID string, calls []ModelToolCall) {
+	taken := map[string]bool{}
+	for _, entry := range l.session.entries {
+		if entry.Type == EntryToolCall || entry.Type == EntryToolResult {
+			taken[entry.ToolCallID] = true
+		}
+	}
+	for i := range calls {
+		calls[i].ProviderID = calls[i].ID
+		calls[i].ID = ModelToolCallID(actionID, i, taken)
+		taken[calls[i].ID] = true
+	}
+}
+
+const (
+	toolCallIDAlphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	toolCallIDLength   = 9
+)
+
+// ModelToolCallID is Python model_tool_call_id: the first id of the seeds action\x00index, then
+// action\x00index\x00attempt, that taken does not hold.
+func ModelToolCallID(actionID string, index int, taken map[string]bool) string {
+	for attempt := 0; ; attempt++ {
+		seed := fmt.Sprintf("%s\x00%d", actionID, index)
+		if attempt > 0 {
+			seed += fmt.Sprintf("\x00%d", attempt)
+		}
+		sum := sha256.Sum256([]byte(seed))
+		value := new(big.Int).SetBytes(sum[:])
+		base := big.NewInt(int64(len(toolCallIDAlphabet)))
+		digit := new(big.Int)
+		id := make([]byte, toolCallIDLength)
+		for i := range id {
+			value.DivMod(value, base, digit)
+			id[i] = toolCallIDAlphabet[digit.Int64()]
+		}
+		if !taken[string(id)] {
+			return string(id)
+		}
+	}
 }
 
 // modelCallStatus is how a model attempt ended (Python _status of ModelAttemptFinished).
@@ -522,15 +570,19 @@ func (l *loop) view(end, placeholders int) []Message {
 			if pending == nil {
 				pending = &Message{Role: RoleAssistant}
 			}
-			pending.ToolCalls = append(pending.ToolCalls, ModelToolCall{ID: entry.ToolCallID,
+			pending.ToolCalls = append(pending.ToolCalls, ModelToolCall{ID: entry.wireCallID(),
 				Name: l.modelName(stringValue(entry.Name)), Arguments: string(rawOrEmptyObject(entry.Arguments))})
 		case EntryToolResult:
 			flush()
 			content := entry.Content
+			if len(content) == 0 && len(entry.StructuredContent) > 0 {
+				// A result with only structured content reads as its JSON (Python).
+				content = TextContent(CanonicalJSON(entry.StructuredContent))
+			}
 			if placeholders >= 0 && i >= placeholders {
 				content = TextContent(compactionToolResultPlaceholder)
 			}
-			messages = append(messages, Message{Role: RoleTool, ToolCallID: entry.ToolCallID,
+			messages = append(messages, Message{Role: RoleTool, ToolCallID: entry.wireCallID(),
 				Name: l.modelName(stringValue(entry.Name)), Content: content})
 		}
 	}
@@ -600,7 +652,7 @@ func (l *loop) tools() []*ToolSpec {
 		tools = append(tools, tool)
 	}
 	tools = append(tools, l.programToolSpecs()...)
-	if l.subagentsOffered() {
+	if l.agentsEnabled() {
 		tools = append(tools, l.waitTool())
 	}
 	return tools
@@ -617,8 +669,15 @@ func (l *loop) directTools() []*ToolSpec {
 	return tools
 }
 
+// agentsEnabled reports whether the session's tree has subagents: the agents.* functions and wait are offered.
+func (l *loop) agentsEnabled() bool {
+	return l.config.SubagentsEnabled && (len(l.config.Subagents) > 0 || l.config.GenericSubagents)
+}
+
+// subagentsOffered reports whether the session may start children: subagents are on and it is above the tree's
+// maximum depth (Python: a session at that depth keeps only send_message).
 func (l *loop) subagentsOffered() bool {
-	if !l.config.SubagentsEnabled || (len(l.config.Subagents) == 0 && !l.config.GenericSubagents) {
+	if !l.agentsEnabled() {
 		return false
 	}
 	maxDepth := l.config.SubagentPolicy.MaxDepth
@@ -688,7 +747,8 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		p.toolID, p.arguments, p.outcome = l.checkCall(p.tool, call.Name, arguments)
 		l.lock()
 		name := p.toolID
-		entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: call.ID, Name: &name}
+		entry := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolCall, ToolCallID: call.ID, Name: &name,
+			ProviderCallID: call.ProviderID}
 		index := l.session.openEntry(entry, false)
 		l.session.emit(l.turn.idPtr(), EventToolCallArgumentsDelta, map[string]any{"entry_id": entry.ID,
 			"json": call.Arguments})
@@ -715,7 +775,7 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		entry.Arguments = p.arguments
 		l.session.completeEntry(index, entry, false)
 		result := Entry{ID: l.runtime.idFunc(), TurnID: l.turn.idPtr(), Type: EntryToolResult, ToolCallID: call.ID,
-			Name: &name, Content: Content{}}
+			Name: &name, Content: Content{}, ProviderCallID: call.ProviderID}
 		if p.outcome != nil {
 			result = resultEntry(result, *p.outcome)
 		}

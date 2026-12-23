@@ -24,7 +24,7 @@ const maxWaitMillis = 3_600_000
 
 // subagentFunctions are the agents.* functions a program reaches as tools.agents.<function> (Python harness
 // features::subagents::tools): spawn, send_message, interrupt, list, and list_configs when named configurations
-// exist.
+// exist; a session at the tree's maximum depth has send_message alone.
 func (l *loop) subagentFunctions() []*ToolSpec {
 	object := func(properties string, required ...string) json.RawMessage {
 		req, _ := json.Marshal(required)
@@ -33,6 +33,13 @@ func (l *loop) subagentFunctions() []*ToolSpec {
 		}
 		return json.RawMessage(`{"type":"object","properties":{` + properties + `},"required":` + string(req) +
 			`,"additionalProperties":false}`)
+	}
+	send := &ToolSpec{ID: subagentSendID, ModelName: "send_message", Kind: "builtin", Description: subagentSendDescription,
+		ProgrammaticOnly: true,
+		InputSchema:      object(`"agent_path":{"type":"string"},"message":{"type":"string"}`, "agent_path", "message"),
+		Run:              l.sendToChild}
+	if !l.subagentsOffered() {
+		return []*ToolSpec{send}
 	}
 	tools := []*ToolSpec{
 		{ID: subagentSpawnID, ModelName: "spawn", Kind: "builtin", Description: subagentSpawnDescription,
@@ -43,10 +50,7 @@ func (l *loop) subagentFunctions() []*ToolSpec {
 				`"instructions":{"type":"string","description":"Instructions for a child without config_name."}`,
 				"name", "message"),
 			Run: l.spawn},
-		{ID: subagentSendID, ModelName: "send_message", Kind: "builtin", Description: subagentSendDescription,
-			ProgrammaticOnly: true,
-			InputSchema:      object(`"agent_path":{"type":"string"},"message":{"type":"string"}`, "agent_path", "message"),
-			Run:              l.sendToChild},
+		send,
 		{ID: subagentInterruptID, ModelName: "interrupt", Kind: "builtin", ProgrammaticOnly: true,
 			Description: subagentInterruptDescription, InputSchema: object(`"agent_path":{"type":"string"}`, "agent_path"),
 			Run: l.interruptChild},
@@ -67,10 +71,15 @@ func (l *loop) waitTool() *ToolSpec {
 		InputSchema: json.RawMessage(waitSchema), Run: l.waitForInput}
 }
 
+// jsonOutcome is the result of an agents.* function or of wait: structured content only, which the model reads as
+// its JSON (Python).
 func jsonOutcome(value any) ToolOutcome {
 	encoded, _ := json.Marshal(value)
-	return ToolOutcome{Content: TextContent(string(encoded)), StructuredContent: encoded}
+	return ToolOutcome{Content: Content{}, StructuredContent: encoded}
 }
+
+// subagentSuccess is the result of agents.spawn, send_message and interrupt (Python {"type": "success"}).
+var subagentSuccess = map[string]any{"type": "success"}
 
 func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 	var input struct {
@@ -135,7 +144,7 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 		fill(subagentCurrentTask, map[string]string{"recipient_agent_path": child.path, "sender_agent_path": l.session.path}),
 		input.Message}, "\n")
 	rt.startTurn(child, TextContent(message), nil, "user", nil, "")
-	return jsonOutcome(map[string]any{"agent_path": child.path, "session_id": child.id, "status": "running"})
+	return jsonOutcome(subagentSuccess)
 }
 
 // resolveChild finds a direct child by its name or absolute path; the caller holds the lock.
@@ -166,13 +175,13 @@ func (l *loop) sendToChild(ctx context.Context, call ToolInvocation) ToolOutcome
 		input.Message
 	if t := child.activeTurn; t != nil {
 		child.steerTurn(t, TextContent(text))
-		return jsonOutcome(map[string]any{"agent_path": child.path, "status": "delivered"})
+		return jsonOutcome(subagentSuccess)
 	}
 	if child.status == SessionTerminated {
 		return ErrorOutcome(CodeSubagentNotFound, fmt.Sprintf("The agent at %q has ended", input.AgentPath))
 	}
 	rt.startTurn(child, TextContent(text), nil, "user", nil, "")
-	return jsonOutcome(map[string]any{"agent_path": child.path, "status": "started"})
+	return jsonOutcome(subagentSuccess)
 }
 
 func (l *loop) interruptChild(ctx context.Context, call ToolInvocation) ToolOutcome {
@@ -192,24 +201,31 @@ func (l *loop) interruptChild(ctx context.Context, call ToolInvocation) ToolOutc
 	t := child.activeTurn
 	if t == nil {
 		rt.mu.Unlock()
-		return jsonOutcome(map[string]any{"agent_path": child.path, "status": "idle"})
+		return ErrorOutcome(CodeSubagentNotRunning, "The child has no active Turn to interrupt")
 	}
 	t.cancel(errInterrupted)
 	rt.mu.Unlock()
 	<-t.done
-	return jsonOutcome(map[string]any{"agent_path": child.path, "status": "interrupted"})
+	return jsonOutcome(subagentSuccess)
 }
 
 func (l *loop) listChildren(ctx context.Context, call ToolInvocation) ToolOutcome {
 	l.runtime.mu.Lock()
 	defer l.runtime.mu.Unlock()
+	// Python: each child's name, its config's name (null for a generic child), its status and whether a turn of
+	// it runs or waits to.
 	children := []map[string]any{}
 	for _, child := range l.session.children {
-		status := "idle"
+		status, pending := "idle", false
 		if child.activeTurn != nil {
-			status = "running"
+			status, pending = "running", true
 		}
-		children = append(children, map[string]any{"agent_path": child.path, "status": status})
+		var configName any
+		if child.configName != "" {
+			configName = child.configName
+		}
+		children = append(children, map[string]any{"name": child.name, "config_name": configName, "status": status,
+			"pending_turn": pending})
 	}
 	return jsonOutcome(map[string]any{"agents": children})
 }
@@ -260,15 +276,9 @@ func (l *loop) waitForInput(ctx context.Context, call ToolInvocation) ToolOutcom
 func (s *session) childResult(child *session, t *turn) {
 	entries := child.visibleEntries(t.id)
 	text, _ := TurnText(t.term, entries)
-	status := "Status: completed\nOutput: " + text
-	switch t.term.Outcome {
-	case OutcomeCancelled:
-		status = "Status: cancelled"
-	case OutcomeFailed:
-		status = "Status: failed\nDetails: " + t.term.Error.Message
-	}
 	s.childResults[child.path] = text
-	note := fill(subagentHeader, map[string]string{"kind": "result", "sender_agent_path": child.path}) + "\n" + status
+	note := fill(subagentHeader, map[string]string{"kind": "result", "sender_agent_path": child.path}) + "\n" +
+		childStatus(child, t.term, text)
 	if active := s.activeTurn; active != nil && !active.ending {
 		s.addEntry(Entry{ID: s.rt.idFunc(), TurnID: active.idPtr(), Type: EntryMessage, Role: RoleContext,
 			Kind: resultKind, Content: TextContent(note)}, false)
@@ -285,4 +295,44 @@ func (s *session) dropNotification(path string) {
 
 func (s *session) childResultPending(parent *session) bool {
 	return slices.ContainsFunc(parent.notifications, func(note notification) bool { return note.path == s.path })
+}
+
+// The stopped reasons of a child's result (harness native strings).
+var stoppedReasons = map[string]string{
+	StopIterationLimit:      "iteration limit reached before the agent finished",
+	StopOutputLimit:         "output limit reached before the agent finished its reply",
+	StopRepeatedToolFailure: "the same tool call failed repeatedly before the agent finished",
+}
+
+// childStatus is the body of a child's result note (Python agent result messages): completed with its output,
+// stopped early, failed with its error, or cancelled with its reason.
+func childStatus(child *session, term *Termination, text string) string {
+	again := "To let it continue with its history, send a message to " + child.path + "."
+	switch term.Outcome {
+	case OutcomeCancelled:
+		reason := msgInterruptRequested
+		if term.Cause != nil && *term.Cause != CauseInterrupted {
+			reason = *term.Cause
+		}
+		return "Status: cancelled\nReason: " + reason + "\n" + again
+	case OutcomeFailed:
+		status := "Status: failed"
+		if term.Error != nil {
+			status += "\nError: " + term.Error.Message + "\nCode: " + term.Error.Code
+			if len(term.Error.Details) > 0 && string(term.Error.Details) != "null" {
+				status += "\nDetails: " + CanonicalJSON(term.Error.Details)
+			}
+		}
+		return status
+	}
+	if term.StopReason != nil {
+		if reason, ok := stoppedReasons[*term.StopReason]; ok {
+			status := "Status: stopped, " + reason
+			if text != "" {
+				status += "\nPartial output: " + text
+			}
+			return status + "\n" + again
+		}
+	}
+	return "Status: completed\nOutput: " + text
 }

@@ -91,6 +91,9 @@ const (
 	agentsListConfigsGuidance = "Specialized agent configs have tools and data you don't have: delegate to one when the work needs them. Call `tools.agents.list_configs` before you delegate, and whenever a task needs information or a tool you don't have: never tell the user you can't find or do something before checking whether a specialist can. Use what is most relevant. If you omit `config_name`, the child is generic: it has your configuration but not your instructions, so give it `instructions` written for its task."
 	// agentsGuidance is agent_tools.guidance.
 	agentsGuidance = "At spawn, the child immediately receives your `message` as its first message: no need to call send_message again, unless you need to follow-up. You can make a child inherit some or all of your context, when relevant. Spawn does not wait for the answer: use wait for that. Each child's result arrives later as a message for you."
+	// agentsMessagingGuidance is the Agents section of a session at the tree's maximum depth
+	// (agent_tools.messaging_guidance): it may only message other agents.
+	agentsMessagingGuidance = "## Agents\n\nUse the available functions in `tools.agents` through `run_typescript`. Each agent is identified by a path: '/root' is the first ('main') agent, and '/root/researcher' is its child named researcher. These are not files or folders. Agent operations are external effects."
 	// agentsWaitGuidance is agent_tools.wait_guidance.
 	agentsWaitGuidance = "If you need the answer of a child to perform your task, you must call 'wait' before your final answer. You can for instance perform other tasks, then use wait when you have nothing to do, but wait. Use an appropriate timeout. Do not poll `tools.agents.list`. A result that arrives after your final answer, does not wake you. It will reach you only in your next turn when the user messages you again."
 	// agentsClosingGuidance is agent_tools.closing_guidance.
@@ -136,6 +139,8 @@ func (l *loop) systemPrompt() string {
 		}
 		if l.subagentsOffered() {
 			parts = append(parts, l.agentsGuidance())
+		} else if l.agentsEnabled() {
+			parts = append(parts, agentsMessagingGuidance)
 		}
 		parts = append(parts, currentTimeGuidance)
 		if strings.TrimSpace(cfg.Instructions) != "" {
