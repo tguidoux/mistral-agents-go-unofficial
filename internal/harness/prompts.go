@@ -76,6 +76,10 @@ const (
 		"answer."
 )
 
+// directToolsNote names the tools that are not available in run_typescript (prompts programs.direct_tools).
+const directToolsNote = "Here are tools that are NOT available in `run_typescript` and `search_tool_functions`, " +
+	"call them directly: {tools}"
+
 // The tool call messages the model reads.
 const (
 	msgPermissionDenied   = "Tool call denied by permission policy."
@@ -97,6 +101,18 @@ func systemPrompt(cfg *AgentConfig, hasSubagents bool) string {
 	parts := []string{DefaultSystemPrompt}
 	if hasSubagents {
 		parts = append(parts, subagentGuidance)
+	}
+	if cfg.Programmatic {
+		parts = append(parts, ProgramToolUseGuidance)
+		var direct []string
+		for _, tool := range cfg.Tools {
+			if !tool.ProgrammaticOnly {
+				direct = append(direct, tool.ModelName)
+			}
+		}
+		if len(direct) > 0 {
+			parts = append(parts, strings.ReplaceAll(directToolsNote, "{tools}", strings.Join(direct, ", ")))
+		}
 	}
 	if strings.TrimSpace(cfg.Instructions) != "" {
 		parts = append(parts, cfg.Instructions)

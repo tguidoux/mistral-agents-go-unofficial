@@ -1,0 +1,16 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "file_analysis.go",
+        "image_generation.go",
+        "sandbox_files.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/pattern/tool",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//agents:go_default_library",
+        "//internal/mistral:go_default_library",
+    ],
+)

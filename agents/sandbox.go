@@ -62,6 +62,22 @@ type hostStateChanger interface{ changesHostState() bool }
 
 func (h SandboxHookFuncs) changesHostState() bool { return h.ChangesHostState }
 
+// HostStateChanger is a SandboxHook that changes state outside the workspace that the host would keep, such as the
+// user's global git configuration (Python SandboxHook._changes_host_state). DangerousLocalSandbox refuses it.
+type HostStateChanger interface {
+	// ChangesHostState reports whether the hook changes the host user's own configuration.
+	ChangesHostState() bool
+}
+
+// changesHostStateOf reports whether hook changes the host's state, through either marker.
+func changesHostStateOf(hook SandboxHook) bool {
+	if changer, ok := hook.(hostStateChanger); ok && changer.changesHostState() {
+		return true
+	}
+	changer, ok := hook.(HostStateChanger)
+	return ok && changer.ChangesHostState()
+}
+
 // SandboxExecutionResult is the result of a command run in the sandbox.
 type SandboxExecutionResult struct {
 	ExitCode int
@@ -565,7 +581,7 @@ type DangerousLocalSandboxOptions struct {
 func NewDangerousLocalSandbox(options DangerousLocalSandboxOptions) (*DangerousLocalSandbox, error) {
 	var refused []string
 	for _, hook := range options.Hooks {
-		if changer, ok := hook.(hostStateChanger); ok && changer.changesHostState() {
+		if changesHostStateOf(hook) {
 			refused = append(refused, fmt.Sprintf("%T", hook))
 		}
 	}

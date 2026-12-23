@@ -31,10 +31,20 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   a lost managed sandbox is replaced, and a subagent shares its root session's sandbox with the tools its access
   level gives. `agents/experimental` re-exports `BlokhusSandbox`, `BlokhusVolume` and `SocketSandbox`.
 
+- Programmatic tool calling: `run_typescript` runs the model's TypeScript programs in an embedded JavaScript engine
+  (esbuild + goja), with `search_tool_functions`, `tools.self.sleep`, a time budget per program
+  (`program_timeout_seconds`, 60 seconds by default) and `ToolError`s a program can catch. A tool with the default
+  `model_access` is reached from a program; a `direct` one is a tool call.
+- `agents/pattern`: `web_fetch`, `web_search`, the `WebSearch` connector, `StructuredOutputHook[T]` and
+  `GitIdentity`; `agents/experimental/pattern`: `generate_image`, `edit_image`, `analyze_image`, `ocr_document` and
+  the `UnifiedSearch` connector; `agents/redaction`: the regex, attribute and callback policies.
+
 ### Known gaps
 
-- Every tool is offered to the model directly: there is no `run_typescript` (programmatic tool calling) runtime.
-- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally; the remote transport
-  (`Agent.load_from`, deployed sessions, uploads) comes later.
 - Koyeb service pools (`koyeb_service_pools.py`) are not ported: the service pool API is not in the koyeb-sdk the
   Python 1.2.1 ships against. The Koyeb readiness, create-phase, delete and API-error metrics are not emitted.
+- A `run_typescript` program runs once: the Go runtime does not replay a program around a pending tool call, so
+  `step()`, the durable `Date`/`Math.random` and the `max_effects`/`max_operations` budgets are not ported, and
+  `search_tool_functions` has no `all_connector_capabilities` mode (connectors do not run locally).
+- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally; the remote transport
+  (`Agent.load_from`, deployed sessions, uploads) comes later.

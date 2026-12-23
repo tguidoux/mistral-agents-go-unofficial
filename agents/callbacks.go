@@ -53,9 +53,10 @@ func (c *CallbackContext) WithAgentSettings(read func() (AgentSettings, error)) 
 // HookCallbackContext is what a hook point gets.
 type HookCallbackContext struct {
 	CallbackContext
-	hookCallID string
-	mu         sync.Mutex
-	outputs    map[string]int
+	hookCallID    string
+	maxIterations int
+	mu            sync.Mutex
+	outputs       map[string]int
 }
 
 // NewHookCallbackContext returns a hook's context; hookCallID is empty outside a hook call the runtime tracks.
@@ -63,6 +64,12 @@ func NewHookCallbackContext(session CallbackSession, sandbox HookSandbox, hookCa
 	return &HookCallbackContext{CallbackContext: *NewCallbackContext(session, sandbox), hookCallID: hookCallID,
 		outputs: map[string]int{}}
 }
+
+// MaxIterations is the agent's max_iterations, or 0 for no limit (Python HookCallbackContext._max_iterations).
+func (c *HookCallbackContext) MaxIterations() int { return c.maxIterations }
+
+// WithMaxIterations sets the agent's max_iterations, for the runtime.
+func (c *HookCallbackContext) WithMaxIterations(n int) { c.maxIterations = n }
 
 // NextOutputKey returns the idempotency key of the hook's next output of kind ("progress" or "notice"), or false
 // outside a tracked hook call. For the runtime.

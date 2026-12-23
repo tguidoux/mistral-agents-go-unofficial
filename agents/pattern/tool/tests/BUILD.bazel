@@ -1,0 +1,15 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_test")
+
+mag_go_test(
+    name = "go_default_test",
+    srcs = [
+        "web_fetch_test.go",
+        "web_search_test.go",
+    ],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/pattern/tool:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

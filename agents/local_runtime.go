@@ -20,8 +20,8 @@ type LocalRuntime struct {
 
 // LocalRuntimeOptions are the arguments of NewLocalRuntime.
 type LocalRuntimeOptions struct {
-	// ProgramTimeoutSeconds is the time budget of each run_typescript program; 0 for 60 seconds. The Go runtime
-	// runs no run_typescript program, so it is kept for parity and reported by ProgramTimeoutSeconds.
+	// ProgramTimeoutSeconds is the time budget of each run_typescript program; 0 for 60 seconds. An agent's
+	// program_timeout_seconds (agents.WithProgramTimeout) overrides it.
 	ProgramTimeoutSeconds float64
 	// JournalDir saves each root session in <JournalDir>/<session id>/session.json, so that a later runtime with
 	// the same directory continues it with agent.Session(id). Experimental.
@@ -83,7 +83,8 @@ func (r *LocalRuntime) harness() *harness.Runtime {
 			journals = harness.FileJournalsIn(r.options.JournalDir)
 		}
 		r.runtime = harness.NewRuntime(harness.RuntimeOptions{Journals: journals, EventLogDir: r.options.EventLogDir,
-			ApprovalTimeout: seconds(r.options.ApprovalTimeoutSeconds)})
+			ApprovalTimeout: seconds(r.options.ApprovalTimeoutSeconds),
+			ProgramTimeout:  seconds(r.options.ProgramTimeoutSeconds)})
 	}
 	return r.runtime
 }

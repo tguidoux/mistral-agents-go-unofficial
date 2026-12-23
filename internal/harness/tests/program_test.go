@@ -1,0 +1,328 @@
+package harness_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+)
+
+// programToolCall yields a run_typescript call of code.
+func programToolCall(yield func(harness.StreamItem, error) bool, id, code string) {
+	arguments, _ := json.Marshal(map[string]any{"code": code})
+	if !yield(harness.ToolCallStarted{CallID: id, Name: harness.RunTypescriptID}, nil) {
+		return
+	}
+	if !yield(harness.ToolCallArguments{CallID: id, JSON: string(arguments)}, nil) {
+		return
+	}
+	yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
+}
+
+// toolResultText is the text of the n-th tool result (from 0) of the session's entries.
+func toolResultText(t *testing.T, rt *harness.Runtime, sessionID string, n int) string {
+	t.Helper()
+	history, err := rt.History(sessionID)
+	require.NoError(t, err)
+	count := 0
+	for _, entry := range history {
+		if entry.Type == harness.EntryToolResult {
+			if count == n {
+				return entry.Content.Text()
+			}
+			count++
+		}
+	}
+	t.Fatalf("no tool result %d", n)
+	return ""
+}
+
+// weatherTool is a programmatic tool the program calls as tools.client.weather.
+func weatherTool(calls *int) *harness.ToolSpec {
+	return &harness.ToolSpec{ID: "client.weather", ModelName: "weather", Kind: "client", ProgrammaticOnly: true,
+		Description: "Get the weather.", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":` +
+			`{"type":"string"}},"required":["city"]}`),
+		Run: func(_ context.Context, call harness.ToolInvocation) harness.ToolOutcome {
+			*calls++
+			var input struct {
+				City string `json:"city"`
+			}
+			_ = json.Unmarshal(call.Arguments, &input)
+			return harness.ToolOutcome{Content: harness.TextContent("Sunny in " + input.City),
+				StructuredContent: json.RawMessage(`{"forecast":"Sunny in ` + input.City + `"}`)}
+		}}
+}
+
+func TestRunTypescriptCallsToolAndReturnsResult(t *testing.T) {
+	calls := 0
+	provider := &funcProvider{fn: func(_ context.Context, call int, request *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			programToolCall(yield, "c1", "async function main() {\n  const r = await tools.client.weather({city: 'Paris'});\n  "+
+				"console.log('got', r.forecast);\n  return r.forecast;\n}")
+			return
+		}
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	cfg.Tools = []*harness.ToolSpec{weatherTool(&calls)}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Equal(t, 1, calls)
+	result := toolResultText(t, rt, sessionID, 0)
+	var decoded struct {
+		Type   string `json:"type"`
+		Stdout string `json:"stdout"`
+		Result struct {
+			Type  string          `json:"type"`
+			Value json.RawMessage `json:"value"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(result), &decoded), result)
+	assert.Equal(t, "code_result", decoded.Type)
+	assert.Equal(t, "got Sunny in Paris", decoded.Stdout)
+	assert.Equal(t, "success", decoded.Result.Type)
+	assert.JSONEq(t, `"Sunny in Paris"`, string(decoded.Result.Value))
+
+	// The model was offered run_typescript and search_tool_functions, not the programmatic tool.
+	names := toolNames(provider.requests[0])
+	assert.Contains(t, names, harness.RunTypescriptID)
+	assert.Contains(t, names, harness.SearchToolFunctionsID)
+	assert.NotContains(t, names, "weather")
+	assert.Contains(t, provider.requests[0].Messages[0].Content.Text(), "## Using tool functions via run_typescript")
+}
+
+func toolNames(request *harness.CompletionRequest) []string {
+	var names []string
+	for _, tool := range request.Tools {
+		names = append(names, tool.Name)
+	}
+	return names
+}
+
+func TestRunTypescriptReportsErrorsAndTimeout(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		switch call {
+		case 1:
+			programToolCall(yield, "c1", "async function main() { throw new Error('boom'); }")
+		case 2:
+			programToolCall(yield, "c2", "async function main() { while (true) {} }")
+		case 3:
+			programToolCall(yield, "c3", "const x = 1;")
+		default:
+			reply(yield, "done", 0)
+		}
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	cfg.ProgramTimeout = 200 * time.Millisecond
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+
+	thrown := toolResultText(t, rt, sessionID, 0)
+	assert.Contains(t, thrown, `"name":"Error"`)
+	assert.Contains(t, thrown, `"message":"boom"`)
+
+	timedOut := toolResultText(t, rt, sessionID, 1)
+	assert.Contains(t, timedOut, "ProgramBudgetExceeded")
+
+	noMain := toolResultText(t, rt, sessionID, 2)
+	assert.Contains(t, noMain, "must define async function main()")
+}
+
+func TestRunTypescriptToolErrorIsCatchable(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			programToolCall(yield, "c1", "async function main() {\n  try {\n    await tools.client.weather({});\n  } "+
+				"catch (e) {\n    return {name: e.name, code: e.code, tool: e.tool, message: e.message};\n  }\n}")
+			return
+		}
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	calls := 0
+	cfg.Tools = []*harness.ToolSpec{weatherTool(&calls)}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Equal(t, 0, calls, "the invalid call did not run")
+	result := toolResultText(t, rt, sessionID, 0)
+	assert.Contains(t, result, `"name":"ToolError"`)
+	assert.Contains(t, result, `"code":"invalid_tool_call"`)
+	assert.Contains(t, result, `"tool":"tools.client.weather"`)
+}
+
+func TestRunTypescriptSleep(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			programToolCall(yield, "c1", "async function main() { await tools.self.sleep(0.05); return 'slept'; }")
+			return
+		}
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	cfg.ProgramSleep = true
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	started := time.Now()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.GreaterOrEqual(t, time.Since(started), 50*time.Millisecond)
+	assert.Contains(t, toolResultText(t, rt, sessionID, 0), `"value":"slept"`)
+}
+
+func TestSearchToolFunctions(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		switch call {
+		case 1:
+			arguments, _ := json.Marshal(map[string]any{"mode": "best_match", "query": "weather city"})
+			yield(harness.ToolCallStarted{CallID: "c1", Name: harness.SearchToolFunctionsID}, nil)
+			yield(harness.ToolCallArguments{CallID: "c1", JSON: string(arguments)}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
+		case 2:
+			arguments, _ := json.Marshal(map[string]any{"mode": "details", "functions": []string{"client.weather"}})
+			yield(harness.ToolCallStarted{CallID: "c2", Name: harness.SearchToolFunctionsID}, nil)
+			yield(harness.ToolCallArguments{CallID: "c2", JSON: string(arguments)}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
+		default:
+			reply(yield, "done", 0)
+		}
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	calls := 0
+	cfg.Tools = []*harness.ToolSpec{weatherTool(&calls)}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Contains(t, toolResultText(t, rt, sessionID, 0), "# Best Matching Tool Candidates\n\n1. client.weather — ")
+	assert.Contains(t, toolResultText(t, rt, sessionID, 1), `"name":"client.weather"`)
+	assert.Contains(t, toolResultText(t, rt, sessionID, 1), `"input_schema"`)
+}
+
+func TestProgrammaticOffOffersEveryToolDirectly(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, _ int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	calls := 0
+	cfg.Tools = []*harness.ToolSpec{weatherTool(&calls)}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	names := toolNames(provider.requests[0])
+	assert.Contains(t, names, "weather")
+	assert.NotContains(t, names, harness.RunTypescriptID)
+	assert.NotContains(t, provider.requests[0].Messages[0].Content.Text(), "run_typescript")
+}
+
+func TestRunTypescriptRefusesForbiddenAPIs(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		if call == 1 {
+			programToolCall(yield, "c1", "async function main() { return fetch('https://example.com'); }")
+			return
+		}
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	assert.Contains(t, toolResultText(t, rt, sessionID, 0), "fetch() is not supported in the sandbox")
+}
+
+func TestSearchToolFunctionsEdges(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, call int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		switch call {
+		case 1:
+			arguments, _ := json.Marshal(map[string]any{"mode": "best_match", "query": "unrelated thing"})
+			yield(harness.ToolCallStarted{CallID: "c1", Name: harness.SearchToolFunctionsID}, nil)
+			yield(harness.ToolCallArguments{CallID: "c1", JSON: string(arguments)}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
+		case 2:
+			arguments, _ := json.Marshal(map[string]any{"mode": "details", "functions": []string{"client.nope"}})
+			yield(harness.ToolCallStarted{CallID: "c2", Name: harness.SearchToolFunctionsID}, nil)
+			yield(harness.ToolCallArguments{CallID: "c2", JSON: string(arguments)}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
+		case 3:
+			arguments, _ := json.Marshal(map[string]any{"mode": "best_match"})
+			yield(harness.ToolCallStarted{CallID: "c3", Name: harness.SearchToolFunctionsID}, nil)
+			yield(harness.ToolCallArguments{CallID: "c3", JSON: string(arguments)}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
+		default:
+			reply(yield, "done", 0)
+		}
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	calls := 0
+	cfg.Tools = []*harness.ToolSpec{weatherTool(&calls)}
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	read := waitTurn(t, rt, sessionID, turnID)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
+	assert.Equal(t, "No matching tool candidates for the query.", toolResultText(t, rt, sessionID, 0))
+	assert.Contains(t, toolResultText(t, rt, sessionID, 1), "# Missing Exact Names")
+	assert.Contains(t, toolResultText(t, rt, sessionID, 2), "No query provided")
+}
+
+func TestRunTypescriptWithoutProgrammaticToolsOffersNoDiscovery(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, _ int, _ *harness.CompletionRequest,
+		yield func(harness.StreamItem, error) bool) {
+		reply(yield, "done", 0)
+	}}
+	cfg := config(provider)
+	cfg.Programmatic = true
+	rt := harness.NewRuntime(harness.RuntimeOptions{})
+	defer rt.Close()
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	names := toolNames(provider.requests[0])
+	assert.Contains(t, names, harness.RunTypescriptID)
+	assert.NotContains(t, names, harness.SearchToolFunctionsID, "nothing to search without a programmatic tool")
+	for _, tool := range provider.requests[0].Tools {
+		if tool.Name == harness.RunTypescriptID {
+			assert.Contains(t, tool.Description, "Use only documented function paths and argument shapes.")
+			assert.NotContains(t, tool.Description, "search_tool_functions")
+		}
+	}
+}

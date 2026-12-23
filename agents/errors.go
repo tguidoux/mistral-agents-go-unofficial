@@ -547,3 +547,33 @@ func (e *APITimeoutError) Unwrap() error { return &e.APIConnectionError }
 
 // Timeout is always true, as for a net.Error that timed out.
 func (e *APITimeoutError) Timeout() bool { return true }
+
+// GitProviderFailureCode is why a session failed on its git provider (Python GitProviderFailureCode).
+type GitProviderFailureCode string
+
+// The git provider failure codes.
+const (
+	GitProviderGitHubAuthorizationTimedOut  GitProviderFailureCode = "github_authorization_timed_out"
+	GitProviderGitHubAppInstallationMissing GitProviderFailureCode = "github_app_installation_missing"
+	GitProviderVCSGitSetupFailed            GitProviderFailureCode = "vcs_git_setup_failed"
+	GitProviderVCSGitProxySetupFailed       GitProviderFailureCode = "vcs_git_proxy_setup_failed"
+	GitProviderVCSCloneFailed               GitProviderFailureCode = "vcs_clone_failed"
+	GitProviderVCSNotConnected              GitProviderFailureCode = "vcs_not_connected"
+	GitProviderVCSReconnectRequired         GitProviderFailureCode = "vcs_reconnect_required"
+	GitProviderVCSGitIdentitySetupFailed    GitProviderFailureCode = "vcs_git_identity_setup_failed"
+)
+
+// SandboxPreparationFailedError is raised from a sandbox hook to name why a deployed session fails (Python
+// SandboxPreparationFailedError): a deployed session that ends on it reports Code as its failure code.
+type SandboxPreparationFailedError struct {
+	AgentsError
+	// Code is why the session failed.
+	Code GitProviderFailureCode
+}
+
+// NewSandboxPreparationFailedError returns a SandboxPreparationFailedError with message and code.
+func NewSandboxPreparationFailedError(message string, code GitProviderFailureCode) *SandboxPreparationFailedError {
+	return &SandboxPreparationFailedError{AgentsError: AgentsError{Message: message}, Code: code}
+}
+
+func (e *SandboxPreparationFailedError) Unwrap() error { return &e.AgentsError }

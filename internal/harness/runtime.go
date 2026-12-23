@@ -31,6 +31,8 @@ type Runtime struct {
 	idFunc      func() string
 	// ApprovalTimeout bounds an open approval or sign-in; zero for DefaultApprovalTimeout.
 	approvalTimeout time.Duration
+	// programTimeout bounds each run_typescript program.
+	programTimeout time.Duration
 
 	wg sync.WaitGroup
 }
@@ -46,13 +48,15 @@ type RuntimeOptions struct {
 	NewID func() string
 	// ApprovalTimeout bounds an open approval; zero for an hour.
 	ApprovalTimeout time.Duration
+	// ProgramTimeout bounds each run_typescript program; zero for 60 seconds.
+	ProgramTimeout time.Duration
 }
 
 // NewRuntime returns an empty runtime.
 func NewRuntime(options RuntimeOptions) *Runtime {
 	rt := &Runtime{changed: make(chan struct{}), sessions: map[string]*session{}, startKeys: map[string]string{},
 		journals: options.Journals, eventLogDir: options.EventLogDir, nowFunc: options.Now, idFunc: options.NewID,
-		approvalTimeout: options.ApprovalTimeout}
+		approvalTimeout: options.ApprovalTimeout, programTimeout: options.ProgramTimeout}
 	if rt.nowFunc == nil {
 		rt.nowFunc = time.Now
 	}
