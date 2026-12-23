@@ -100,8 +100,12 @@ func compileSandbox(authored Sandbox) (*sandboxRuntime, error) {
 		if err != nil {
 			return nil, err
 		}
+		settings, err := mistral.SettingsFromEnv()
+		if err != nil {
+			return nil, err
+		}
 		compiled.SupportsBackgroundProcesses = s.SupportsBackgroundProcesses()
-		compiled.Build = func() sandbox.Runtime { return mistral.New(def, mistral.Settings{}) }
+		compiled.Build = func() sandbox.Runtime { return mistral.New(def, settings) }
 	case *SocketSandbox:
 		compiled.SupportsBackgroundProcesses = false
 		compiled.Build = func() sandbox.Runtime { return socket.New(s.Path) }

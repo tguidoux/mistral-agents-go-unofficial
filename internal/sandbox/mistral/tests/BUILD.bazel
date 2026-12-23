@@ -2,12 +2,19 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 
 mag_go_test(
     name = "go_default_test",
-    srcs = ["koyeb_test.go"],
+    srcs = [
+        "koyeb_test.go",
+        "metrics_test.go",
+        "service_pools_test.go",
+    ],
     deps = [
         "//internal/mistral:go_default_library",
         "//internal/sandbox:go_default_library",
         "//internal/sandbox/mistral:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
+        "@io_opentelemetry_go_otel//attribute:go_default_library",
+        "@io_opentelemetry_go_otel_sdk_metric//:go_default_library",
+        "@io_opentelemetry_go_otel_sdk_metric//metricdata:go_default_library",
     ],
 )
