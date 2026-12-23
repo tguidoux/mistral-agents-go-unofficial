@@ -29,6 +29,7 @@ func toolResultText(t *testing.T, agent *agents.Agent, state agents.TurnState, i
 
 // TestSandboxToolsOnDangerousLocal runs the built-in file and shell tools on the host sandbox.
 func TestSandboxToolsOnDangerousLocal(t *testing.T) {
+	t.Setenv("ALLOW_DANGEROUS_LOCAL_HOST", "1")
 	workspace := t.TempDir()
 	box, err := agents.NewDangerousLocalSandbox(agents.DangerousLocalSandboxOptions{Workspace: workspace})
 	require.NoError(t, err)
@@ -68,6 +69,7 @@ func TestSandboxToolsOnBashkit(t *testing.T) {
 // TestSandboxHookRunsAndSandboxIsReleased runs a sandbox hook on create and destroy, and checks the workspace
 // goes away with the session.
 func TestSandboxHookRunsAndSandboxIsReleased(t *testing.T) {
+	t.Setenv("ALLOW_DANGEROUS_LOCAL_HOST", "1")
 	events := []string{}
 	hook := agents.SandboxHookFuncs{
 		Create: func(ctx context.Context, sc *agents.SandboxCallbackContext) error {
@@ -113,6 +115,7 @@ func TestNoSandboxHasNoTools(t *testing.T) {
 
 // TestSandboxFilesAccess gives "files" the file tools but no bash.
 func TestSandboxFilesAccess(t *testing.T) {
+	t.Setenv("ALLOW_DANGEROUS_LOCAL_HOST", "1")
 	box, err := agents.NewDangerousLocalSandbox(agents.DangerousLocalSandboxOptions{Workspace: t.TempDir(),
 		Access: agents.SandboxAccessFiles})
 	require.NoError(t, err)
@@ -125,6 +128,7 @@ func TestSandboxFilesAccess(t *testing.T) {
 }
 
 func TestBashTimeoutOption(t *testing.T) {
+	t.Setenv("ALLOW_DANGEROUS_LOCAL_HOST", "1")
 	box, err := agents.NewDangerousLocalSandbox(agents.DangerousLocalSandboxOptions{Workspace: t.TempDir()})
 	require.NoError(t, err)
 	agent, model := scripted(t, newAgent(t, agents.WithEnvironment(box),
@@ -139,6 +143,18 @@ func TestBashTimeoutOption(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(result), &structured))
 	assert.Equal(t, float64(124), structured["returncode"])
 	_ = model
+}
+
+// TestDangerousLocalRefusesWithoutConsent fails the tool call when the environment does not allow the host.
+func TestDangerousLocalRefusesWithoutConsent(t *testing.T) {
+	t.Setenv("ALLOW_DANGEROUS_LOCAL_HOST", "")
+	box, err := agents.NewDangerousLocalSandbox(agents.DangerousLocalSandboxOptions{Workspace: t.TempDir()})
+	require.NoError(t, err)
+	agent, _ := scripted(t, newAgent(t, agents.WithEnvironment(box)),
+		script.Call("bash", map[string]any{"command": "true"}), script.Reply("ok"))
+	state, err := agent.Run(ctx, agents.UserText("hi"))
+	require.NoError(t, err)
+	assert.Contains(t, toolResultText(t, agent, state, 2), "ALLOW_DANGEROUS_LOCAL_HOST=1")
 }
 
 func TestBashkitNetworkPolicy(t *testing.T) {

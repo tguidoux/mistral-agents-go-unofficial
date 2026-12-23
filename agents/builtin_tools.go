@@ -62,10 +62,8 @@ func compileSandbox(authored Sandbox) (*sandboxRuntime, error) {
 			DefaultExecTimeoutSeconds: derefInt(s.DefaultExecTimeoutSeconds)}
 		compiled.SupportsBackgroundProcesses = true
 		compiled.Build = func() sandbox.Runtime {
-			box := localhost.New(def)
-			// The author declared the host sandbox, which is the consent the driver asks the environment for.
-			box.Allow = func() bool { return true }
-			return box
+			// The driver asks the environment for ALLOW_DANGEROUS_LOCAL_HOST=1, as Python's does.
+			return localhost.New(def)
 		}
 	case *LocalDockerSandbox:
 		def := localdocker.Definition{Image: derefString(s.Image), Shell: string(s.Shell), Network: string(s.Network().Mode),

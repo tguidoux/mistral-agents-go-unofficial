@@ -238,11 +238,13 @@ func (t *Tools) runNative(ctx context.Context, native NativeFileTools, operation
 	return Outcome{Content: string(result), Structured: result}
 }
 
+// sandboxError turns a sandbox error into the failure the model reads: lost, unavailable, or failed.
 func (t *Tools) sandboxError(err error) *Outcome {
 	if IsLost(err) || IsUnavailable(err) {
 		return toolFailure(err)
 	}
-	return nil
+	outcome := failure(CodeToolFailed, err.Error())
+	return &outcome
 }
 
 func (t *Tools) readFile(ctx context.Context, arguments json.RawMessage) Outcome {
