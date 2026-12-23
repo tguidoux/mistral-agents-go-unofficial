@@ -14,24 +14,68 @@ import (
 )
 
 // Answer answers a callback with an ApprovalAnswer, a SignInAnswer or a client tool's ToolResult (Python
-// remote.py _answer_callback). It answers on the Session protocol route callback/result, and falls back to
-// /callbacks on a control plane without the route.
+// approvals.py answer_callback and remote.py _answer_callback). It reads the session first: a callback open
+// nowhere is AlreadySettled when the session resolved it, else NotFound, and nothing is sent; an answer that does
+// not fit the callback's kind is refused before it is sent. It answers on the Session protocol route
+// callback/result, and falls back to /callbacks on a control plane without the route.
 func (t *Transport) Answer(ctx context.Context, sessionID, callbackID string, answer any) (agents.AnswerOutcome, error) {
 	if err := t.requireBound(sessionID); err != nil {
 		return nil, err
 	}
-	if !isUUID(callbackID) {
-		return nil, agents.NewSdkError(fmt.Sprintf("Remote callback id must be a UUID: %s", pyRepr(callbackID)))
+	if err := agents.RefuseKeepOpen(answer); err != nil {
+		return nil, err
 	}
-	result, err := callbackResultOf(callbackID, answer)
+	callbackID, err := agents.CanonicalCallbackID(callbackID)
 	if err != nil {
 		return nil, err
+	}
+	open, found, err := t.Callback(ctx, sessionID, callbackID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		projection, err := t.readCurrentProjection(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if projection.rendered.ResolvedCallbackIDs[callbackID] {
+			return agents.AlreadySettled{SessionID: sessionID, CallbackID: callbackID}, nil
+		}
+		return agents.NotFound{SessionID: sessionID, CallbackID: callbackID}, nil
+	}
+	if err := agents.CheckCallbackAnswer(open, answer); err != nil {
+		return nil, err
+	}
+	// A subagent's callback is answered on the subagent's own session.
+	owner := open.Header().SessionID
+	if owner == "" {
+		owner = sessionID
+	}
+	settled, err := t.sendAnswer(ctx, owner, callbackID, answer)
+	if err != nil {
+		return nil, err
+	}
+	if settled {
+		return agents.AlreadySettled{SessionID: owner, CallbackID: callbackID}, nil
+	}
+	answered := agents.Answered{SessionID: owner, CallbackID: callbackID}
+	if approval, ok := answer.(agents.ApprovalAnswer); ok {
+		answered.Answer = approval
+	}
+	return answered, nil
+}
+
+// sendAnswer sends the answer to an open callback, and reports whether the control plane found it settled.
+func (t *Transport) sendAnswer(ctx context.Context, sessionID, callbackID string, answer any) (bool, error) {
+	result, err := callbackResultOf(callbackID, answer)
+	if err != nil {
+		return false, err
 	}
 	if t.deployment.ContentKey != nil {
 		// An encrypted Session takes a sealed answer (Python EncryptedCallbackResult).
 		sealed, err := t.deployment.ContentKey.Seal(json.RawMessage(result))
 		if err != nil {
-			return nil, err
+			return false, err
 		}
 		sealedBytes, _ := json.Marshal(sealed)
 		result, _ = json.Marshal(map[string]any{"callback_id": callbackID, "encrypted": json.RawMessage(sealedBytes)})
@@ -39,19 +83,23 @@ func (t *Transport) Answer(ctx context.Context, sessionID, callbackID string, an
 	deadline := time.Now().Add(time.Duration(OutcomeTimeoutSeconds * float64(time.Second)))
 	route := sessionsclient.RouteCallbackResult
 	if !t.routeUnserved(sessionID, route) {
-		raw, err := t.postProcedure(ctx, sessionID, route, sessionsclient.CallbackResultRequest{Result: result})
+		_, err := t.postProcedure(ctx, sessionID, route, sessionsclient.CallbackResultRequest{Result: result})
 		if err == nil {
-			_ = raw
-			return agents.Answered{SessionID: sessionID, CallbackID: callbackID}, nil
+			return false, nil
 		}
-		if routeMissing(err) || statusOf(err) == http.StatusNotImplemented {
-			t.rememberUnserved(sessionID, route)
-		} else {
-			if settled := callbackSettled(err, callbackID); settled != nil {
-				return settled, nil
-			}
-			return nil, publicError(err)
+		if !routeMissing(err) && statusOf(err) != http.StatusNotImplemented {
+			return t.answerRefusal(ctx, err, callbackID)
 		}
+		t.rememberUnserved(sessionID, route)
+	}
+	if t.deployment.ContentKey != nil {
+		// /callbacks reads the plain answer: every Agents API that runs encrypted Sessions serves
+		// callback/result, so this one runs none.
+		return false, agents.NewSdkError("This Agents API cannot take a sealed callback answer: upgrade the Agents API")
+	}
+	// A subagent's Session has its root's protocol, so checking the bound Session covers it.
+	if err := t.requireSessionV1(ctx); err != nil {
+		return false, err
 	}
 	// The fallback: the control plane's task_result payload, keyed by the callback's id.
 	err = retryWithinBudget(ctx, func(ctx context.Context) error {
@@ -66,16 +114,33 @@ func (t *Transport) Answer(ctx context.Context, sessionID, callbackID string, an
 		return unconfirmed(fmt.Sprintf("callback %s", callbackID), callbackID)
 	}, true, 0, deadline)
 	if err != nil {
-		if settled := callbackSettled(err, callbackID); settled != nil {
-			return settled, nil
-		}
-		return nil, publicError(err)
+		return t.answerRefusal(ctx, err, callbackID)
 	}
 	// /callbacks answers before the resolution, so wait until the Session shows it.
 	if err := t.waitUntilNotListed(ctx, sessionID, callbackID, deadline); err != nil {
-		return nil, err
+		return false, publicError(err)
 	}
-	return agents.Answered{SessionID: sessionID, CallbackID: callbackID}, nil
+	return false, nil
+}
+
+// answerRefusal types an answer the control plane refused (Python _callback_refusal): settled reports a callback
+// no longer open, unless the 404 was for a Session the control plane does not know.
+func (t *Transport) answerRefusal(ctx context.Context, err error, callbackID string) (bool, error) {
+	refusal := callbackRefusal(err, callbackID)
+	var settled *agents.SessionCallbackSettledError
+	if errors.As(refusal, &settled) {
+		if statusOf(err) == http.StatusNotFound {
+			var notFound *agents.SessionNotFoundError
+			if _, readErr := t.readBoundSession(ctx); errors.As(readErr, &notFound) {
+				return false, readErr
+			}
+		}
+		return true, nil
+	}
+	if refusal != nil {
+		return false, refusal
+	}
+	return false, publicError(err)
 }
 
 // waitUntilNotListed waits until the Session's projection shows the callback resolved, or, on a control plane
@@ -240,19 +305,6 @@ func taskResultOf(callbackID string, answer any) json.RawMessage {
 		"result": map[string]any{"id": callbackID, "input": map[string]any{},
 			"output": map[string]any{"status": "completed", "value": json.RawMessage(encoded)}, "history": []any{}}}})
 	return payload
-}
-
-// callbackSettled is the outcome for an answer the control plane refused because the callback is no longer
-// open (Python _callback_refusal): a 404 that is not a missing route, or a 410.
-func callbackSettled(err error, callbackID string) agents.AnswerOutcome {
-	var apiErr *vibehttp.APIResponseError
-	if !errors.As(err, &apiErr) {
-		return nil
-	}
-	if apiErr.StatusCode == http.StatusGone || (apiErr.StatusCode == http.StatusNotFound && !routeMissing(err)) {
-		return agents.AlreadySettled{SessionID: "", CallbackID: callbackID}
-	}
-	return nil
 }
 
 // postProcedure calls a Session protocol route (Python SessionsClient._post_procedure). The must-understand

@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -53,5 +54,10 @@ func publicError(err error) error {
 	if errors.As(err, &transport) {
 		return agents.NewAPIConnectionError(err.Error(), err)
 	}
-	return err
+	// The SDK's own errors and the caller's context pass as they are; anything else, such as an answer that
+	// does not read, is wrapped so errors.Is(err, agents.ErrAgents) holds (Python as_agents_error).
+	if errors.Is(err, agents.ErrAgents) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &agents.AgentsError{Message: err.Error(), Err: err}
 }

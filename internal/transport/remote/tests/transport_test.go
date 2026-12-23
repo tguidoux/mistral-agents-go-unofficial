@@ -412,6 +412,7 @@ const callbackID = "33333333-3333-4333-8333-333333333333"
 func TestAnswerSendsTheHarnessCallbackResultOnTheRoute(t *testing.T) {
 	f := newControlPlane(t)
 	f.addSession(sessionID, nil)
+	openApproval(f, nil)
 	var body map[string]any
 	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
 		body = rec.body
@@ -434,6 +435,7 @@ func TestAnswerSendsTheHarnessCallbackResultOnTheRoute(t *testing.T) {
 func TestAnswerFallsBackToCommandsWhenTheRouteIsUnserved(t *testing.T) {
 	f := newControlPlane(t)
 	f.addSession(sessionID, nil)
+	openApproval(f, nil)
 	routeCalls, commandCalls := 0, 0
 	var fallback map[string]any
 	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
@@ -473,6 +475,7 @@ func TestAnswerFallsBackToCommandsWhenTheRouteIsUnserved(t *testing.T) {
 func TestAnswerOfASettledCallbackIsAlreadySettled(t *testing.T) {
 	f := newControlPlane(t)
 	f.addSession(sessionID, nil)
+	openApproval(f, nil)
 	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
 		answer(w, 404, map[string]any{"detail": "Callback is no longer open"})
 		return true

@@ -2,7 +2,9 @@ package tests
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -239,4 +241,59 @@ func TestAnEncryptedStartSealsTheInitialTurnAndRefusesAPlainController(t *testin
 	var sdk *agents.SdkError
 	require.ErrorAs(t, err, &sdk)
 	assert.Contains(t, sdk.Message, "does not run encrypted Sessions")
+}
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("no entropy") }
+
+// withoutEntropy makes every seal fail to draw a nonce while fn runs.
+func withoutEntropy(t *testing.T, fn func()) {
+	saved := rand.Reader
+	rand.Reader = failingReader{}
+	defer func() { rand.Reader = saved }()
+	fn()
+}
+
+func TestSealDocumentFailsClosed(t *testing.T) {
+	key, err := remote.NewContentKey(testKey, "")
+	require.NoError(t, err)
+	withoutEntropy(t, func() {
+		_, err = key.Seal("secret")
+	})
+	require.Error(t, err)
+}
+
+// A context message that cannot be sealed is never sent in clear.
+func TestAnEncryptedSendMessageFailsClosedOnASealingError(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, map[string]any{"content_encrypted": true})
+	key, _ := remote.NewContentKey(testKey, "")
+	d := deployment(t, f)
+	d.ContentKey = key
+	transport, _ := remote.NewTransport(d)
+	defer transport.Close()
+	require.NoError(t, transport.Open(context.Background(), nil, sessionID))
+	sent := false
+	f.on("POST /sessions/"+sessionID+"/message/send", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		sent = true
+		answer(w, 200, map[string]any{"turn_id": "t1"})
+		return true
+	})
+	contextText := "secret context"
+	// The message itself is already sealed, so only the context message needs a nonce.
+	sealed, err := remote.SealedBlocks(key, agents.UserText("hi"))
+	require.NoError(t, err)
+	var message agents.ContentBlocks
+	for _, raw := range sealed {
+		block, err := agents.DecodeContentBlock(raw)
+		require.NoError(t, err)
+		message = append(message, block)
+	}
+	withoutEntropy(t, func() {
+		_, _, err = transport.SendMessage(context.Background(), sessionID, message, &contextText, "key-1")
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, agents.ErrAgents)
+	assert.False(t, sent, "nothing is sent when sealing fails")
 }

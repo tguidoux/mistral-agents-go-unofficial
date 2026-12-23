@@ -475,7 +475,8 @@ func commandRefusal(err error, method string) error {
 	return nil
 }
 
-// callbackRefusal is the error for an answer the control plane refused.
+// callbackRefusal is the error for an answer the control plane refused (Python _callback_refusal): settled for
+// a callback no longer open, rejected for an answer the Session refused.
 func callbackRefusal(err error, callbackID string) error {
 	var apiErr *vibehttp.APIResponseError
 	if !errors.As(err, &apiErr) {
@@ -483,7 +484,7 @@ func callbackRefusal(err error, callbackID string) error {
 	}
 	if apiErr.StatusCode == http.StatusGone ||
 		(apiErr.StatusCode == http.StatusNotFound && !routeMissing(err)) {
-		return agents.NewSessionTerminatedError(fmt.Sprintf("Callback %s is no longer open: %s", callbackID,
+		return agents.NewSessionCallbackSettledError(fmt.Sprintf("Callback %s is no longer open: %s", callbackID,
 			detailMessage(err, "its Session ended")))
 	}
 	if detail := refusalDetail(err); detail != "" || isStringDetail(err) {
@@ -491,7 +492,8 @@ func callbackRefusal(err error, callbackID string) error {
 		if message == "" {
 			message = "it does not fit the callback"
 		}
-		return agents.NewSdkError(fmt.Sprintf("The Session refused the answer to callback %s: %s", callbackID, message))
+		return agents.NewSessionCallbackRejectedError(fmt.Sprintf("The Session refused the answer to callback %s: %s",
+			callbackID, message))
 	}
 	return nil
 }
