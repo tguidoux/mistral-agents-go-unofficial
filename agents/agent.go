@@ -505,17 +505,45 @@ func (a *Agent) rebuilt(copied *Agent, err error) (*Agent, error) {
 	return copied, nil
 }
 
+// validate checks the agent as Python's Agent.__init__ does. The checks run in Python's order, so the first
+// error is the one Python raises for the same arguments.
 func (a *Agent) validate(c *agentConfig) error {
-	label := "Agent " + pyfmt.Repr(a.name)
-	if err := a.validateExperimental(); err != nil {
-		return err
-	}
-	if a.bashTimeout != nil {
-		warnExperimental("bash_timeout=")
-		if err := a.bashTimeout.Validate(); err != nil {
+	for _, check := range []func(*agentConfig) error{
+		func(*agentConfig) error { return a.validateExperimental() },
+		func(*agentConfig) error { return a.validateBashTimeout() },
+		a.validateNameAndLimits,
+		a.validateModel,
+		func(*agentConfig) error { return a.validatePermissions() },
+		func(*agentConfig) error { return a.validateSubagents() },
+	} {
+		if err := check(c); err != nil {
 			return err
 		}
 	}
+	a.hasHarness = a.fileUploads || c.toolsSet || c.environmentSet || c.connectorsSet || c.mcpsSet || c.skillsSet ||
+		c.hooksSet || c.guardrailsSet || c.secretsSet
+	if a.hasHarness {
+		if err := a.validateHarness(c); err != nil {
+			return err
+		}
+	}
+	if err := a.checkChannels(); err != nil {
+		return err
+	}
+	return a.checkAgent()
+}
+
+func (a *Agent) validateBashTimeout() error {
+	if a.bashTimeout == nil {
+		return nil
+	}
+	warnExperimental("bash_timeout=")
+	return a.bashTimeout.Validate()
+}
+
+// validateNameAndLimits checks the name, the loop limits, the temperature and the keyed instructions.
+func (a *Agent) validateNameAndLimits(c *agentConfig) error {
+	label := "Agent " + pyfmt.Repr(a.name)
 	if strings.Contains(a.name, ".") && !c.handleName {
 		return sdkErrorf("Agent name %s is reserved by the platform: names that contain '.' belong to platform "+
 			"agents. Choose another name.", pyfmt.Repr(a.name))
@@ -535,6 +563,11 @@ func (a *Agent) validate(c *agentConfig) error {
 		}
 		a.keyedInstructions = c.keyed
 	}
+	return nil
+}
+
+// validateModel checks the provider or completion configuration and the model call timeout.
+func (a *Agent) validateModel(c *agentConfig) error {
 	if c.providerArg != nil {
 		if a.completion != nil {
 			return NewSdkError("Pass either provider or completion, not both")
@@ -552,6 +585,11 @@ func (a *Agent) validate(c *agentConfig) error {
 	if a.firstOutputTimeoutSeconds != nil && *a.firstOutputTimeoutSeconds <= 0 {
 		return NewSdkError("first_output_timeout_seconds: Input should be greater than 0")
 	}
+	return nil
+}
+
+// validatePermissions checks the permission mode and policy, the reasoning effort, tool_errors and the builtins.
+func (a *Agent) validatePermissions() error {
 	if !a.permissionMode.valid() {
 		return sdkErrorf("permission_mode: Input should be 'auto', 'ask' or 'deny'")
 	}
@@ -571,10 +609,13 @@ func (a *Agent) validate(c *agentConfig) error {
 		return NewSdkError("tool_errors: Input should be 'hide', 'show' or 'raise'")
 	}
 	if a.builtins != nil {
-		if err := a.builtins.Validate(); err != nil {
-			return err
-		}
+		return a.builtins.Validate()
 	}
+	return nil
+}
+
+// validateSubagents checks the subagent policy and the subagents, and warns when the policy denies starting them.
+func (a *Agent) validateSubagents() error {
 	if a.subagentPolicy != nil {
 		if err := a.subagentPolicy.Validate(); err != nil {
 			return err
@@ -593,17 +634,7 @@ func (a *Agent) validate(c *agentConfig) error {
 			"cannot start them. Put a PermissionRule that allows or asks for 'agents.spawn' before the first rule " +
 			"that matches it, or change that rule; if no rule matches, change the policy default from 'deny'.")
 	}
-	a.hasHarness = a.fileUploads || c.toolsSet || c.environmentSet || c.connectorsSet || c.mcpsSet || c.skillsSet ||
-		c.hooksSet || c.guardrailsSet || c.secretsSet
-	if a.hasHarness {
-		if err := a.validateHarness(c); err != nil {
-			return err
-		}
-	}
-	if err := a.checkChannels(); err != nil {
-		return err
-	}
-	return a.checkAgent()
+	return nil
 }
 
 func (a *Agent) validateExperimental() error {

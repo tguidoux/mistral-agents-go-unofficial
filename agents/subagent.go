@@ -69,51 +69,14 @@ func NewSubagent(name, description, instructions string, options SubagentOptions
 		}
 	}
 	label := "Subagent " + pyfmt.Repr(name)
-	if options.Model != nil && strings.TrimSpace(*options.Model) == "" {
-		return nil, sdkErrorf("%s model must not be blank; omit it to inherit", label)
-	}
-	if options.Provider != nil && options.Completion != nil {
-		return nil, sdkErrorf("%s: pass either provider or completion, not both", label)
-	}
-	if options.Provider != nil && options.Model == nil {
-		return nil, sdkErrorf("%s sets provider, which needs model as well", label)
-	}
-	if options.Completion != nil && options.Model != nil && options.Completion.CompletionModel() != *options.Model {
-		return nil, sdkErrorf("%s completion.model %s must match model %s", label,
-			pyfmt.Repr(options.Completion.CompletionModel()), pyfmt.Repr(*options.Model))
-	}
-	if options.MaxIterations != nil && *options.MaxIterations <= 0 {
-		return nil, sdkErrorf("%s max_iterations must be greater than 0; omit it to inherit", label)
-	}
-	if err := checkTemperature(options.Temperature, label); err != nil {
+	if err := checkSubagentModel(label, options); err != nil {
 		return nil, err
 	}
-	if options.FirstOutputTimeoutSeconds != nil && *options.FirstOutputTimeoutSeconds <= 0 {
-		return nil, sdkErrorf("%s first_output_timeout_seconds must be greater than 0", label)
+	if err := checkSubagentLimits(label, options); err != nil {
+		return nil, err
 	}
-	if options.AutoCompactThreshold != nil && *options.AutoCompactThreshold <= 0 {
-		return nil, sdkErrorf("%s auto_compact_threshold must be greater than 0; omit it to inherit", label)
-	}
-	if options.ReasoningEffort != nil && !options.ReasoningEffort.valid() {
-		return nil, sdkErrorf("%s reasoning_effort %s is not one of 'off', 'none', 'minimal', 'low', 'medium', "+
-			"'high', 'xhigh', 'max'", label, pyfmt.Repr(string(*options.ReasoningEffort)))
-	}
-	if options.SandboxAccess != "" && options.SandboxAccess.rank() < 0 {
-		return nil, sdkErrorf("%s sandbox_access must be one of %s, not %s", label, sandboxAccessLevelsRepr,
-			pyfmt.Repr(string(options.SandboxAccess)))
-	}
-	for _, hook := range options.Hooks {
-		if hook == nil {
-			return nil, NewSdkError("Subagent hooks must subclass agents.Hook")
-		}
-		if err := hook.validate(label + " hook"); err != nil {
-			return nil, err
-		}
-	}
-	if options.Tools != nil {
-		if err := checkTools(options.Tools); err != nil {
-			return nil, err
-		}
+	if err := checkSubagentHooksAndTools(label, options); err != nil {
+		return nil, err
 	}
 	subagent := &Subagent{
 		name:                      name,
@@ -134,57 +97,143 @@ func NewSubagent(name, description, instructions string, options SubagentOptions
 		builtins:                  options.Builtins.clone(),
 		sandboxAccess:             options.SandboxAccess,
 	}
-	if options.Connectors != nil {
-		connectors, discovery, err := splitConnectors(options.Connectors, label)
-		if err != nil {
+	for _, set := range []func(*Subagent, string, SubagentOptions) error{
+		setSubagentConnectors, setSubagentMCPs, setSubagentSkills, setSubagentChildren,
+	} {
+		if err := set(subagent, label, options); err != nil {
 			return nil, err
 		}
-		turnsOff := options.Builtins != nil && options.Builtins.ProgrammaticToolCalling != nil &&
-			!options.Builtins.ProgrammaticToolCalling.Enabled
-		if turnsOff && (len(connectors) > 0 || discovery != nil) {
-			return nil, connectorsNeedProgrammaticToolCalling(label, true)
-		}
-		subagent.connectors, subagent.connectorDiscovery, subagent.connectorsSet = connectors, discovery, true
-	}
-	if options.MCPs != nil {
-		if err := checkMCPSources(options.MCPs, nil, label); err != nil {
-			return nil, err
-		}
-		authored := slices.Clone(options.Tools)
-		for _, hook := range options.Hooks {
-			authored = append(authored, hook.Tools...)
-		}
-		if err := refuseToolNamespaces(authored, options.MCPs, []string{name}); err != nil {
-			return nil, err
-		}
-		subagent.mcps = make(map[string]*RemoteMCP, len(options.MCPs))
-		for key, source := range options.MCPs {
-			copied := *source
-			subagent.mcps[key] = &copied
-		}
-	}
-	if options.Skills != nil {
-		for _, skill := range options.Skills {
-			switch skill.(type) {
-			case *AllRegistrySkills:
-				return nil, NewSdkError("all_registry_skills() is only supported on the root Harness; omit Subagent " +
-					"skills to inherit")
-			case *LocalSkillBundle, *RegistrySkill:
-			default:
-				return nil, NewSdkError("Subagent skills must be agents.LocalSkillBundle or agents.RegistrySkill")
-			}
-		}
-		subagent.skills, subagent.skillsSet = slices.Clone(options.Skills), true
-	}
-	if options.Subagents != nil {
-		for _, child := range options.Subagents {
-			if child == nil {
-				return nil, sdkErrorf("%s subagents must not hold nil", label)
-			}
-		}
-		subagent.subagents, subagent.subagentsSet = slices.Clone(options.Subagents), true
 	}
 	return subagent, nil
+}
+
+// checkSubagentModel checks the subagent's model, provider and completion configuration.
+func checkSubagentModel(label string, options SubagentOptions) error {
+	if options.Model != nil && strings.TrimSpace(*options.Model) == "" {
+		return sdkErrorf("%s model must not be blank; omit it to inherit", label)
+	}
+	if options.Provider != nil && options.Completion != nil {
+		return sdkErrorf("%s: pass either provider or completion, not both", label)
+	}
+	if options.Provider != nil && options.Model == nil {
+		return sdkErrorf("%s sets provider, which needs model as well", label)
+	}
+	if options.Completion != nil && options.Model != nil && options.Completion.CompletionModel() != *options.Model {
+		return sdkErrorf("%s completion.model %s must match model %s", label,
+			pyfmt.Repr(options.Completion.CompletionModel()), pyfmt.Repr(*options.Model))
+	}
+	return nil
+}
+
+// checkSubagentLimits checks the loop limits, temperature, timeouts, reasoning effort and sandbox access.
+func checkSubagentLimits(label string, options SubagentOptions) error {
+	if options.MaxIterations != nil && *options.MaxIterations <= 0 {
+		return sdkErrorf("%s max_iterations must be greater than 0; omit it to inherit", label)
+	}
+	if err := checkTemperature(options.Temperature, label); err != nil {
+		return err
+	}
+	if options.FirstOutputTimeoutSeconds != nil && *options.FirstOutputTimeoutSeconds <= 0 {
+		return sdkErrorf("%s first_output_timeout_seconds must be greater than 0", label)
+	}
+	if options.AutoCompactThreshold != nil && *options.AutoCompactThreshold <= 0 {
+		return sdkErrorf("%s auto_compact_threshold must be greater than 0; omit it to inherit", label)
+	}
+	if options.ReasoningEffort != nil && !options.ReasoningEffort.valid() {
+		return sdkErrorf("%s reasoning_effort %s is not one of 'off', 'none', 'minimal', 'low', 'medium', "+
+			"'high', 'xhigh', 'max'", label, pyfmt.Repr(string(*options.ReasoningEffort)))
+	}
+	if options.SandboxAccess != "" && options.SandboxAccess.rank() < 0 {
+		return sdkErrorf("%s sandbox_access must be one of %s, not %s", label, sandboxAccessLevelsRepr,
+			pyfmt.Repr(string(options.SandboxAccess)))
+	}
+	return nil
+}
+
+// checkSubagentHooksAndTools checks the subagent's hooks and tools.
+func checkSubagentHooksAndTools(label string, options SubagentOptions) error {
+	for _, hook := range options.Hooks {
+		if hook == nil {
+			return NewSdkError("Subagent hooks must subclass agents.Hook")
+		}
+		if err := hook.validate(label + " hook"); err != nil {
+			return err
+		}
+	}
+	if options.Tools != nil {
+		return checkTools(options.Tools)
+	}
+	return nil
+}
+
+func setSubagentConnectors(subagent *Subagent, label string, options SubagentOptions) error {
+	if options.Connectors == nil {
+		return nil
+	}
+	connectors, discovery, err := splitConnectors(options.Connectors, label)
+	if err != nil {
+		return err
+	}
+	turnsOff := options.Builtins != nil && options.Builtins.ProgrammaticToolCalling != nil &&
+		!options.Builtins.ProgrammaticToolCalling.Enabled
+	if turnsOff && (len(connectors) > 0 || discovery != nil) {
+		return connectorsNeedProgrammaticToolCalling(label, true)
+	}
+	subagent.connectors, subagent.connectorDiscovery, subagent.connectorsSet = connectors, discovery, true
+	return nil
+}
+
+func setSubagentMCPs(subagent *Subagent, label string, options SubagentOptions) error {
+	if options.MCPs == nil {
+		return nil
+	}
+	if err := checkMCPSources(options.MCPs, nil, label); err != nil {
+		return err
+	}
+	authored := slices.Clone(options.Tools)
+	for _, hook := range options.Hooks {
+		authored = append(authored, hook.Tools...)
+	}
+	if err := refuseToolNamespaces(authored, options.MCPs, []string{subagent.name}); err != nil {
+		return err
+	}
+	subagent.mcps = make(map[string]*RemoteMCP, len(options.MCPs))
+	for key, source := range options.MCPs {
+		copied := *source
+		subagent.mcps[key] = &copied
+	}
+	return nil
+}
+
+func setSubagentSkills(subagent *Subagent, _ string, options SubagentOptions) error {
+	if options.Skills == nil {
+		return nil
+	}
+	for _, skill := range options.Skills {
+		switch skill.(type) {
+		case *AllRegistrySkills:
+			return NewSdkError("all_registry_skills() is only supported on the root Harness; omit Subagent " +
+				"skills to inherit")
+		case *LocalSkillBundle, *RegistrySkill:
+		default:
+			return NewSdkError("Subagent skills must be agents.LocalSkillBundle or agents.RegistrySkill")
+		}
+	}
+	subagent.skills, subagent.skillsSet = slices.Clone(options.Skills), true
+	return nil
+}
+
+func setSubagentChildren(subagent *Subagent, label string, options SubagentOptions) error {
+	if options.Subagents == nil {
+		return nil
+	}
+	for _, child := range options.Subagents {
+		if child == nil {
+			return sdkErrorf("%s subagents must not hold nil", label)
+		}
+	}
+	subagent.subagents, subagent.subagentsSet = slices.Clone(options.Subagents), true
+	return nil
 }
 
 // Name is the name the model starts the subagent by.
