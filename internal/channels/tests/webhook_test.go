@@ -154,3 +154,37 @@ func itoa(n int64) string {
 	data, _ := json.Marshal(n)
 	return string(data)
 }
+
+func TestWebhookFailsClosedWhenTheProviderHasNoVerifier(t *testing.T) {
+	agent, declared, _ := hubAgent(t, []channels.Inbound{slack.NewMentions(webhook, nil, "")}, script.Reply("ok"))
+	hub, err := hubchannels.NewHub(agent, declared)
+	require.NoError(t, err)
+	t.Cleanup(hub.Close)
+	handler := &hubchannels.WebhookHandler{Hub: hub,
+		Verifiers: map[string]hubchannels.SignatureVerifier{"slack": hubchannels.SlackSignatureVerifier("secret")}}
+	body, _ := json.Marshal(map[string]any{"team_id": "T0000000001", "api_app_id": "A0000000001",
+		"event": map[string]any{"type": "app_mention", "user": "U0000000001", "text": "<@U00000APP01> deploy",
+			"channel": "C0000000001", "ts": "1700000001.000001"},
+		"authorizations": []any{map[string]any{"is_bot": true, "user_id": "U00000APP01"}}})
+
+	for _, provider := range []string{"Slack", "SLACK", "x", ""} {
+		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+		req.Header.Set("X-Webhook-Provider", provider)
+		req.Header.Set("X-Webhook-Event-Type", "app_mentioned")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, "unsigned event with provider %q: %s", provider, rec.Body.String())
+	}
+
+	// A verifier registered under another case still verifies.
+	stamp := time.Now().Unix()
+	handler.Verifiers = map[string]hubchannels.SignatureVerifier{"Slack": hubchannels.SlackSignatureVerifier("secret")}
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+	req.Header.Set("X-Webhook-Provider", "SLACK")
+	req.Header.Set("X-Webhook-Event-Type", "app_mentioned")
+	req.Header.Set("X-Slack-Request-Timestamp", itoa(stamp))
+	req.Header.Set("X-Slack-Signature", slackSignature("secret", itoa(stamp), body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusOK, rec.Code, "a good signature: %s", rec.Body.String())
+}

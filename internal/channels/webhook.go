@@ -21,13 +21,15 @@ import (
 //
 // The Python SDK ships no webhook endpoint and verifies no signature: Mistral's Triggers ingest sits in front of a
 // served agent and does both. A self-hosted agents serve has no Triggers, so the handler takes an optional
-// SignatureVerifier per provider: without one, it accepts every request that decodes, as the SDK's own surface does.
+// SignatureVerifier per provider: without any, it accepts every request that decodes, as the SDK's own surface does;
+// with one or more, it fails closed on a provider that has none.
 
 // WebhookHandler is the net/http handler that receives the webhooks of a hub's agent.
 type WebhookHandler struct {
 	// Hub delivers each event to the agent's inbounds.
 	Hub *Hub
-	// Verifiers verify a provider's signature, by provider name; a provider with none is not verified.
+	// Verifiers verify a provider's signature, by provider name (case-insensitive). Without any, no request is
+	// verified; with one or more, a request whose provider has none is refused.
 	Verifiers map[string]SignatureVerifier
 	// Providers map a request to its webhook provider and event type from the request; the zero value reads
 	// Triggers' own headers.
@@ -74,11 +76,17 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	provider, eventType := h.provider(r)
-	if verify, ok := h.Verifiers[provider]; ok && verify != nil {
+	provider = strings.ToLower(provider)
+	// The provider comes from the request itself: once any verifier is set, a provider without one is refused,
+	// or a sender would skip the check by naming another provider.
+	if verify := h.verifier(provider); verify != nil {
 		if err := verify(r, body); err != nil {
 			http.Error(w, "invalid signature", http.StatusUnauthorized)
 			return
 		}
+	} else if len(h.Verifiers) > 0 {
+		http.Error(w, "unknown or unsigned provider", http.StatusUnauthorized)
+		return
 	}
 	decoded, ok := channels.DecodeBody(body, provider, eventType)
 	if !ok {
@@ -104,6 +112,16 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprintf(w, `{"deliveries":%s}`, deliveriesJSON(deliveries))
+}
+
+// verifier returns the verifier of provider, whatever the case of its key in Verifiers.
+func (h *WebhookHandler) verifier(provider string) SignatureVerifier {
+	for name, verify := range h.Verifiers {
+		if strings.EqualFold(name, provider) && verify != nil {
+			return verify
+		}
+	}
+	return nil
 }
 
 func (h *WebhookHandler) provider(r *http.Request) (string, string) {
