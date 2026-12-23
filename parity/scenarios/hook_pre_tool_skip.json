@@ -1,0 +1,25 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "get_weather",
+    "arguments": {
+     "city": "Mars"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "get_weather",
+    "arguments": {
+     "city": "Paris"
+    }
+   }
+  ]
+ },
+ {
+  "text": "Ok."
+ }
+]

@@ -1,0 +1,15 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "lookup",
+    "arguments": {
+     "query": "go"
+    }
+   }
+  ]
+ },
+ {
+  "text": "Found."
+ }
+]
