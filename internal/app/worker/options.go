@@ -165,6 +165,14 @@ func (o Options) deploymentName() string {
 	return o.workflowName()
 }
 
+// AgentName is the name of the agent the worker serves, or "" for a shared worker.
+func (o Options) AgentName() string {
+	if o.Agent != nil {
+		return o.Agent.Name()
+	}
+	return ""
+}
+
 // taskQueue is the queue the worker polls.
 func (o Options) taskQueue() string {
 	if o.TaskQueue != "" {
@@ -263,6 +271,10 @@ func RegisterActivities(registry ActivityRegistrar, a *activities) {
 
 // runWithClient serves on an existing client, so tests can use the test framework's client.
 func runWithClient(ctx context.Context, temporalClient client.Client, opts Options) error {
+	if usage, ok := opts.Telemetry.(*UsageTelemetry); ok {
+		usage.Start()
+		defer usage.Drain()
+	}
 	activities := newActivities(opts)
 	w := worker.New(temporalClient, opts.taskQueue(), opts.TemporalOptions)
 	w.RegisterWorkflowWithOptions(sessionWorkflow, workflow.RegisterOptions{Name: opts.workflowName()})

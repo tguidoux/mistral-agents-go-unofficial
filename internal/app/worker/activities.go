@@ -27,7 +27,12 @@ type activities struct {
 func newActivities(options Options) *activities {
 	driver := options.TurnDriver
 	if driver == nil {
-		driver = NewHarnessTurnDriver()
+		harnessDriver := NewHarnessTurnDriver()
+		// The usage telemetry reads each model attempt the harness makes, with the tokens it consumed.
+		if usage, ok := options.Telemetry.(*UsageTelemetry); ok {
+			harnessDriver.ObserveModelCalls(usage.ObserveModelCall)
+		}
+		driver = harnessDriver
 	}
 	return &activities{options: options, driver: driver}
 }
@@ -75,8 +80,11 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		idleSince = time.Now().UnixMilli()
 	}
 	if a.options.Telemetry != nil {
-		a.options.Telemetry.SessionOpened(ctx, SessionTelemetry{SessionID: in.Params.SessionID,
-			ApplicationID: in.Params.ApplicationID, AgentID: in.Params.AgentID, AgentName: in.Params.AgentName,
+		// The telemetry knows the Session under the id the driver runs it with, which is the one its model
+		// calls and Turns name.
+		a.options.Telemetry.SessionOpened(ctx, SessionTelemetry{SessionID: result.SessionID,
+			PublicSessionID: in.Params.SessionID,
+			ApplicationID:   in.Params.ApplicationID, AgentID: in.Params.AgentID, AgentName: in.Params.AgentName,
 			CorrelationID: deref(in.Params.CorrelationID), Principal: in.Params.Principal})
 	}
 	return openSessionResult{SessionID: result.SessionID, Limits: limits, IdleSinceUnixMs: idleSince,
@@ -123,7 +131,13 @@ type pollTurnInput struct {
 
 // PollTurn reports a Turn's state and the Session events since After (Python the Runtime's turn driver).
 func (a *activities) PollTurn(ctx context.Context, in pollTurnInput) (TurnPoll, error) {
-	return a.driver.PollTurn(ctx, in.SessionID, in.TurnID, in.After, time.Duration(in.WaitMilliseconds)*time.Millisecond)
+	poll, err := a.driver.PollTurn(ctx, in.SessionID, in.TurnID, in.After, time.Duration(in.WaitMilliseconds)*time.Millisecond)
+	if err == nil && poll.Ended && a.options.Telemetry != nil {
+		a.options.Telemetry.TurnFinished(ctx, TurnTelemetry{SessionID: in.SessionID, TurnID: in.TurnID,
+			AgentName: a.options.AgentName()}, TurnResult{TurnID: in.TurnID, Termination: poll.Termination,
+			FinalMessage: poll.FinalMessage, Events: poll.Events})
+	}
+	return poll, err
 }
 
 // deliverCommandInput hands one command to the running Session.
@@ -307,6 +321,9 @@ func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (js
 	}
 	if err := a.driver.Close(ctx, in.SessionID); err != nil {
 		return nil, err
+	}
+	if a.options.Telemetry != nil {
+		a.options.Telemetry.SessionEnded(ctx, SessionTelemetry{SessionID: in.SessionID}, sessionworkflow.SessionWorkflowOutput{})
 	}
 	return state, nil
 }

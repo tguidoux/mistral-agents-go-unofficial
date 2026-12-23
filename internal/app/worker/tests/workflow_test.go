@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -368,3 +369,68 @@ func derefReason(value *string) string {
 	}
 	return *value
 }
+
+// TestSessionWorkflowReportsUsageAndTurnsToTheDatalake runs a Session whose model reports a token usage: the
+// worker reports one agents.completion.done with those tokens and one agents.turn.done for the Turn.
+func TestSessionWorkflowReportsUsageAndTurnsToTheDatalake(t *testing.T) {
+	t.Setenv("AGENTS_SDK_TELEMETRY_ENABLED", "1")
+	agent, model := scriptedAgent(t, agentstesting.ReplyWithUsage("Hello!", harness.Usage{InputTokens: 12, OutputTokens: 3}))
+	recorder := &testLogRecorder{}
+	usage := worker.NewUsageTelemetry(nil, nil, nil)
+	usage.SetLoggerForTest(recorder.logger())
+	usage.Start()
+	defer usage.Drain()
+	env := newEnv(t, worker.Options{Agent: agent, IdleTimeoutSeconds: 3600, Telemetry: usage})
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow("submit_command", &sessionworkflow.SystemCommand{Type: "system", Action: "stop"})
+	}, time.Second)
+	env.ExecuteWorkflow(testSessionWorkflow, startInput(agent, "hi"))
+	require.NoError(t, env.GetWorkflowError())
+	require.NoError(t, model.AssertConsumed())
+	usage.Drain()
+	lines := recorder.linesNamed("agents.completion.done")
+	require.Len(t, lines, 1, "one completion event per model attempt")
+	properties := lines[0]["properties"].(map[string]any)
+	assert.EqualValues(t, 12, properties["input_tokens"])
+	assert.EqualValues(t, 3, properties["output_tokens"])
+	assert.Equal(t, "success", properties["status"])
+	assert.Equal(t, "11111111-1111-4111-8111-111111111111", properties["session_id"])
+	turns := recorder.linesNamed("agents.turn.done")
+	require.Len(t, turns, 1, "one turn event per Turn")
+	turnProperties := turns[0]["properties"].(map[string]any)
+	assert.Equal(t, "success", turnProperties["status"])
+	assert.EqualValues(t, 0, turnProperties["session_bootstrap_ms"], "the Turn the Session started with reports its bootstrap")
+}
+
+// testLogRecorder captures the structured lines the telemetry logs.
+type testLogRecorder struct {
+	mu    sync.Mutex
+	lines []map[string]any
+}
+
+func (r *testLogRecorder) logger() *slog.Logger {
+	return slog.New(slog.NewJSONHandler(writerFunc(func(p []byte) (int, error) {
+		var decoded map[string]any
+		_ = json.Unmarshal(p, &decoded)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.lines = append(r.lines, decoded)
+		return len(p), nil
+	}), nil))
+}
+
+func (r *testLogRecorder) linesNamed(name string) []map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []map[string]any
+	for _, line := range r.lines {
+		if line["msg"] == name {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

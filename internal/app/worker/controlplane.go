@@ -76,12 +76,15 @@ type TurnTelemetry struct {
 
 // SessionTelemetry identifies a Session.
 type SessionTelemetry struct {
-	SessionID     string
-	ApplicationID string
-	AgentID       string
-	AgentName     string
-	CorrelationID string
-	Principal     *sessionworkflow.Principal
+	SessionID string
+	// PublicSessionID is the Session's id as the Agents API knows it, which the datalake aggregates under; "" for
+	// SessionID.
+	PublicSessionID string
+	ApplicationID   string
+	AgentID         string
+	AgentName       string
+	CorrelationID   string
+	Principal       *sessionworkflow.Principal
 }
 
 // HTTPControlPlane calls the Agents API's Session control-plane procedures (Python HttpSessionControlPlane).

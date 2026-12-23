@@ -36,7 +36,11 @@ type ToolCallStep struct {
 }
 
 // ReplyStep is one model call that answers with text.
-type ReplyStep struct{ Text string }
+type ReplyStep struct {
+	Text string
+	// Usage is the token usage the call reports; nil reports none, as a provider that sends no usage does.
+	Usage *harness.Usage
+}
 
 // ErrorStep is one model call that fails as a provider error. Go only: Python scripts no failure.
 type ErrorStep struct {
@@ -69,6 +73,12 @@ func RunTypescript(code string) ToolCallStep {
 
 // Reply scripts a model call that answers with text.
 func Reply(text string) ReplyStep { return ReplyStep{Text: text} }
+
+// ReplyWithUsage scripts a model call that answers with text and reports a token usage, for a test that reads
+// what the runtime measured.
+func ReplyWithUsage(text string, usage harness.Usage) ReplyStep {
+	return ReplyStep{Text: text, Usage: &usage}
+}
 
 // Fail scripts a model call that fails with message; the loop does not retry it.
 func Fail(message string) ErrorStep { return ErrorStep{Message: message} }
@@ -126,7 +136,11 @@ func (m *ScriptedModel) Complete(_ context.Context, request *harness.CompletionR
 			if !yield(harness.ContentDelta{Content: harness.TextContent(s.Text)}, nil) {
 				return
 			}
-			yield(harness.Finished{FinishReason: harness.FinishStop, Usage: &harness.Usage{}}, nil)
+			usage := s.Usage
+			if usage == nil {
+				usage = &harness.Usage{}
+			}
+			yield(harness.Finished{FinishReason: harness.FinishStop, Usage: usage}, nil)
 		case ErrorStep:
 			yield(nil, &harness.CompletionError{Kind: harness.FailureProvider, Message: s.Message, Retryable: s.Retryable})
 		}
