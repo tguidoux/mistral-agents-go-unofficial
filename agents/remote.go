@@ -264,7 +264,10 @@ func ListSessionsOn(ctx context.Context, params ListSessionsParams, host string,
 }
 
 // LoadSession reattaches to a durable session by its ID alone, without the agent's code or name (Python
-// Agent.load_session). Deprecated in Python in favour of LoadFrom(...).Session(id).
+// Agent.load_session).
+//
+// Deprecated: use LoadFrom(LoadFromOptions{AgentName: name, ...}) and then Session(id), as Python deprecates
+// Agent.load_session for Agent.load_from(agent_name=...).session(session_id).
 func LoadSession(ctx context.Context, sessionID string, serverURL, apiKey string, client *Client, opts ...RunOption) (*Session, error) {
 	if client == nil {
 		if serverURL != "" || apiKey != "" {

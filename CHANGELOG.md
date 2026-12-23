@@ -103,6 +103,30 @@ The upstream changelog of each version applies; this file lists the Go-specific 
 - The event log keeps each session's file open, and a file journal appends a turn's events to
   `<session id>/session.events.jsonl` instead of rewriting them all in `session.json`.
 - The CLI removes the binary it builds for a project once it no longer runs it.
+- `Agent.With` and `WithModel` on a `LoadFrom` handle return a handle to the same deployment, with its name, as
+  Python's `model_copy` does; they used to return a local agent. `Agent.Override` on a handle returns Python's
+  `SdkError` instead of being ignored.
+- The pointer getters of `Agent` and `Subagent` (`Builtins`, `PermissionPolicy`, `SubagentPolicy`, `MaxIterations`,
+  ...) return copies, and the options copy what they take: an agent no longer changes after `New`.
+- `WithSubagentPolicy` gives a field left at its zero value its documented default, so
+  `SubagentPolicy{MaxDepth: 3}` is valid.
+- `WithOutputOf[T]` and `RunAs[T]` refuse a `T` whose schema is not an object, as `WithOutputType` does, and
+  `WithOutputOf` returns its schema error from the call instead of dropping it.
+- `AgentSettings`, `AgentSettingsPatch`, `SessionAgentSettingsPatch` and their nested settings refuse a field they do
+  not have (`<field>: Extra inputs are not permitted`), as Python's `extra="forbid"` models do; the `Unknown*`
+  members of the kind unions still keep every field. New `agents.SessionRefusedSettings` mirrors
+  `session_refused_settings`, and `SessionAgentCustomization` refuses those settings with its reasons.
+- Keyed instructions keep their declared order end to end: `agents.KeyedInstructions` (ordered, with JSON that
+  writes and reads its keys in order) replaces `map[string]string` in `AgentSettings.KeyedInstructions`,
+  `AgentSettingsPatch.KeyedInstructions`, `DeployHarnessConfig.KeyedInstructions` and `WithKeyedInstructions`;
+  `Agent.OrderedKeyedInstructions` returns them.
+- The deploy body sends `tool_errors` when it is not the default, as Python's does.
+- No exported API names an internal type: `LocalRuntimeOptions.Journals` takes an `agents.JournalFactory` of
+  `agents.Journal`; `testing.ReplyWithUsage` and `ReplyStep.Usage` take a `testing.Usage`;
+  `ScriptedModel.Complete` and `Agent.CompileHarness` are no longer exported; `tool.ImageToolClient` and
+  `tool.FileAnalysisClient` take a `tool.ClientOptions` (API key, server URL, HTTP client, attempts).
+- `LoadSession` carries a `Deprecated:` marker, as Python's `Agent.load_session` is deprecated for
+  `LoadFrom(...).Session(id)`.
 
 ### Conformance tests
 
