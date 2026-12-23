@@ -760,13 +760,6 @@ func (s *Sandbox) RunSetupScript(ctx context.Context) error {
 	return nil
 }
 
-func firstNonEmpty(first, second string) string {
-	if first != "" {
-		return first
-	}
-	return second
-}
-
 func outputOf(result sandbox.ExecuteResult) string {
 	if out := strings.TrimSpace(result.Stderr); out != "" {
 		return out
@@ -853,20 +846,9 @@ func (s *Sandbox) Stop(ctx context.Context) error {
 
 // Execute runs a command in the sandbox.
 func (s *Sandbox) Execute(ctx context.Context, request sandbox.ExecuteRequest) (sandbox.ExecuteResult, error) {
-	started := s.now()
-	result, err := s.execute(ctx, request)
-	if err != nil {
-		if !errors.Is(err, context.Canceled) {
-			s.Metrics.RecordSandboxExec("mistral", "error", s.now().Sub(started).Seconds())
-		}
-		return sandbox.ExecuteResult{}, err
-	}
-	outcome := "success"
-	if result.ExitCode != 0 {
-		outcome = "nonzero_exit"
-	}
-	s.Metrics.RecordSandboxExec("mistral", outcome, s.now().Sub(started).Seconds())
-	return result, nil
+	return sandbox.InstrumentExecute(s.Metrics, "mistral", s.now, func() (sandbox.ExecuteResult, error) {
+		return s.execute(ctx, request)
+	})
 }
 
 func (s *Sandbox) execute(ctx context.Context, request sandbox.ExecuteRequest) (sandbox.ExecuteResult, error) {
@@ -1210,7 +1192,7 @@ func (s *Sandbox) WriteFiles(ctx context.Context, request sandbox.WriteFilesRequ
 	if result.ExitCode != 0 {
 		_, _ = s.exec(ctx, service, sandbox.ShellJoin(append([]string{"rm", "-f", "--"}, parts...)...), "/", nil, 60)
 		return sandbox.WriteFilesResult{}, fmt.Errorf("MistralSandbox file extraction into %s failed: %s", root,
-			sandbox.MaskProxyTokens(firstNonEmpty(result.Stderr, result.Stdout)))
+			sandbox.MaskProxyTokens(sandbox.FirstNonEmpty(result.Stderr, result.Stdout)))
 	}
 	return sandbox.WriteFilesResult{Root: root, SourceResult: resolved.Result}, nil
 }
@@ -1281,41 +1263,13 @@ func (s *Sandbox) api(ctx context.Context, access APIAccess, method, path string
 	if status >= 400 {
 		return &APIError{StatusCode: status, Body: string(raw)}
 	}
-	if out == nil || len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	return json.Unmarshal(raw, out)
+	return sandbox.DecodeJSON(raw, out)
 }
 
 func (s *Sandbox) rawAPI(ctx context.Context, access APIAccess, method, path string, body any) ([]byte, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.apiTimeout())
 	defer cancel()
-	var reader io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return nil, 0, err
-		}
-		reader = bytes.NewReader(encoded)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, access.Host+path, reader)
-	if err != nil {
-		return nil, 0, err
-	}
-	req.Header.Set("Authorization", "Bearer "+access.Token)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := s.client().Do(req)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, 0, err
-	}
-	return raw, resp.StatusCode, nil
+	return sandbox.DoJSON(ctx, s.client(), method, access.Host+path, access.Token, body)
 }
 
 // secrets caches each sandbox's secret by service ID (Python koyeb_secrets): the secret plus the sandbox URL is
