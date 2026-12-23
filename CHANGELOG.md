@@ -35,6 +35,21 @@ the same fake Mistral server and compares every request, event, record and error
   (`mistral.SyncServicePools` syncs them), records the Koyeb readiness, create, create-phase, exec, delete and
   API-error metrics, and refuses a self-hosted sandbox gateway that does not resolve.
 
+- Worker: the listen mailbox workflow (`worker.BuildMailboxWorkflow`, `worker.MailboxWorkflowName`) and its
+  activities, with the inbound ledger rules of Python 1.2.1.
+- `agents serve` and the worker run the agent's inbound handlers on the channel events its Sessions receive
+  (`internal/channels/workerchannels`). Outbounds still receive no events, as in Python 1.2.1.
+- Worker: customer completion headers from Albe; with `AGENTS_SDK_USE_IDENTITY_HEADERS`, a Session's Mistral
+  completions go to the completion gateway as its caller, with the headers read before each call.
+- Worker: agent-runtime OpenTelemetry metrics (per run, turn, model attempt and Koyeb sandbox) when
+  `AGENTS_SDK_RUNTIME_METRICS_ENABLED` is set.
+- Worker: a managed sandbox's provisioning shows as a progress notice; a Blokhus sandbox is checkpointed when idle
+  and restored from its last checkpoint after a loss; sandbox access follows Python's.
+- Worker: the Session Workflow opens sealed start values first and refuses what it cannot run; sealed
+  continuation values over 64 KiB are stored zstd-compressed (`zstd:` + base64), interoperable with Python.
+- Datalake telemetry: `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc` (the default) exports over OTLP gRPC, insecure
+  only for a loopback endpoint; an unknown protocol is refused.
+
 ### Changed
 
 - The local runtime sends the model what the Python harness sends: its system prompt sections, keyed
@@ -61,6 +76,19 @@ the same fake Mistral server and compares every request, event, record and error
 - The `agents init`/`info` and `LoadApp` tests run under `bazel test` with the hermetic Go SDK (tag
   `requires-network`).
 - Removed the `github.com/dop251/goja_nodejs` dependency.
+- A worker with `AGENTS_SDK_ENCRYPTION_KEY` refuses an agent that declares channels, as Python does.
+
+### Known gaps
+
+- Encrypted Sessions are opened but then refused: the Go worker has no codec that seals activity payloads and
+  events, so their content would leave the worker in clear.
+- Identity headers: no `sends_user_training_choice` option, no compliance headers, and no org-tier merge for root
+  Sessions. Model-attempt metrics label the provider `mistral` and the history mode `unknown`.
+- Program error stacks are goja's, not V8's; the approvals of a parallel batch open one after another; a
+  program's state is not kept across a restore.
+- An invalid structured output's message is the JSON Schema validator's, not Pydantic's; a Go error's type name
+  is its Go type.
+- The Blokhus SDK is not published, so its wire format comes from the Python call sites only.
 
 ## [1.2.1] - 2026-12-22
 

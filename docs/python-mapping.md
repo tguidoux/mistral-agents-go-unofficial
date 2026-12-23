@@ -450,19 +450,22 @@ through a `TurnDriver` (the in-process harness, or a host's own) instead of one 
 | `transport.telemetry` (`CompletionDone`, `TurnDone`, `CompactionDone`, `InboundEventDone`, `agent_registration_failed`, `telemetry_enabled`) | `internal/transport/telemetry`: the same event types with `.Event()`, `telemetry.AgentRegistrationFailed`, `telemetry.Enabled`, `telemetry.ServerURL` |
 | `transport.datalake` (`track`, `atrack`, `is_otel_enabled`) | `telemetry.Tracker` (`NewTracker`, `Track`), `telemetry.NewOTLPLogExporter`, `telemetry.Poster` (`/v1/datalake/events`), `telemetry.UsageDelivery` (the bounded background queue) |
 | `transport.local_tracing.LocalGenAITracing` | `telemetry.StudioTracer` on a local runtime's Turns (opt in with `Options.Telemetry`) |
-| `listen_mailbox` (the mailbox workflow of a listened agent) | not ported: it needs the channels package's in-process session opener; the seam is `worker.InboundRouter` |
-| `sandbox_lifecycle`, `sandbox_access`, `sandbox_progress`, `model_clients`, `runtime_metrics`, `customer_metadata`, `content_encryption` (worker) | not ported: the Go harness provisions the agent's sandbox through `internal/sandbox` on the tool's first call, and the worker runs no completion gateway identity |
+| `listen_mailbox` (the mailbox workflow of a listened agent) | `worker.BuildMailboxWorkflow`, `worker.MailboxWorkflowName` (`listen_mailbox.go`, `listen_mailbox_activities.go`); as in Python 1.2.1, no command starts it |
+| `inbound_ledger` | `internal/app/worker/inbound_ledger.go` |
+| `customer_metadata` | `internal/app/worker/customer_metadata.go` |
+| `model_clients`, `SessionCompletionIdentity.for_caller`, `completion_http_headers_provider` | `internal/app/worker/model_clients.go`; `harness.MistralProvider.Headers`, `withCompletionIdentity` in `OpenSession` |
+| `runtime_metrics`, `observe_koyeb_sandboxes()`, `observe_model_attempts()` | `internal/app/worker/runtime_metrics.go`; `runWithClient` → `mistral.SetKoyebMetrics` (gated by `AGENTS_SDK_RUNTIME_METRICS_ENABLED`); `RuntimeMetrics.ObserveModelCall` |
+| `WorkflowSessionBinding.runtime_metrics` | `workflow_metrics.go` (one `WorkflowRuntimeMetrics` per run) |
+| `progress_notice`, `sandbox_progress` | `internal/app/worker/progress_notice.go`, `sandbox_progress.go` |
+| `sandbox_lifecycle` (+ harness `SandboxCheckpoints`), `sandbox_lifecycle_factory` | `internal/app/worker/sandbox_lifecycle.go`; `Options.SandboxLifecycleFactory` (checkpoints by default for Blokhus) |
+| `SandboxResource.on_provisioning`, its `durability` | `sandbox.Manager.Provisioning`, `sandbox.Manager.Durability` (`worker.bindSessionSandbox`) |
+| `sandbox_access` | `internal/app/worker/sandbox_access.go` |
+| `content_encryption` (worker), `open_start_input`, `sealed_continue_as_new_input` | `internal/app/worker/content_encryption.go`: `OpenStartInput` (called first by the Session Workflow), `SealedContinueAsNewInput` |
+| `seal_compact_for_codec` / `open_compact_from_codec` | `worker.SealCompactForCodec` / `worker.OpenCompactFromCodec` (zstd over 64 KiB) |
+| `transport.datalake` OTLP gRPC branch | `internal/transport/telemetry/otel.go` |
 
 ### The channels seam
 
-The channels phase (`agents/experimental/channels`, on its own branch) is not imported by the worker. A host
-adapts it with two small functions:
-
-- an `channels.Inbound` becomes a `worker.InboundRouter`: `HoldsInbound` answers whether the agent declares the
-  id, and `Receive` builds an `InboundContext` whose `Session().SendMessage` calls `InboundSession.SendMessage`,
-  then calls `Inbound.Receive`.
-- an `channels.Outbound` becomes a `worker.OutboundSink`: `OnEvent` decodes the published event and calls the
-  outbound's `OnEvent` / `OnMessage` / `OnDelta`.
-
-Until that adapter exists, a worker with no `InboundRouter` drops every inbound event, and one with no
-`OutboundSink` sends a Session's events to its outbounds nowhere.
+`internal/channels/workerchannels` adapts `agents/experimental/channels` to the worker: an inbound becomes a
+`worker.InboundRouter` (and the mailbox's handlers), and outbounds a `worker.OutboundSink`. `agents serve` and the
+worker use it through `workerbridge`. As in Python 1.2.1, outbounds receive no events.
