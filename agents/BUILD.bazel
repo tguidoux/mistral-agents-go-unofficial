@@ -62,6 +62,7 @@ mag_go_library(
         "//internal/mistral:go_default_library",
         "//internal/orderedjson:go_default_library",
         "//internal/pyfmt:go_default_library",
+        "//internal/retry:go_default_library",
         "//internal/sandbox:go_default_library",
         "//internal/sandbox/bashkit:go_default_library",
         "//internal/sandbox/blokhus:go_default_library",

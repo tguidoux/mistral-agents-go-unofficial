@@ -4,11 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // The SDK's errors mirror the Python exception hierarchy of vibe_agents.sdk.authoring.errors.
@@ -515,12 +514,8 @@ func NewAPIStatusError(message string, statusCode int, header http.Header, body 
 }
 
 func retryAfter(header http.Header) (time.Duration, bool) {
-	value := header.Get("Retry-After")
-	if value == "" || strings.TrimLeft(value, "0123456789") != "" {
-		return 0, false
-	}
-	seconds, err := strconv.ParseInt(value, 10, 64)
-	if err != nil {
+	seconds, ok := retry.RetryAfterSeconds(header)
+	if !ok {
 		return 0, false
 	}
 	return time.Duration(seconds) * time.Second, true

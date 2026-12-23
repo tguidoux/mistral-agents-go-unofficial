@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // APIResponseError is an answer of an error status (Python _http.APIResponseError). The message ends with the
@@ -131,12 +133,7 @@ func fieldError(item map[string]any) string {
 
 // RetryAfterSeconds is a response's Retry-After in seconds, or 0 when it has none or names a date.
 func RetryAfterSeconds(header http.Header) float64 {
-	value := header.Get("Retry-After")
-	if value == "" || strings.TrimLeft(value, "0123456789") != "" {
-		return 0
-	}
-	var seconds float64
-	fmt.Sscanf(value, "%g", &seconds)
+	seconds, _ := retry.RetryAfterSeconds(header)
 	return seconds
 }
 

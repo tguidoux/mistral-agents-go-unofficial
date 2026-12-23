@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // maxErrorBody bounds how much of an error response is kept.
@@ -128,7 +129,7 @@ func newStatusError(method, url string, resp *http.Response, body []byte) error 
 	case code == http.StatusUnprocessableEntity:
 		return &UnprocessableEntityError{base}
 	case code == http.StatusTooManyRequests:
-		delay, _ := parseRetryAfter(resp.Header, time.Now())
+		delay, _ := retry.ParseRetryAfter(resp.Header, time.Now())
 		return &RateLimitError{APIStatusError: base, RetryAfter: delay}
 	case code >= http.StatusInternalServerError:
 		return &InternalServerError{base}
@@ -175,30 +176,4 @@ func messageText(value any) string {
 		return ""
 	}
 	return string(encoded)
-}
-
-// parseRetryAfter reads `retry-after-ms`, then `Retry-After` in seconds or as an HTTP date.
-func parseRetryAfter(header http.Header, now time.Time) (time.Duration, bool) {
-	if raw := strings.TrimSpace(header.Get("Retry-After-Ms")); raw != "" {
-		if ms, err := strconv.ParseFloat(raw, 64); err == nil && ms >= 0 {
-			return time.Duration(ms * float64(time.Millisecond)), true
-		}
-	}
-	raw := strings.TrimSpace(header.Get("Retry-After"))
-	if raw == "" {
-		return 0, false
-	}
-	if seconds, err := strconv.ParseFloat(raw, 64); err == nil {
-		if seconds < 0 {
-			return 0, false
-		}
-		return time.Duration(seconds * float64(time.Second)), true
-	}
-	if at, err := http.ParseTime(raw); err == nil {
-		if delay := at.Sub(now); delay > 0 {
-			return delay, true
-		}
-		return 0, true
-	}
-	return 0, false
 }

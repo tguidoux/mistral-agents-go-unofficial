@@ -33,6 +33,7 @@ mag_go_library(
         "//internal/mustunderstand:go_default_library",
         "//internal/orderedjson:go_default_library",
         "//internal/pyfmt:go_default_library",
+        "//internal/retry:go_default_library",
         "//internal/transport/socket:go_default_library",
         "//internal/transport/unixjsonrpc:go_default_library",
         "//internal/vibehttp:go_default_library",

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // httpStream is the minimal SSE transport of the OpenAI-compatible and Anthropic providers: one POST, retried up to
@@ -75,16 +76,13 @@ func (h httpStream) open(ctx context.Context, url string, header http.Header, bo
 		if !failure.Retryable || attempt+1 >= attempts {
 			return nil, failure
 		}
+		// The harness providers share the Mistral client's backoff (mistral.RetryPolicy.Delay).
 		delay, ok := policy.Delay(attempt, answered)
 		if !ok {
 			return nil, failure
 		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
+		if err := retry.Sleep(ctx, delay); err != nil {
+			return nil, err
 		}
 	}
 }

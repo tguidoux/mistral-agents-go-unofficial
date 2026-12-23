@@ -15,6 +15,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 )
 
@@ -170,7 +171,8 @@ func (t *Transport) sendUploadContent(ctx context.Context, uploadID string, data
 				"The Agents API did not confirm upload %s after %d attempts: HTTP %d; retry the upload later",
 				uploadID, uploadContentAttempts, status)}, Code: uploadCode(err), UploadID: uploadID}
 		}
-		if err := sleepContext(ctx, uploadRetryInitial<<uint(attempt)); err != nil {
+		// A doubling delay without jitter, as Python remote_file_upload._retry_delay.
+		if err := retry.Sleep(ctx, uploadRetryInitial<<uint(attempt)); err != nil {
 			return nil, err
 		}
 	}

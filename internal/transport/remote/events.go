@@ -11,6 +11,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
@@ -452,8 +453,9 @@ func (b *lostStreamBudget) recordFailure(err error) time.Duration {
 	return b.lostSince.Add(b.budget).Sub(now)
 }
 
+// waitBeforeRetry doubles the delay up to streamReconnectMax, as Python _LostStreamBudget.wait_before_retry.
 func (b *lostStreamBudget) waitBeforeRetry(ctx context.Context, remaining time.Duration) error {
-	err := sleepContext(ctx, min(b.delay, remaining))
+	err := retry.Sleep(ctx, min(b.delay, remaining))
 	b.delay = min(b.delay*2, streamReconnectMax)
 	return err
 }

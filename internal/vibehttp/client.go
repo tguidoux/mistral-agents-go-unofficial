@@ -17,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // Client is the HTTP client the SDK's API clients build on (Python _InternalHTTPClient). apiKey authenticates
@@ -375,17 +377,12 @@ func drain(body io.ReadCloser) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(body, maxErrorBodyBytes))
 }
 
+// sleepBeforeRetry waits an exponential backoff plus jitter, as Python vibe_agents._http's
+// HttpClient._sleep_before_retry.
 func sleepBeforeRetry(ctx context.Context, attempt int) error {
 	base := retryBackoffSeconds * math.Pow(2, float64(attempt))
 	delay := math.Min(base+rand.Float64()*retryBackoffSeconds, maxRetryDelaySeconds)
-	timer := time.NewTimer(time.Duration(delay * float64(time.Second)))
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return retry.Sleep(ctx, time.Duration(delay*float64(time.Second)))
 }
 
 // retryTransportError reports whether a transport error is sent again.

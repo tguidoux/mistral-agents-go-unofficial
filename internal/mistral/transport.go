@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 )
 
 // RequestOption customizes one request sent by [Client.Do] or [Client.Send].
@@ -137,11 +139,11 @@ func (c *Client) Send(ctx context.Context, method, path string, opts ...RequestO
 		if err == nil {
 			return resp, nil
 		}
-		delay, retry := c.retryDelay(ctx, err, attempt, attempts)
-		if !retry {
+		delay, retrying := c.retryDelay(ctx, err, attempt, attempts)
+		if !retrying {
 			return nil, err
 		}
-		if sleepErr := sleep(ctx, delay); sleepErr != nil {
+		if sleepErr := retry.Sleep(ctx, delay); sleepErr != nil {
 			return nil, c.contextError(ctx, req, sleepErr)
 		}
 	}

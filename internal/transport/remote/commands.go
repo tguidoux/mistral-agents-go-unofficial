@@ -10,6 +10,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
@@ -34,7 +35,8 @@ const (
 // bounds each attempt too; without it, both reach the caller as they are.
 //
 // It returns SessionBusyError only while every attempt was busy, which committed nothing, and the error
-// outcomeUnknown returns otherwise.
+// outcomeUnknown returns otherwise. The delay doubles up to retryMaxSeconds, or waits out a longer Retry-After,
+// as Python vibe_agents.sdk.transport.remote._retry_within_budget.
 func retryWithinBudget(ctx context.Context, attempt func(context.Context) error, classify func(error) (retryKind, error),
 	outcomeUnknown func() error, retryLost bool, busyWait time.Duration, deadline time.Time) error {
 	delay := retryInitialSeconds
@@ -85,7 +87,7 @@ func retryWithinBudget(ctx context.Context, attempt func(context.Context) error,
 		if remaining-pause <= 0 {
 			return outcomeUnknown()
 		}
-		if err := sleepContext(ctx, pause); err != nil {
+		if err := retry.Sleep(ctx, pause); err != nil {
 			return err
 		}
 		delay = min(delay*2, retryMaxSeconds)
@@ -108,7 +110,7 @@ func retryThrottledStart(ctx context.Context, attempt func() (*sessionsclient.St
 		if time.Now().Add(delay).After(deadline) {
 			return nil, err
 		}
-		if err := sleepContext(ctx, delay); err != nil {
+		if err := retry.Sleep(ctx, delay); err != nil {
 			return nil, err
 		}
 	}
@@ -124,20 +126,6 @@ func retryBusyWithinBudget(ctx context.Context, attempt func(context.Context) er
 	}, func() error {
 		return unconfirmed(fmt.Sprintf("command %s", commandID), commandID)
 	}, false, 0, deadline)
-}
-
-func sleepContext(ctx context.Context, d time.Duration) error {
-	if d <= 0 {
-		return ctx.Err()
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }
 
 // sessionBusy is the SessionBusyError of a busy answer.

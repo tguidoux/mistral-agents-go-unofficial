@@ -28,6 +28,7 @@ mag_go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/mistral:go_default_library",
+        "//internal/retry:go_default_library",
         "@com_github_dop251_goja//:go_default_library",
         "@com_github_dop251_goja_nodejs//eventloop:go_default_library",
         "@com_github_evanw_esbuild//pkg/api:go_default_library",

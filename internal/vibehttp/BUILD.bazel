@@ -9,4 +9,5 @@ mag_go_library(
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/vibehttp",
     visibility = ["//visibility:public"],
+    deps = ["//internal/retry:go_default_library"],
 )
