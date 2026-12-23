@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -217,6 +218,79 @@ func TestJournalsAndEventLog(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"a":1}`, string(data))
 	assert.FileExists(t, filepath.Join(dir, "s1", "session.json"))
+}
+
+// countingJournal is a file journal that counts the bytes its snapshots write.
+type countingJournal struct {
+	harness.FileJournal
+	written *atomic.Int64
+}
+
+func (j countingJournal) Save(state []byte) error {
+	j.written.Add(int64(len(state)))
+	return j.FileJournal.Save(state)
+}
+
+// TestFileJournalWritesEachTurnOnce checks that a turn's save does not rewrite the events of earlier turns: the
+// file journal appends the turn's events to its event log instead.
+func TestFileJournalWritesEachTurnOnce(t *testing.T) {
+	provider := &funcProvider{fn: func(_ context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		for range 200 {
+			if !yield(harness.ContentDelta{Content: harness.TextContent("x")}, nil) {
+				return
+			}
+		}
+		yield(harness.Finished{FinishReason: harness.FinishStop, Usage: &harness.Usage{}}, nil)
+	}}
+	dir := t.TempDir()
+	var written atomic.Int64
+	files := harness.FileJournalsIn(dir)
+	journals := func(sessionID string) (harness.Journal, error) {
+		journal, err := files(sessionID)
+		if err != nil {
+			return nil, err
+		}
+		return countingJournal{FileJournal: journal.(harness.FileJournal), written: &written}, nil
+	}
+	rt := harness.NewRuntime(harness.RuntimeOptions{Journals: journals})
+	cfg := config(provider)
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	diskSize := func() int64 {
+		var size int64
+		entries, _ := os.ReadDir(filepath.Join(dir, sessionID))
+		for _, entry := range entries {
+			if info, err := entry.Info(); err == nil && entry.Name() != "session.json" {
+				size += info.Size()
+			}
+		}
+		return size
+	}
+	perTurn := map[int]int64{}
+	for i := 2; i <= 30; i++ {
+		before, beforeDisk := written.Load(), diskSize()
+		turnID, err = rt.StartTurn(sessionID, cfg, harness.TextContent("again"), "", nil)
+		require.NoError(t, err)
+		waitTurn(t, rt, sessionID, turnID)
+		perTurn[i] = written.Load() - before + diskSize() - beforeDisk
+	}
+	rt.Close()
+	t.Logf("bytes written by turn 2: %d, turn 30: %d", perTurn[2], perTurn[30])
+	// The saved state (entries, turns) grows with the conversation; the events, most of each save, do not.
+	assert.Less(t, perTurn[30], 3*perTurn[2], "a turn's save does not rewrite the session's earlier events")
+
+	reopened := harness.NewRuntime(harness.RuntimeOptions{Journals: files})
+	defer reopened.Close()
+	events, _, _, err := reopened.Events(sessionID, 0, cfg)
+	require.NoError(t, err)
+	assert.Greater(t, len(events), 30*200, "the reopened session holds every event")
+	for i, event := range events {
+		assert.Equal(t, int64(i+1), event.Seq)
+	}
+	read, err := reopened.ReadTurn(sessionID, turnID, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 }
 
 // TestEventLogKeepsItsFileOpen checks that the event log opens each session's file once: once the file is
