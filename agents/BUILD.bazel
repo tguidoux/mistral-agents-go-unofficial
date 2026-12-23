@@ -16,6 +16,7 @@ mag_go_library(
         "connectors.go",
         "content.go",
         "determinism.go",
+        "doc.go",
         "entries.go",
         "errors.go",
         "events.go",

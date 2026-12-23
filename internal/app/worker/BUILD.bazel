@@ -7,6 +7,7 @@ mag_go_library(
         "callbacks.go",
         "channels.go",
         "controlplane.go",
+        "doc.go",
         "lifecycle.go",
         "options.go",
         "revival.go",

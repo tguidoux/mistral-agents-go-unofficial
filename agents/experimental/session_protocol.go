@@ -1,5 +1,6 @@
-// Package experimental is the experimental API of the Agents SDK (Python mistralai.agents.experimental): the
-// raw Session protocol client under the session handles. A minor release may change it.
+// The raw Session protocol client under the session handles (Python
+// mistralai.agents.experimental.session_protocol).
+
 package experimental
 
 import (
