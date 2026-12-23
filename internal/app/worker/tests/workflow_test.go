@@ -26,6 +26,8 @@ type fakeControlPlane struct {
 	mu       sync.Mutex
 	calls    []string
 	inbounds []sessionworkflow.PutSessionInboundsRequest
+	// history is what read_session_history answers; nil for no answer.
+	history *sessionworkflow.ReadSessionHistoryResult
 }
 
 func (f *fakeControlPlane) record(name string) {
@@ -40,7 +42,9 @@ func (f *fakeControlPlane) VerifyChildSession(context.Context, sessionworkflow.V
 }
 func (f *fakeControlPlane) ReadSessionHistory(context.Context, sessionworkflow.ReadSessionHistoryRequest) (*sessionworkflow.ReadSessionHistoryResult, error) {
 	f.record("read_history")
-	return &sessionworkflow.ReadSessionHistoryResult{}, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.history, nil
 }
 func (f *fakeControlPlane) WakeSessionEvents(context.Context, sessionworkflow.WakeSessionEventsRequest) error {
 	f.record("wake")

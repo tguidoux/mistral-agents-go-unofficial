@@ -51,6 +51,8 @@ type openSessionInput struct {
 	Params sessionworkflow.SessionWorkflowStartInput
 	// State is the saved state a continued run restores, or nil.
 	State json.RawMessage
+	// History seeds the model conversation of a revived run.
+	History []harness.Entry
 	// IdleSinceUnixMs is when the Session last became idle, carried across Continue-As-New; 0 for now.
 	IdleSinceUnixMs int64
 }
@@ -78,7 +80,7 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		}
 		return openSessionResult{}, nonRetryable(err)
 	}
-	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State,
+	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State, History: in.History,
 		CallbackTimeout: time.Duration(a.options.CallbackTimeoutSeconds * float64(time.Second))}
 	result, err := a.driver.Open(ctx, open)
 	if err != nil {

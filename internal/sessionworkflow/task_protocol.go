@@ -56,6 +56,28 @@ type MessageHistoryEntryPayload struct {
 	Meta    map[string]any        `json:"meta,omitempty"`
 }
 
+// UnmarshalJSON reads the payload's content blocks through DecodeMessageContentBlock, since a block is a
+// sealed interface the default decoder cannot read.
+func (p *MessageHistoryEntryPayload) UnmarshalJSON(data []byte) error {
+	type plain MessageHistoryEntryPayload
+	var raw struct {
+		plain
+		Content []json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*p = MessageHistoryEntryPayload(raw.plain)
+	for _, block := range raw.Content {
+		decoded, err := DecodeMessageContentBlock(block)
+		if err != nil {
+			return err
+		}
+		p.Content = append(p.Content, decoded)
+	}
+	return nil
+}
+
 // MessageContentBlock is one content block of a message: *MessageTextContentBlock, *MessageImageContentBlock,
 // *MessageResourceLinkContentBlock, or a raw object (Python MessageContentBlock).
 type MessageContentBlock interface{ contentBlock() }

@@ -432,8 +432,10 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 	if state.carried != nil {
 		carried = state.carried.DriverState
 	}
+	// A revived run opens with the conversation the Agents API stored for it.
+	history := serve.revivedHistory(ctx)
 	err := workflow.ExecuteActivity(openCtx, activityOpenSession, openSessionInput{Params: params, State: carried,
-		IdleSinceUnixMs: idleSinceOf(state.carried)}).Get(openCtx, &result)
+		History: history, IdleSinceUnixMs: idleSinceOf(state.carried)}).Get(openCtx, &result)
 	if err != nil {
 		return err
 	}

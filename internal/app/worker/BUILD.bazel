@@ -9,6 +9,7 @@ mag_go_library(
         "controlplane.go",
         "lifecycle.go",
         "options.go",
+        "revival.go",
         "session_limits.go",
         "start_input.go",
         "testing.go",
