@@ -13,6 +13,9 @@ mag_go_test(
         "loader_test.go",
         "unix_test.go",
     ],
+    # The LoadApp tests build a Go project with the go command and a module cache, which the Bazel
+    # sandbox does not have: they run in CI's Go toolchain job (`go test ./...`) instead.
+    args = ["-test.skip=^TestLoadApp(BuildsTheProjectAndReadsItsAgent|RefusesAnAgentWithoutAName|ReportsABuildFailure)$$"],
     deps = [
         "//agents:go_default_library",
         "//agents/testing:go_default_library",

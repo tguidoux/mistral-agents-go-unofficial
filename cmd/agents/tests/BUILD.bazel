@@ -3,6 +3,9 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 mag_go_test(
     name = "go_default_test",
     srcs = ["cli_test.go"],
+    # These tests build a Go project with the go command and a module cache, which the Bazel sandbox does
+    # not have: they run in CI's Go toolchain job (`go test ./...`) instead.
+    args = ["-test.skip=^(TestInitCreatesAProjectThatBuilds|TestInitCommitsTheProjectInANewRepository|TestInfoShowsTheAgentOfAProject)$$"],
     # keep
     data = ["//cmd/agents"],
     # keep
