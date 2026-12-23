@@ -67,6 +67,10 @@ func (t *localTransport) StartSession(ctx context.Context, agent *Agent, request
 	if err != nil {
 		return "", "", err
 	}
+	leftOut, err := startSources(ctx, cfg)
+	if err != nil {
+		return "", "", err
+	}
 	params := harness.StartParams{Config: cfg, IdempotencyKey: request.IdempotencyKey,
 		Message: toHarnessContent(request.Message), OutputType: outputType(request.OutputSchema)}
 	for _, entry := range request.History {
@@ -88,6 +92,9 @@ func (t *localTransport) StartSession(ctx context.Context, agent *Agent, request
 	t.mu.Unlock()
 	if !known {
 		t.runtime.telemetry.started(sessionID, cfg.Name)
+	}
+	if err := t.raiseIfSourcesLeftOut(ctx, sessionID, leftOut); err != nil {
+		return "", "", err
 	}
 	return sessionID, turnID, nil
 }

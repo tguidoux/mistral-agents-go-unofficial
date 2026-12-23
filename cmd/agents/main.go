@@ -9,13 +9,13 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	_ "github.com/tguidoux/mistralai-agents-go/agents/remote"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/skills"
 	_ "github.com/tguidoux/mistralai-agents-go/internal/app/workerbridge"
+	"golang.org/x/term"
 )
 
 // sessionsDocsURL is where the Session API is documented.

@@ -81,8 +81,8 @@ func TestRunTurnReportsAToolCallAndItsResult(t *testing.T) {
 	completed, err := app.RunTurn(ctx, session, "Weather?", output)
 	require.NoError(t, err)
 	assert.True(t, completed)
-	// The tool runs inside the program, so the chat reports the program's call and its result.
-	assert.Contains(t, output.toolCalls, "run_typescript")
+	// The tool runs inside the program: the chat reports the call the program made and its result (Python).
+	assert.Equal(t, []string{"get_weather"}, output.toolCalls)
 	assert.NotEmpty(t, output.toolResults)
 	assert.Equal(t, "Sunny.\n", output.reply.String())
 }

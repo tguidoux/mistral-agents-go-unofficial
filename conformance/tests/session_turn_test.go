@@ -242,7 +242,9 @@ func TestResultReturnsTheRecordAtTheDeadline(t *testing.T) {
 func TestTheScriptedModelsHintShowsAProgramThatRuns(t *testing.T) {
 	agent, _ := scripted(t, agentstesting.Call("get_weather", map[string]any{"city": "Paris"}), agentstesting.Reply("x"))
 	agent, err := agent.With(agents.WithTools(mustTool(t, "get_weather",
-		func(ctx context.Context, in struct{ City string `json:"city"` }) (string, error) {
+		func(ctx context.Context, in struct {
+			City string `json:"city"`
+		}) (string, error) {
 			return "sunny in " + in.City, nil
 		}, agents.ToolDescription("Weather."))))
 	require.NoError(t, err)
@@ -265,7 +267,9 @@ func TestTheScriptedModelsHintShowsAProgramThatRuns(t *testing.T) {
 
 	agent2, model := scripted(t, agentstesting.RunTypescript(code), agentstesting.Reply("sunny"))
 	agent2, err = agent2.With(agents.WithTools(mustTool(t, "get_weather",
-		func(ctx context.Context, in struct{ City string `json:"city"` }) (string, error) {
+		func(ctx context.Context, in struct {
+			City string `json:"city"`
+		}) (string, error) {
 			return "sunny in " + in.City, nil
 		}, agents.ToolDescription("Weather."))))
 	require.NoError(t, err)

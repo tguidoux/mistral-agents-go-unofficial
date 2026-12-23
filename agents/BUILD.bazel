@@ -6,6 +6,7 @@ mag_go_library(
         "agent.go",
         "approvals.go",
         "assembly.go",
+        "assembly_sources.go",
         "blokhus.go",
         "builtin_tools.go",
         "callback_answers.go",
@@ -75,6 +76,7 @@ mag_go_library(
         "//internal/sandbox/localhost:go_default_library",
         "//internal/sandbox/mistral:go_default_library",
         "//internal/sandbox/socket:go_default_library",
+        "//internal/sources:go_default_library",
         "//internal/vibehttp:go_default_library",
     ],
 )

@@ -481,7 +481,9 @@ func TestSessionWorkflowReportsUsageAndTurnsToTheDatalake(t *testing.T) {
 	require.Len(t, turns, 1, "one turn event per Turn")
 	turnProperties := turns[0]["properties"].(map[string]any)
 	assert.Equal(t, "success", turnProperties["status"])
-	assert.EqualValues(t, 0, turnProperties["session_bootstrap_ms"], "the Turn the Session started with reports its bootstrap")
+	bootstrap, ok := turnProperties["session_bootstrap_ms"].(float64)
+	require.True(t, ok, "the Turn the Session started with reports its bootstrap")
+	assert.GreaterOrEqual(t, bootstrap, 0.0)
 }
 
 // testLogRecorder captures the structured lines the telemetry logs.

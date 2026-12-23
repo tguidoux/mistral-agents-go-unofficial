@@ -1,0 +1,27 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "connectors.go",
+        "difflib.go",
+        "mcp.go",
+        "names.go",
+        "notices.go",
+        "session.go",
+        "signin.go",
+        "skills.go",
+        "strict.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sources",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/harness:go_default_library",
+        "//internal/mistral:go_default_library",
+        "//internal/pyfmt:go_default_library",
+        "//internal/sandbox:go_default_library",
+        "@com_github_modelcontextprotocol_go_sdk//jsonrpc:go_default_library",
+        "@com_github_modelcontextprotocol_go_sdk//mcp:go_default_library",
+        "@in_yaml_go_yaml_v3//:go_default_library",
+    ],
+)

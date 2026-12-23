@@ -13,7 +13,9 @@ import (
 
 const testKey = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 
-func keyEnv(values map[string]string) func(string) string { return func(k string) string { return values[k] } }
+func keyEnv(values map[string]string) func(string) string {
+	return func(k string) string { return values[k] }
+}
 
 func TestWorkerContentEncryptionMatchesPython(t *testing.T) {
 	var oracle map[string]any

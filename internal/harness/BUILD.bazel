@@ -24,6 +24,7 @@ mag_go_library(
         "sandbox.go",
         "schema.go",
         "session.go",
+        "sources.go",
         "subagents.go",
         "wire.go",
     ],

@@ -50,7 +50,9 @@ func (c SandboxConnection) Deferred() bool { return c.Type == "deferred" }
 // WorkflowSandboxCommandPreparationError): a Hook then gets no connection.
 type SandboxPreparationError struct{ Err error }
 
-func (e *SandboxPreparationError) Error() string { return "the sandbox commands could not be prepared: " + e.Err.Error() }
+func (e *SandboxPreparationError) Error() string {
+	return "the sandbox commands could not be prepared: " + e.Err.Error()
+}
 func (e *SandboxPreparationError) Unwrap() error { return e.Err }
 
 // SessionSandboxAccess is one Session's sandbox: the resource decides whether it owns replacement (Python

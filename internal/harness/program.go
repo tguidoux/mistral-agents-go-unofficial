@@ -155,7 +155,7 @@ func (l *loop) searchable() bool {
 	if !l.config.Programmatic {
 		return false
 	}
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if tool.ProgrammaticOnly || tool.AlsoProgrammatic {
 			return true
 		}
@@ -167,7 +167,7 @@ func (l *loop) searchable() bool {
 // and the agents.* functions when subagents are offered.
 func (l *loop) programmaticTools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if tool.ProgrammaticOnly || tool.AlsoProgrammatic {
 			tools = append(tools, tool)
 		}
@@ -185,7 +185,7 @@ func (l *loop) programGroups() []string {
 	if l.config.ProgramSleep {
 		groups = append(groups, "self")
 	}
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if !tool.ProgrammaticOnly && !tool.AlsoProgrammatic {
 			continue
 		}

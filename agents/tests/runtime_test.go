@@ -797,7 +797,8 @@ func TestRunTypescript(t *testing.T) {
 	done := completed(t, state)
 	assert.Equal(t, "Sunny.", text(done))
 	require.Len(t, done.ToolCalls, 1)
-	assert.Equal(t, "run_typescript", done.ToolCalls[0].Name)
+	// The turn reports the call the program made, as Python does.
+	assert.Equal(t, "client.get_weather", done.ToolCalls[0].Name)
 	require.NoError(t, model.AssertConsumed())
 	// The programmatic tool is not offered directly; search_tool_functions and run_typescript are, in Python's
 	// order.

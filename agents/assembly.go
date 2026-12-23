@@ -222,6 +222,9 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 		}
 		cfg.Subagents[i].Config = child
 	}
+	if err := a.assembleSources(cfg); err != nil {
+		return nil, err
+	}
 	cfg.Fingerprint = fingerprint(cfg, a.sandbox)
 	return cfg, nil
 }

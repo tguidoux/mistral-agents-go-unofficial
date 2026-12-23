@@ -3,8 +3,8 @@ package tests
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -86,29 +86,26 @@ func TestToolErrorsHideShowAndRaise(t *testing.T) {
 	assert.IsType(t, agents.Failed{}, state, "raise fails the turn")
 }
 
-// programError returns the error a run_typescript program failed with: the model reads
-// "run_typescript failed: <error JSON>" first. ok is false for a program that succeeded.
+// programError returns the failed call a run_typescript program made: the history keeps each call of the program
+// and its result, as in Python. ok is false for an entry that is not a failed program call.
 func programError(t *testing.T, entry agents.Entry) (programFailure, bool) {
 	t.Helper()
 	result, isResult := entry.(agents.ToolResultEntry)
-	if !isResult || result.Name == nil || *result.Name != "run_typescript" || len(result.Content) == 0 {
+	if !isResult || !result.IsError || result.Name == nil || !strings.HasPrefix(result.ToolCallID, "typescript:") ||
+		len(result.Content) == 0 {
 		return programFailure{}, false
 	}
 	first, isText := result.Content[0].(agents.TextContentBlock)
-	text, failed := strings.CutPrefix(first.Text, "run_typescript failed: ")
-	if !isText || !failed {
+	if !isText {
 		return programFailure{}, false
 	}
-	// The error JSON is followed by the call summary and the program's output.
-	var failure programFailure
-	require.NoError(t, json.NewDecoder(strings.NewReader(text)).Decode(&failure))
-	return failure, true
+	return programFailure{Message: first.Text, Tool: "tools." + *result.Name}, true
 }
 
-// programFailure is the error a run_typescript program failed with.
+// programFailure is a failed call of a run_typescript program: its message and the tool it called.
 type programFailure struct {
-	Message string `json:"message"`
-	Tool    string `json:"tool"`
+	Message string
+	Tool    string
 }
 
 // programErrorText returns the message of the error a run_typescript program failed with, or "".
@@ -166,7 +163,9 @@ func TestPermissionModeAskOpensAnApprovalAndDenyRefuses(t *testing.T) {
 func TestPermissionPolicyDecidesPerTool(t *testing.T) {
 	ping := mustTool(t, "ping", func(ctx context.Context, in struct{}) (string, error) { return "pong", nil },
 		agents.ToolDescription("Replies pong."))
-	transfer := mustTool(t, "transfer", func(ctx context.Context, in struct{ Amount int `json:"amount"` }) (string, error) {
+	transfer := mustTool(t, "transfer", func(ctx context.Context, in struct {
+		Amount int `json:"amount"`
+	}) (string, error) {
 		return "sent", nil
 	}, agents.ToolDescription("Sends money."))
 	program := "async function main() {\n  await tools.client.ping({});\n  return await tools.client.transfer({amount: 10});\n}"
@@ -312,7 +311,9 @@ func TestAPostLlmCallHookCanRetryTheAnswer(t *testing.T) {
 
 // Client tools: "on_client_tool answers their client tool calls, so the wait does not return Blocked on them."
 func TestOnClientToolAnswersAClientToolCall(t *testing.T) {
-	lookup, err := agents.NewClientTool[struct{ Key string `json:"key"` }, string]("lookup", agents.ToolDescription("Looks a key up."))
+	lookup, err := agents.NewClientTool[struct {
+		Key string `json:"key"`
+	}, string]("lookup", agents.ToolDescription("Looks a key up."))
 	require.NoError(t, err)
 	program := "async function main() {\n  return await tools.client.lookup({key: 'a'});\n}"
 	agent, model := scripted(t, agentstesting.RunTypescript(program), agentstesting.Reply("got it"))
@@ -330,7 +331,9 @@ func TestOnClientToolAnswersAClientToolCall(t *testing.T) {
 
 // Client tools: without a handler the turn is Blocked on the open callback.
 func TestWithoutAnHandlerTheTurnIsBlockedOnTheClientToolCall(t *testing.T) {
-	lookup, err := agents.NewClientTool[struct{ Key string `json:"key"` }, string]("lookup", agents.ToolDescription("Looks a key up."))
+	lookup, err := agents.NewClientTool[struct {
+		Key string `json:"key"`
+	}, string]("lookup", agents.ToolDescription("Looks a key up."))
 	require.NoError(t, err)
 	program := "async function main() {\n  return await tools.client.lookup({key: 'a'});\n}"
 	agent, _ := scripted(t, agentstesting.RunTypescript(program), agentstesting.Reply("got it"))
@@ -360,4 +363,3 @@ func TestInstructionsReachTheModel(t *testing.T) {
 	assert.Contains(t, joined, "Always answer in French.")
 	assert.Contains(t, joined, "hi")
 }
-

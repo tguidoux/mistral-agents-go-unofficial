@@ -58,6 +58,9 @@ func interrupted(ctx context.Context) *Termination {
 }
 
 func (l *loop) run(ctx context.Context, message Content, contextInput []Content) *Termination {
+	if term := l.prepareSources(ctx); term != nil {
+		return term
+	}
 	turnID := l.turn.idPtr()
 	// pre_agent_turn: a hook may change the user content or skip the turn.
 	outcome, err := l.runHooks(ctx, HookCall{Point: PointPreAgentTurn, UserContent: message, InputKind: l.turn.inputKind,
@@ -529,7 +532,7 @@ func (l *loop) messages() []Message {
 // are folded as <Context> blocks into the next user message. The tool results from index placeholders on are
 // replaced by the compaction placeholder (-1: none).
 func (l *loop) view(end, placeholders int) []Message {
-	messages := []Message{{Role: RoleSystem, Content: TextContent(l.systemPrompt())}}
+	messages := []Message{{Role: RoleSystem, Content: TextContent(l.withSourcesPrompt(l.systemPrompt()))}}
 	var notes []string
 	for _, key := range l.session.baseOrder {
 		notes = append(notes, fill(instructionsNote, map[string]string{"key": key, "content": l.session.base[key]}))
@@ -607,7 +610,7 @@ func (l *loop) view(end, placeholders int) []Message {
 func withContexts(notes []string, content Content) Content {
 	blocks := make([]string, len(notes))
 	for i, note := range notes {
-		blocks[i] = contextOpen + note + contextClose
+		blocks[i] = contextOpen + contextEndTag.ReplaceAllString(note, `<\/$1`) + contextClose
 	}
 	lead := strings.Join(blocks, "\n")
 	if len(content) == 0 {
@@ -655,7 +658,7 @@ func (l *loop) modelName(toolID string) string {
 // tools.<group>.<function>.
 func (l *loop) tools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if l.config.Programmatic && tool.ProgrammaticOnly {
 			continue
 		}
@@ -665,13 +668,13 @@ func (l *loop) tools() []*ToolSpec {
 	if l.agentsEnabled() {
 		tools = append(tools, l.waitTool())
 	}
-	return tools
+	return append(tools, l.trailingSourceTools()...)
 }
 
 // directTools are the tools the model calls directly, without run_typescript.
 func (l *loop) directTools() []*ToolSpec {
 	var tools []*ToolSpec
-	for _, tool := range l.config.Tools {
+	for _, tool := range l.configTools() {
 		if !tool.ProgrammaticOnly {
 			tools = append(tools, tool)
 		}
@@ -909,7 +912,7 @@ func (l *loop) runPermitted(ctx context.Context, p *pendingCall) ToolOutcome {
 		outcome = l.clientCall(ctx, p)
 	case p.tool.Run != nil:
 		outcome = p.tool.Run(ctx, ToolInvocation{SessionID: l.session.id, TurnID: l.turn.id, ToolCallID: p.model.ID,
-			Arguments: p.arguments})
+			Arguments: p.arguments, OpenSignIn: l.signInOpener(p.model.ID)})
 	default:
 		outcome = ErrorOutcome(CodeToolFailed, fmt.Sprintf("Tool %s cannot run here", p.tool.ID))
 	}

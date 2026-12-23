@@ -72,6 +72,9 @@ type AgentConfig struct {
 	// CompletionMetadata puts the session's ids and the call type on each model call's metadata (Python
 	// _completion_metadata, on while telemetry is enabled).
 	CompletionMetadata bool
+
+	// Sources are the MCP servers, connectors and skills the session reaches at run time, or nil.
+	Sources Sources
 }
 
 // The defaults of the Agent docstring.
@@ -114,6 +117,8 @@ type ToolInvocation struct {
 	Arguments  json.RawMessage
 	// UpdateResult records an interim result of a long call; it may be nil.
 	UpdateResult func(ToolOutcome)
+	// OpenSignIn opens a sign-in for the call and waits for its answer; it may be nil.
+	OpenSignIn SignInOpener
 }
 
 // ToolOutcome is the result of a call.

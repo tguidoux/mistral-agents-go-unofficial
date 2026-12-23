@@ -25,16 +25,18 @@ func programToolCall(yield func(harness.StreamItem, error) bool, id, code string
 	yield(harness.Finished{FinishReason: harness.FinishToolCall, Usage: &harness.Usage{}}, nil)
 }
 
-// toolResultText is the text of the n-th tool result (from 0) of the session's entries.
-func toolResultText(t *testing.T, rt *harness.Runtime, sessionID string, n int) string {
+// toolResultText is the text of the n-th tool result (from 0) the model read in its last request: the history keeps
+// a program's own calls, while the model reads what main() returned (Python).
+func toolResultText(t *testing.T, provider *funcProvider, n int) string {
 	t.Helper()
-	history, err := rt.History(sessionID)
-	require.NoError(t, err)
+	provider.mu.Lock()
+	defer provider.mu.Unlock()
+	require.NotEmpty(t, provider.requests)
 	count := 0
-	for _, entry := range history {
-		if entry.Type == harness.EntryToolResult {
+	for _, message := range provider.requests[len(provider.requests)-1].Messages {
+		if message.Role == harness.RoleTool {
 			if count == n {
-				return entry.Content.Text()
+				return message.Content.Text()
 			}
 			count++
 		}
@@ -81,7 +83,7 @@ func TestRunTypescriptCallsToolAndReturnsResult(t *testing.T) {
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 	assert.Equal(t, 1, calls)
 	// The model reads the value main() returned, then the program's console output (harness code_result).
-	assert.Equal(t, "\"Sunny in Paris\"\nstdout:\ngot Sunny in Paris", toolResultText(t, rt, sessionID, 0))
+	assert.Equal(t, "\"Sunny in Paris\"\nstdout:\ngot Sunny in Paris", toolResultText(t, provider, 0))
 
 	// The model was offered run_typescript and search_tool_functions, not the programmatic tool.
 	names := toolNames(provider.requests[0])
@@ -123,14 +125,14 @@ func TestRunTypescriptReportsErrorsAndTimeout(t *testing.T) {
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 
-	thrown := toolResultText(t, rt, sessionID, 0)
+	thrown := toolResultText(t, provider, 0)
 	assert.True(t, strings.HasPrefix(thrown, `run_typescript failed: {"name":"Error","message":"boom"`), thrown)
 
 	// A busy round is stopped at the harness's 2 s execution limit, whatever the program's budget.
-	timedOut := toolResultText(t, rt, sessionID, 1)
+	timedOut := toolResultText(t, provider, 1)
 	assert.Contains(t, timedOut, `run_typescript failed: {"name":"ExecutionTimeoutError"`)
 
-	noMain := toolResultText(t, rt, sessionID, 2)
+	noMain := toolResultText(t, provider, 2)
 	assert.Contains(t, noMain, "must define async function main()")
 }
 
@@ -155,7 +157,7 @@ func TestRunTypescriptToolErrorIsCatchable(t *testing.T) {
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 	assert.Equal(t, 0, calls, "the invalid call did not run")
-	result := toolResultText(t, rt, sessionID, 0)
+	result := toolResultText(t, provider, 0)
 	assert.Contains(t, result, `"name":"ToolError"`)
 	assert.Contains(t, result, `"code":"invalid_arguments"`)
 	assert.Contains(t, result, `"tool":"tools.client.weather"`)
@@ -181,7 +183,7 @@ func TestRunTypescriptSleep(t *testing.T) {
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 	assert.GreaterOrEqual(t, time.Since(started), 50*time.Millisecond)
-	assert.Equal(t, `"slept"`, toolResultText(t, rt, sessionID, 0))
+	assert.Equal(t, `"slept"`, toolResultText(t, provider, 0))
 }
 
 func TestSearchToolFunctions(t *testing.T) {
@@ -212,9 +214,9 @@ func TestSearchToolFunctions(t *testing.T) {
 	require.NoError(t, err)
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
-	assert.Contains(t, toolResultText(t, rt, sessionID, 0), "# Best Matching Tool Candidates\n\n1. client.weather — ")
-	assert.Contains(t, toolResultText(t, rt, sessionID, 1), `"name":"client.weather"`)
-	assert.Contains(t, toolResultText(t, rt, sessionID, 1), `"input_schema"`)
+	assert.Contains(t, toolResultText(t, provider, 0), "# Best Matching Tool Candidates\n\n1. client.weather — ")
+	assert.Contains(t, toolResultText(t, provider, 1), `"name":"client.weather"`)
+	assert.Contains(t, toolResultText(t, provider, 1), `"input_schema"`)
 }
 
 func TestProgrammaticOffOffersEveryToolDirectly(t *testing.T) {
@@ -252,7 +254,7 @@ func TestRunTypescriptRefusesForbiddenAPIs(t *testing.T) {
 	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Go")})
 	require.NoError(t, err)
 	waitTurn(t, rt, sessionID, turnID)
-	assert.Contains(t, toolResultText(t, rt, sessionID, 0), "fetch() is not supported in the sandbox")
+	assert.Contains(t, toolResultText(t, provider, 0), "fetch() is not supported in the sandbox")
 }
 
 func TestSearchToolFunctionsEdges(t *testing.T) {
@@ -288,9 +290,9 @@ func TestSearchToolFunctionsEdges(t *testing.T) {
 	require.NoError(t, err)
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
-	assert.Equal(t, "No matching tool candidates for the query.", toolResultText(t, rt, sessionID, 0))
-	assert.Contains(t, toolResultText(t, rt, sessionID, 1), "# Missing Exact Names")
-	assert.Contains(t, toolResultText(t, rt, sessionID, 2), "No query provided")
+	assert.Equal(t, "No matching tool candidates for the query.", toolResultText(t, provider, 0))
+	assert.Contains(t, toolResultText(t, provider, 1), "# Missing Exact Names")
+	assert.Contains(t, toolResultText(t, provider, 2), "No query provided")
 }
 
 func TestRunTypescriptWithoutProgrammaticToolsOffersNoDiscovery(t *testing.T) {
@@ -337,7 +339,7 @@ func TestRunTypescriptBudgetEndsAProgramThatAwaits(t *testing.T) {
 	read := waitTurn(t, rt, sessionID, turnID)
 	assert.Equal(t, harness.OutcomeCompleted, read.Termination.Outcome)
 	assert.Less(t, time.Since(started), 3*time.Second, "the budget ends the program, not the sleep")
-	assert.Contains(t, toolResultText(t, rt, sessionID, 0), "ProgramBudgetExceeded")
+	assert.Contains(t, toolResultText(t, provider, 0), "ProgramBudgetExceeded")
 }
 
 func TestInterruptEndsAProgramThatAwaits(t *testing.T) {
