@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -302,7 +303,7 @@ func ResolveSecretBindings(declared []string, overrides []agentsclient.SecretBin
 	}
 	bindings := make([]agentsclient.SecretBindingInput, 0, len(overrides))
 	for _, binding := range overrides {
-		if !containsString(declared, binding.EnvVarName) {
+		if !slices.Contains(declared, binding.EnvVarName) {
 			bindings = append(bindings, binding)
 		}
 	}
@@ -323,15 +324,6 @@ func ResolveSecretBindings(declared []string, overrides []agentsclient.SecretBin
 			"agents.WorkspaceSecret(...).", strings.Join(unbound, ", "), strings.Join(flags, " "))}
 	}
 	return bindings, nil
-}
-
-func containsString(values []string, value string) bool {
-	for _, v := range values {
-		if v == value {
-			return true
-		}
-	}
-	return false
 }
 
 // PlanDeploy checks the environment and the project, and resolves what `agents deploy` would send. An agent with

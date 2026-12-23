@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -199,8 +200,8 @@ func (c *Client) MakeRequest(ctx context.Context, method, path string, opts ...R
 			if attempt+1 >= attempts || !retryTransportError(err, req.onlyUnsent) || ctx.Err() != nil {
 				return nil, err
 			}
-		} else if !contains(req.ignoreStatuses, resp.StatusCode) &&
-			(contains(retryStatuses, resp.StatusCode) && attempt+1 < attempts) {
+		} else if !slices.Contains(req.ignoreStatuses, resp.StatusCode) &&
+			(slices.Contains(retryStatuses, resp.StatusCode) && attempt+1 < attempts) {
 			drain(resp.Body)
 			resp.Body.Close()
 		} else {
@@ -223,15 +224,6 @@ func (c *Client) attempts(req *request) (int, []int) {
 		return defaultGetRetries + 1, defaultGetRetryStatuses
 	}
 	return 1, req.retryStatuses
-}
-
-func contains(values []int, value int) bool {
-	for _, v := range values {
-		if v == value {
-			return true
-		}
-	}
-	return false
 }
 
 func (c *Client) attempt(ctx context.Context, req *request, path string) (*Response, error) {

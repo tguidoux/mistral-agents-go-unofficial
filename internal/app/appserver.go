@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -236,21 +237,12 @@ func (s *LocalSessionServer) info() (any, error) {
 func namespaceOf(method string) string {
 	for i := 0; i < len(method); i++ {
 		if method[i] == '/' {
-			if j := indexByte(method[i+1:], '/'); j >= 0 {
+			if j := strings.IndexByte(method[i+1:], '/'); j >= 0 {
 				return method[:i+1+j]
 			}
 		}
 	}
 	return method
-}
-
-func indexByte(s string, c byte) int {
-	for i := 0; i < len(s); i++ {
-		if s[i] == c {
-			return i
-		}
-	}
-	return -1
 }
 
 // forward decodes a served procedure's params and runs its handler on the local runtime.
