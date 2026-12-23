@@ -8,6 +8,7 @@ list of steps, streamed as Server-Sent Events:
 
 - {"text": "..."}: an assistant answer.
 - {"tool_calls": [{"name": "...", "arguments": {...}}]}: tool calls.
+- {"chunks": ["...", ...]}: an assistant answer streamed in several deltas.
 - Optional on both: "finish_reason" (default "stop" or "tool_calls") and "usage" ({"prompt_tokens": ...}).
 - {"match": "substring", ...}: the step answers only a request whose last message contains the substring; the server
   answers with the first unused step that matches, so concurrent sessions (subagents) get their own steps.
@@ -115,6 +116,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             delta = {"role": "assistant", "content": step.get("text", "")}
             finish = step.get("finish_reason", "stop")
+        for piece in step.get("chunks", [])[:-1]:
+            chunk({**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": piece},
+                                        "finish_reason": None}]})
+        if step.get("chunks"):
+            delta = {"role": "assistant", "content": step["chunks"][-1]}
         chunk({**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]})
         usage = step.get("usage", {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15})
         chunk({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}], "usage": usage})
