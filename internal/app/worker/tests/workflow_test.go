@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -313,3 +314,57 @@ func TestPublicFinalMessage(t *testing.T) {
 
 // Compile-time check that the harness types the tests use are the ones the worker drives.
 var _ = harness.OutcomeCompleted
+
+// TestSessionWorkflowContinuesAsNewWithItsConversation drives a Session past its history limit with a second
+// message sent as an Update: the continued run must reopen the Session with the earlier conversation, so the
+// model's second call reads the first message and its answer.
+func TestSessionWorkflowContinuesAsNewWithItsConversation(t *testing.T) {
+	agent, model := scriptedAgent(t, agentstesting.Reply("first answer"), agentstesting.Reply("second answer"))
+	env := newEnv(t, worker.Options{Agent: agent, IdleTimeoutSeconds: 3600, MaxHistoryUpdates: 1})
+	var verdict sessionworkflow.SessionMessageVerdict
+	var updateErr error
+	env.RegisterDelayedCallback(func() {
+		// Sent on the callback's own thread: the Update is answered before the callback returns, so the test
+		// clock cannot skip past it to the idle limit. The stop is sent once the Update is answered.
+		env.UpdateWorkflow(sessionworkflow.StartTurnUpdateName, "start-2", &testsuite.TestUpdateCallback{
+			OnAccept: func() {},
+			OnComplete: func(result any, err error) {
+				updateErr = err
+				if err == nil {
+					verdict = result.(sessionworkflow.SessionMessageVerdict)
+				}
+			},
+		}, &sessionworkflow.StartTurnInput{Message: []map[string]any{{"type": "text", "text": "and then?"}},
+			Source: "agents_sdk", CommandID: "22222222-2222-4222-8222-222222222222"})
+		env.SignalWorkflow("submit_command", &sessionworkflow.SystemCommand{Type: "system", Action: "stop"})
+	}, time.Second)
+	var output sessionworkflow.SessionWorkflowOutput
+	env.ExecuteWorkflow(testSessionWorkflow, startInput(agent, "first message"))
+	require.NoError(t, env.GetWorkflowError())
+	require.NoError(t, updateErr)
+	assert.True(t, verdict.Accepted, "the second message starts a Turn: %s %s", derefReason(verdict.Reason), derefReason(verdict.Message))
+	require.NoError(t, env.GetWorkflowResult(&output))
+	assert.Equal(t, sessionworkflow.TerminationStopped, *output.TerminationReason)
+	require.NoError(t, model.AssertConsumed())
+	// The second model call, in the continued run, reads the first run's user message and the model's answer.
+	var sawFirst, sawAnswer bool
+	for _, line := range model.Transcript(1) {
+		if strings.Contains(line, "user: first message") {
+			sawFirst = true
+		}
+		if strings.Contains(line, "assistant: first answer") {
+			sawAnswer = true
+		}
+	}
+	assert.True(t, sawFirst, "the continued run keeps the first message")
+	assert.True(t, sawAnswer, "the continued run keeps the first answer")
+}
+
+func strPtr(value string) *string { return &value }
+
+func derefReason(value *string) string {
+	if value == nil {
+		return "<nil>"
+	}
+	return *value
+}

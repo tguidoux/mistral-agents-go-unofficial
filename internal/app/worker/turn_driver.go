@@ -168,6 +168,8 @@ type HarnessTurnDriver struct {
 	mu       sync.Mutex
 	runtime  *harness.Runtime
 	sessions map[string]*drivenSession
+	// observeModelCall sees each model attempt of every Session the driver runs; nil observes none.
+	observeModelCall func(harness.ModelCall)
 	// now and newID make times and ids deterministic in tests.
 	now   func() time.Time
 	newID func() string
@@ -186,6 +188,14 @@ func NewHarnessTurnDriver() *HarnessTurnDriver {
 	return &HarnessTurnDriver{sessions: map[string]*drivenSession{}}
 }
 
+// ObserveModelCalls makes the driver report each model attempt to observe, for a host that reports a Session's
+// token usage. It must be called before the first Session opens.
+func (d *HarnessTurnDriver) ObserveModelCalls(observe func(harness.ModelCall)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.observeModelCall = observe
+}
+
 // SetClock makes the driver's times and ids deterministic; for tests.
 func (d *HarnessTurnDriver) SetClock(now func() time.Time, newID func() string) {
 	d.mu.Lock()
@@ -197,7 +207,8 @@ func (d *HarnessTurnDriver) rt() *harness.Runtime {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.runtime == nil {
-		d.runtime = harness.NewRuntime(harness.RuntimeOptions{Now: d.now, NewID: d.newID})
+		d.runtime = harness.NewRuntime(harness.RuntimeOptions{Now: d.now, NewID: d.newID,
+			ObserveModelCall: d.observeModelCall})
 	}
 	return d.runtime
 }
@@ -206,11 +217,16 @@ func (d *HarnessTurnDriver) rt() *harness.Runtime {
 func (d *HarnessTurnDriver) Open(ctx context.Context, open OpenRequest) (OpenResult, error) {
 	rt := d.rt()
 	restored := false
-	if len(open.State) > 0 {
-		// A continued run restores the Session from its journal: the runtime reopens it on its first command.
-		restored = true
+	var sessionID string
+	var err error
+	if carried, ok := decodeDriverState(open.State); ok {
+		// A continued run reopens the Session the earlier run drove, under the same id, with the conversation
+		// the earlier run saved when it closed.
+		sessionID, err = rt.ReopenSession(carried.SessionID, open.Config, carried.History)
+		restored = err == nil
+	} else {
+		sessionID, _, err = rt.StartSession(harness.StartParams{Config: open.Config, History: open.History})
 	}
-	sessionID, _, err := rt.StartSession(harness.StartParams{Config: open.Config, History: open.History})
 	if err != nil {
 		return OpenResult{}, err
 	}
@@ -218,6 +234,26 @@ func (d *HarnessTurnDriver) Open(ctx context.Context, open OpenRequest) (OpenRes
 	d.sessions[sessionID] = &drivenSession{config: open.Config, commands: make(chan TurnCommand, 64)}
 	d.mu.Unlock()
 	return OpenResult{SessionID: sessionID, Restored: restored}, nil
+}
+
+// driverState is what the in-process driver carries across Continue-As-New: the Session's id and its saved
+// conversation. The runtime is this worker's memory, so a run on another worker, or after a restart, reopens the
+// Session from the conversation alone.
+type driverState struct {
+	SessionID string          `json:"session_id"`
+	History   []harness.Entry `json:"history,omitempty"`
+}
+
+// decodeDriverState reads a carried state; ok is false for a first run.
+func decodeDriverState(raw json.RawMessage) (driverState, bool) {
+	if len(raw) == 0 {
+		return driverState{}, false
+	}
+	var state driverState
+	if err := json.Unmarshal(raw, &state); err != nil || state.SessionID == "" {
+		return driverState{}, false
+	}
+	return state, true
 }
 
 // StartTurn starts the Turn and returns its id at once; the Turn runs on in the runtime's own goroutine.
@@ -358,10 +394,13 @@ func (d *HarnessTurnDriver) Cancel(ctx context.Context, sessionID string) error 
 	return err
 }
 
-// State is the Session's saved state. The in-process harness keeps it in memory; a continued run reopens the
-// Session by its id, so the state is the Session id itself.
+// State is the Session's saved state: its id and its conversation, which a continued run reopens.
 func (d *HarnessTurnDriver) State(ctx context.Context, sessionID string) (json.RawMessage, error) {
-	return json.Marshal(map[string]string{"session_id": sessionID})
+	history, err := d.rt().History(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(driverState{SessionID: sessionID, History: history})
 }
 
 // Close releases the Session.

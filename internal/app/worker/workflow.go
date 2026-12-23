@@ -1305,7 +1305,9 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 		if state.stopRequested && !state.binding.turnActive() {
 			return serveStopped
 		}
-		if state.acceptedUpdates >= serve.maxHistoryUpdates() {
+		// The history budget is spent once the Session is idle: an Update the Workflow just accepted may have
+		// started a Turn, which runs before the Session continues as new (Python checks it at the idle wait).
+		if !state.binding.turnRunning && state.acceptedUpdates >= serve.maxHistoryUpdates() {
 			return serveContinuation
 		}
 		now := workflow.Now(ctx).UnixMilli()
