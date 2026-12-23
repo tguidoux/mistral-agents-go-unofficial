@@ -4,6 +4,7 @@ mag_go_library(
     name = "go_default_library",
     srcs = [
         "appserver.go",
+        "appserver_listing.go",
         "catalog.go",
         "chat.go",
         "config.go",

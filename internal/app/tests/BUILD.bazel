@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 mag_go_test(
     name = "go_default_test",
     srcs = [
+        "appserver_listing_test.go",
         "appserver_test.go",
         "chat_helpers_test.go",
         "chat_socket_test.go",

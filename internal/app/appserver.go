@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,8 @@ var servedProcedures = map[string]procedureHandler{
 	"app_server/session/cancel":              (*LocalSessionServer).cancelSession,
 	"app_server/session/config/read":         (*LocalSessionServer).unsupportedConfig,
 	"app_server/session/config/write":        (*LocalSessionServer).unsupportedConfig,
+	SubagentsListMethod:                      (*LocalSessionServer).listSubagents,
+	CatalogListMethod:                        (*LocalSessionServer).listCatalog,
 }
 
 // procedureRequest is one served procedure call: its method, the Session it names and its decoded params.
@@ -76,6 +79,8 @@ type LocalSessionServer struct {
 	transport agents.Transport
 	runtime   *agents.LocalRuntime
 	mu        sync.Mutex
+	// listingOwner binds the cursors of this server's listings to it.
+	listingOwner string
 }
 
 // NewLocalSessionServer returns a server of agent's Sessions on runtime.
@@ -83,7 +88,8 @@ func NewLocalSessionServer(agent *agents.Agent, runtime *agents.LocalRuntime) *L
 	if runtime == nil {
 		runtime = agents.DefaultLocalRuntime()
 	}
-	return &LocalSessionServer{agent: agent.OnRuntime(runtime), transport: runtime.Transport(), runtime: runtime}
+	return &LocalSessionServer{agent: agent.OnRuntime(runtime), transport: runtime.Transport(), runtime: runtime,
+		listingOwner: newListingOwner()}
 }
 
 // Handle answers one request.
@@ -228,7 +234,8 @@ func (s *LocalSessionServer) info() (any, error) {
 	}
 	capabilities := map[string]any{}
 	for namespace, methods := range namespaces {
-		capabilities[namespace] = map[string]any{"procedures": methods}
+		slices.Sort(methods)
+		capabilities[namespace] = map[string]any{"version": 1, "procedures": methods}
 	}
 	return map[string]any{"serverInfo": map[string]any{"name": "local", "version": agents.Version},
 		"capabilities": capabilities}, nil
@@ -575,7 +582,14 @@ func wireError(method string, err error) error {
 // anything else that holds it is refused. onReady is called once the socket accepts connections.
 func ServeApp(ctx context.Context, agent *agents.Agent, socketPath, environmentSocket string,
 	onReady func(AppServerReady)) error {
-	server := NewLocalSessionServer(agent, nil)
+	// The server's own runtime, as Python's serve binds a new local runtime: its catalog lists only the Sessions it
+	// serves, and they end when it stops.
+	runtime, err := agents.NewLocalRuntime(agents.LocalRuntimeOptions{})
+	if err != nil {
+		return err
+	}
+	defer runtime.Close()
+	server := NewLocalSessionServer(agent, runtime)
 	if err := removeStaleSocket(socketPath); err != nil {
 		return err
 	}

@@ -269,9 +269,33 @@ func (t *socketTransport) Watch(ctx context.Context, sessionID string) (<-chan s
 	return changed, nil
 }
 
+// Subagents lists the session's direct subagents, newest first, reading app_server/subagents/list page by page
+// (Python Session.subagents).
 func (t *socketTransport) Subagents(ctx context.Context, sessionID string) ([]agents.SessionInfo, error) {
-	return nil, agents.NewUnsupportedSessionProcedureError("app_server/session/subagents", Backend,
-		"this server lists no subagents")
+	var out []agents.SessionInfo
+	var cursor *string
+	for {
+		result, err := t.client.Call(ctx, SubagentsListMethod, map[string]any{"parentSessionId": sessionID,
+			"page": map[string]any{"cursor": cursor, "limit": defaultListPageLimit}})
+		if err != nil {
+			return nil, err
+		}
+		var page wirePage[wireSubagentSession]
+		if err := json.Unmarshal(result, &page); err != nil {
+			return nil, fmt.Errorf("%s: %w", SubagentsListMethod, err)
+		}
+		for _, item := range page.Items {
+			info, err := fromWireSession(item.Session)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, info)
+		}
+		if page.NextCursor == nil {
+			return out, nil
+		}
+		cursor = page.NextCursor
+	}
 }
 
 func (t *socketTransport) SessionInfo(ctx context.Context, sessionID string) (agents.SessionInfo, error) {
@@ -294,9 +318,55 @@ func (t *socketTransport) SessionInfo(ctx context.Context, sessionID string) (ag
 	return info, nil
 }
 
+// ListSessions lists the served sessions of a scope, newest first, reading app_server/catalog/list page by page and
+// keeping those in params.Status, up to params.Limit (Python listing._catalog_params and _iterate).
 func (t *socketTransport) ListSessions(ctx context.Context, params agents.ListSessionsParams) ([]agents.SessionInfo, error) {
-	return nil, agents.NewUnsupportedSessionProcedureError("app_server/session/list", Backend, "this server lists no sessions")
+	scope := map[string]any{"type": "roots"}
+	switch params.Scope {
+	case agents.ScopeChildren:
+		scope = map[string]any{"type": "direct_children", "parentSessionId": params.Parent}
+	case agents.ScopeTree:
+		scope = map[string]any{"type": "tree", "rootSessionId": params.Root}
+	}
+	// Without a status filter, a page larger than the limit reads sessions that are never given.
+	pageSize := sessionListingPageSize
+	if params.Limit > 0 && params.Status == "" {
+		pageSize = min(params.Limit, sessionListingPageSize)
+	}
+	var out []agents.SessionInfo
+	var cursor *string
+	for {
+		result, err := t.client.Call(ctx, CatalogListMethod, map[string]any{"scope": scope, "includeArchived": false,
+			"page": map[string]any{"cursor": cursor, "limit": pageSize}})
+		if err != nil {
+			return nil, err
+		}
+		var page wirePage[wireSession]
+		if err := json.Unmarshal(result, &page); err != nil {
+			return nil, fmt.Errorf("%s: %w", CatalogListMethod, err)
+		}
+		for _, item := range page.Items {
+			info, err := fromWireSession(item)
+			if err != nil {
+				return nil, err
+			}
+			if params.Status != "" && info.Status != params.Status {
+				continue
+			}
+			out = append(out, info)
+			if params.Limit > 0 && len(out) >= params.Limit {
+				return out, nil
+			}
+		}
+		if page.NextCursor == nil {
+			return out, nil
+		}
+		cursor = page.NextCursor
+	}
 }
+
+// sessionListingPageSize is the page size of a catalog listing (Python listing._PAGE_SIZE).
+const sessionListingPageSize = 200
 
 func (t *socketTransport) History(ctx context.Context, sessionID string) ([]agents.Entry, error) {
 	result, err := t.client.Call(ctx, "app_server/session/history/list", map[string]any{"sessionId": sessionID})
