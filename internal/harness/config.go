@@ -58,6 +58,14 @@ type AgentConfig struct {
 
 	// Fingerprint names the configuration's tools, hooks and sandbox: a journal of another one is refused.
 	Fingerprint string
+
+	// Programmatic turns programmatic tool calling on: the model reaches a programmatic tool through run_typescript,
+	// as tools.<namespace>.<name>, and a direct one through a tool call. Off, every tool is a direct call.
+	Programmatic bool
+	// ProgramSleep exposes tools.self.sleep to programs.
+	ProgramSleep bool
+	// ProgramTimeout bounds one run_typescript program; zero for the runtime's default.
+	ProgramTimeout time.Duration
 }
 
 // The defaults of the Agent docstring.
@@ -83,6 +91,9 @@ type ToolSpec struct {
 	Annotations  json.RawMessage
 	// Client marks a client tool: its calls open a callback the caller answers.
 	Client bool
+	// ProgrammaticOnly keeps the tool out of the model's tool list: with programmatic tool calling on, the model
+	// reaches it only inside run_typescript, as tools.<namespace>.<name>.
+	ProgrammaticOnly bool
 	// Run runs the tool in-process; nil for a client tool.
 	Run func(ctx context.Context, call ToolInvocation) ToolOutcome
 }
@@ -138,6 +149,8 @@ type HookCall struct {
 	SessionID  string
 	TurnID     string
 	HookCallID string
+	// MaxIterations is the agent's max_iterations, or 0 for no limit.
+	MaxIterations int
 	// UserContent, InputKind and ContextMessages are pre_agent_turn's input.
 	UserContent     Content
 	InputKind       string

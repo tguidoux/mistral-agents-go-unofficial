@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "loop_test.go",
+        "program_test.go",
         "providers_test.go",
     ],
     deps = [

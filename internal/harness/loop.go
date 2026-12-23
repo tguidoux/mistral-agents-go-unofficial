@@ -216,6 +216,7 @@ func (l *loop) replaceReply(reply *Reply, content Content) {
 // each hook sees the content, arguments or result the previous one set.
 func (l *loop) runHooks(ctx context.Context, call HookCall, toolID string) (HookOutcome, error) {
 	call.SessionID, call.TurnID = l.s.id, l.t.id
+	call.MaxIterations = l.cfg.MaxIterations
 	var merged HookOutcome
 	for i, hook := range l.cfg.Hooks {
 		fn := hook.Points[call.Point]
@@ -447,11 +448,31 @@ func (l *loop) modelName(toolID string) string {
 	return toolID
 }
 
-// tools are the tools the model can call: the agent's and the built-in subagent tools.
+// tools are the tools the model can call directly: the agent's direct tools, the built-in subagent tools and,
+// with programmatic tool calling on, run_typescript and search_tool_functions. A programmatic-only tool is reached
+// inside run_typescript, as tools.<group>.<function>.
 func (l *loop) tools() []*ToolSpec {
-	tools := l.cfg.Tools
+	var tools []*ToolSpec
+	for _, tool := range l.cfg.Tools {
+		if l.cfg.Programmatic && tool.ProgrammaticOnly {
+			continue
+		}
+		tools = append(tools, tool)
+	}
 	if l.subagentsOffered() {
-		tools = append(append([]*ToolSpec(nil), tools...), l.subagentTools()...)
+		tools = append(tools, l.subagentTools()...)
+	}
+	tools = append(tools, l.programToolSpecs()...)
+	return tools
+}
+
+// directTools are the tools the model calls directly, without run_typescript.
+func (l *loop) directTools() []*ToolSpec {
+	var tools []*ToolSpec
+	for _, tool := range l.cfg.Tools {
+		if !tool.ProgrammaticOnly {
+			tools = append(tools, tool)
+		}
 	}
 	return tools
 }
@@ -485,6 +506,28 @@ type pendingCall struct {
 	outcome   *ToolOutcome
 }
 
+// checkCall validates a call the model made: its tool, its arguments as a JSON object, and its input schema. It
+// returns the tool's ID, the arguments to record and the refused call's outcome (or nil).
+func (l *loop) checkCall(tool *ToolSpec, name string, arguments json.RawMessage) (string, json.RawMessage, *ToolOutcome) {
+	if tool == nil {
+		outcome := ErrorOutcome(CodeInvalidToolCall, fmt.Sprintf("Unknown tool %q: call one of the tools "+
+			"in your tool list.", name))
+		return name, jsonOrString(arguments), &outcome
+	}
+	var decoded map[string]json.RawMessage
+	if json.Unmarshal(arguments, &decoded) != nil {
+		outcome := ErrorOutcome(CodeInvalidToolCall, "tool arguments are not a valid JSON object")
+		return tool.ID, jsonOrString(arguments), &outcome
+	}
+	if len(tool.InputSchema) > 0 {
+		if err := ValidateJSON(tool.InputSchema, arguments); err != nil {
+			outcome := ErrorOutcome(CodeInvalidToolCall, msgSchemaMismatch+err.Error())
+			return tool.ID, arguments, &outcome
+		}
+	}
+	return tool.ID, arguments, nil
+}
+
 // runToolCalls runs the calls of one reply: each is checked, hooked and recorded in order, then they run in
 // parallel, and their results are recorded in order. It returns the turn's termination when the calls end it.
 func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termination {
@@ -497,28 +540,7 @@ func (l *loop) runToolCalls(ctx context.Context, calls []ModelToolCall) *Termina
 		if len(arguments) == 0 {
 			arguments = json.RawMessage("{}")
 		}
-		var decoded map[string]json.RawMessage
-		switch {
-		case p.tool == nil:
-			p.arguments = jsonOrString(arguments)
-			outcome := ErrorOutcome(CodeInvalidToolCall, fmt.Sprintf("Unknown tool %q: call one of the tools "+
-				"in your tool list.", call.Name))
-			p.outcome = &outcome
-		case json.Unmarshal(arguments, &decoded) != nil:
-			p.toolID = p.tool.ID
-			p.arguments = jsonOrString(arguments)
-			outcome := ErrorOutcome(CodeInvalidToolCall, "tool arguments are not a valid JSON object")
-			p.outcome = &outcome
-		default:
-			p.toolID = p.tool.ID
-			p.arguments = arguments
-			if len(p.tool.InputSchema) > 0 {
-				if err := ValidateJSON(p.tool.InputSchema, arguments); err != nil {
-					outcome := ErrorOutcome(CodeInvalidToolCall, msgSchemaMismatch+err.Error())
-					p.outcome = &outcome
-				}
-			}
-		}
+		p.toolID, p.arguments, p.outcome = l.checkCall(p.tool, call.Name, arguments)
 		if p.outcome == nil {
 			hook, err := l.runHooks(ctx, HookCall{Point: PointPreToolCall, ToolID: p.toolID, ToolName: p.tool.ModelName,
 				ToolCallID: call.ID, Arguments: p.arguments}, p.toolID)

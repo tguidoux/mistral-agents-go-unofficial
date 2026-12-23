@@ -9,6 +9,8 @@ mag_go_library(
         "journal.go",
         "loop.go",
         "policy.go",
+        "program.go",
+        "program_runtime.go",
         "prompts.go",
         "provider_anthropic.go",
         "provider_http.go",
@@ -23,5 +25,10 @@ mag_go_library(
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/harness",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/mistral:go_default_library"],
+    deps = [
+        "//internal/mistral:go_default_library",
+        "@com_github_dop251_goja//:go_default_library",
+        "@com_github_dop251_goja_nodejs//eventloop:go_default_library",
+        "@com_github_evanw_esbuild//pkg/api:go_default_library",
+    ],
 )
