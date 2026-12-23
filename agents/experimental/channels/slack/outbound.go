@@ -7,10 +7,15 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
 )
+
+// defaultClient bounds a call when the caller's context has no deadline, so a provider that stops answering cannot
+// hang a delivery.
+var defaultClient = &http.Client{Timeout: 30 * time.Second}
 
 // The Slack outbound (Python channels.Outbound, applied to a Slack thread): posts the model's messages to a
 // conversation, and a card with Allow and Deny buttons for each approval. A click on a button answers the approval.
@@ -36,7 +41,7 @@ type SlackPost struct {
 type HTTPSlackAPI struct {
 	// BaseURL is the API's root; the zero value is https://slack.com/api.
 	BaseURL string
-	// Client is the HTTP client; the zero value uses http.DefaultClient.
+	// Client is the HTTP client; the zero value uses a client with a 30-second timeout.
 	Client *http.Client
 }
 
@@ -74,7 +79,7 @@ func (a *HTTPSlackAPI) call(ctx context.Context, token, method string, body map[
 	}
 	client := a.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultClient
 	}
 	data, err := json.Marshal(body)
 	if err != nil {

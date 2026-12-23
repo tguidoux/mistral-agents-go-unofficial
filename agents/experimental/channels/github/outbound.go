@@ -7,10 +7,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
 )
+
+// defaultClient bounds a call when the caller's context has no deadline, so a provider that stops answering cannot
+// hang a delivery.
+var defaultClient = &http.Client{Timeout: 30 * time.Second}
 
 // The GitHub outbound (Python channels.Outbound, applied to a pull request or an issue conversation): posts the
 // model's messages as comments, each ending with the agent's mark so that they do not come back to it as events.
@@ -27,7 +32,7 @@ type GitHubAPI interface {
 type HTTPGitHubAPI struct {
 	// BaseURL is the API's root; the zero value is https://api.github.com.
 	BaseURL string
-	// Client is the HTTP client; the zero value uses http.DefaultClient.
+	// Client is the HTTP client; the zero value uses a client with a 30-second timeout.
 	Client *http.Client
 }
 
@@ -39,7 +44,7 @@ func (a *HTTPGitHubAPI) CreateComment(ctx context.Context, token, repository str
 	}
 	client := a.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultClient
 	}
 	data, err := json.Marshal(map[string]any{"body": body})
 	if err != nil {
