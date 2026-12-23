@@ -44,6 +44,7 @@ go_deps.from_file(go_mod = "//:go.mod")
 # All direct imports should be listed here
 use_repo(
     go_deps,
+    "cc_mvdan_sh_v3",
     "com_github_goccy_go_yaml",
     "com_github_stretchr_testify",
 )

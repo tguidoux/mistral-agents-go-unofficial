@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
@@ -398,7 +399,6 @@ func (rt *Runtime) Cancel(sessionID string) error {
 		<-done
 	}
 	rt.mu.Lock()
-	defer rt.mu.Unlock()
 	var end func(*session)
 	end = func(node *session) {
 		if node.status != SessionTerminated {
@@ -414,6 +414,27 @@ func (rt *Runtime) Cancel(sessionID string) error {
 	}
 	end(s)
 	rt.save(s)
+	// The session's sandbox goes with it; the hooks' on_destroy runs outside the lock.
+	var hosts []SandboxHost
+	var collect func(*session)
+	collect = func(node *session) {
+		if host := node.sandboxOf(); host != nil && !node.sandboxReleased {
+			node.sandboxReleased = true
+			hosts = append(hosts, host)
+		}
+		for _, child := range node.children {
+			collect(child)
+		}
+	}
+	collect(s)
+	rt.mu.Unlock()
+	for _, host := range hosts {
+		ctx, cancel := context.WithTimeout(context.Background(), sandboxStopTimeout)
+		if err := host.Stop(ctx); err != nil {
+			slog.Warn("Sandbox release failed", "session", s.id, "error", err)
+		}
+		cancel()
+	}
 	return nil
 }
 
@@ -762,10 +783,26 @@ func (rt *Runtime) Close() {
 		}
 	}
 	rt.mu.Lock()
+	var hosts []SandboxHost
+	for _, id := range rt.order {
+		if node := rt.sessions[id]; node != nil {
+			if host := node.sandboxOf(); host != nil && !node.sandboxReleased {
+				node.sandboxReleased = true
+				hosts = append(hosts, host)
+			}
+		}
+	}
 	rt.closed = true
 	rt.broadcast()
 	rt.mu.Unlock()
 	rt.wg.Wait()
+	for _, host := range hosts {
+		ctx, cancel := context.WithTimeout(context.Background(), sandboxStopTimeout)
+		if err := host.Stop(ctx); err != nil {
+			slog.Warn("Sandbox release failed", "error", err)
+		}
+		cancel()
+	}
 }
 
 func truncate(text string, n int) string {

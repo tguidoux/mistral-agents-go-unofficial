@@ -1,0 +1,9 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["localhost.go"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sandbox/localhost",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/sandbox:go_default_library"],
+)

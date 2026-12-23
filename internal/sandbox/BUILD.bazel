@@ -1,0 +1,23 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = [
+        "bootstrap.go",
+        "files.go",
+        "hooksandbox.go",
+        "instance_types.go",
+        "managed.go",
+        "manager.go",
+        "materialization.go",
+        "processes.go",
+        "processes_host.go",
+        "proxy.go",
+        "sandbox.go",
+        "state.go",
+        "tools.go",
+    ],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sandbox",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/mistral:go_default_library"],
+)

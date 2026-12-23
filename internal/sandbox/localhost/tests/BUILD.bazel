@@ -1,0 +1,12 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_test")
+
+mag_go_test(
+    name = "go_default_test",
+    srcs = ["localhost_test.go"],
+    deps = [
+        "//internal/sandbox:go_default_library",
+        "//internal/sandbox/localhost:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)

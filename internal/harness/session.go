@@ -60,6 +60,8 @@ type session struct {
 	childResults map[string]string
 	// configName is the subagent configuration a child runs, "" for a generic child.
 	configName string
+	// sandboxReleased records that the session's sandbox was stopped.
+	sandboxReleased bool
 }
 
 // notification is a child's result the parent's model reads at its next call.

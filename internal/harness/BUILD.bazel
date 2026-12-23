@@ -16,6 +16,7 @@ mag_go_library(
         "provider_openai.go",
         "results.go",
         "runtime.go",
+        "sandbox.go",
         "schema.go",
         "session.go",
         "subagents.go",

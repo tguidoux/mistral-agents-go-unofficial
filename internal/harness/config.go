@@ -58,6 +58,10 @@ type AgentConfig struct {
 
 	// Fingerprint names the configuration's tools, hooks and sandbox: a journal of another one is refused.
 	Fingerprint string
+
+	// Sandbox is the session's sandbox, which the runtime releases when the session ends; nil when the agent has
+	// none. The file and shell tools provision it on their first call.
+	Sandbox SandboxHost
 }
 
 // The defaults of the Agent docstring.
