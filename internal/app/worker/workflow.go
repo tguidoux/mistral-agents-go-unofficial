@@ -33,6 +33,10 @@ const (
 	activityControlPlane   = "control_plane"
 	activityCloseSession   = "close_session"
 	activityReleaseSandbox = "release_sandbox"
+	// activityCheckpointSandbox and activitySandboxLifecycle run a root Session's sandbox durability (Python
+	// SandboxCoordinator.watch_idle and durability()).
+	activityCheckpointSandbox = "checkpoint_sandbox"
+	activitySandboxLifecycle  = "sandbox_lifecycle"
 )
 
 // sessionWorkflow is the Session Workflow (Python _UnifiedHarnessControlPlaneWorkflow): it serves one Session from
@@ -102,6 +106,8 @@ type sessionServe struct {
 	turnErr error
 	// metrics are the run's agent-runtime metrics; nil when the worker records none.
 	metrics *WorkflowRuntimeMetrics
+	// checkpointOwed says a Turn ended since the sandbox was last checkpointed.
+	checkpointOwed bool
 }
 
 // run serves the Session from its start input to its end.
@@ -238,12 +244,16 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 	}
 	// A revived run opens with the conversation the Agents API stored for it.
 	history := serve.revivedHistory(ctx)
+	var lifecycle map[string]any
+	if state.carried != nil {
+		lifecycle = state.carried.SandboxLifecycle
+	}
 	err := workflow.ExecuteActivity(openCtx, activityOpenSession, openSessionInput{Params: params, State: carried,
-		History: history, IdleSinceUnixMs: idleSinceOf(state.carried)}).Get(openCtx, &result)
+		History: history, IdleSinceUnixMs: idleSinceOf(state.carried), SandboxLifecycle: lifecycle}).Get(openCtx, &result)
 	if err != nil {
 		return err
 	}
-	state.binding = &sessionBinding{driverSessionID: result.SessionID, limits: result.Limits}
+	state.binding = &sessionBinding{driverSessionID: result.SessionID, limits: result.Limits, durable: result.Durable}
 	if state.carried != nil && state.carried.StartedAtUnixMs != 0 {
 		state.binding.limits.LifetimeDeadlineUnixMs = state.carried.StartedAtUnixMs + result.Limits.LifetimeLimitMs
 	}
@@ -331,6 +341,10 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 			}
 			continue
 		}
+		if serve.checkpointOwed && state.binding.durable {
+			serve.checkpointOwed = false
+			serve.checkpointSandbox(ctx)
+		}
 		event, wait := serve.clock.Next(now, true, true, "")
 		switch event {
 		case sessionworkflow.LimitLifetime, sessionworkflow.LimitIdle:
@@ -353,6 +367,15 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 		selector.AddFuture(workflow.NewTimer(ctx, wait), func(f workflow.Future) {})
 		selector.Select(ctx)
 	}
+}
+
+// checkpointSandbox saves the idle Session's sandbox, when its durability keeps checkpoints (Python
+// SandboxCoordinator.watch_idle). Best effort: a failure is the durability's to log.
+func (serve *sessionServe) checkpointSandbox(ctx workflow.Context) {
+	checkpointCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Minute,
+		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
+	_ = workflow.ExecuteActivity(checkpointCtx, activityCheckpointSandbox, serve.state.binding.driverSessionID).
+		Get(checkpointCtx, nil)
 }
 
 // releaseSandbox frees the Session's sandbox once it has been idle long enough (Python the sandbox idle point).

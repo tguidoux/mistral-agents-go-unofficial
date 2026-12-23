@@ -33,6 +33,8 @@ type continuationState struct {
 	SandboxIdleHandled bool
 	FreeSinceUnixMs    *int64
 	EndCause           *string
+	// SandboxLifecycle is the sandbox durability's state (Python sandbox_lifecycle).
+	SandboxLifecycle map[string]any `json:",omitempty"`
 }
 
 // restore takes the state a Continue-As-New carried.
@@ -70,6 +72,10 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 	state := serve.state
 	state.phase = phaseContinuing
 	closeCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute})
+	var lifecycle map[string]any
+	if state.binding.durable {
+		_ = workflow.ExecuteActivity(closeCtx, activitySandboxLifecycle, state.binding.driverSessionID).Get(closeCtx, &lifecycle)
+	}
 	var driverState json.RawMessage
 	_ = workflow.ExecuteActivity(closeCtx, activityCloseSession, closeSessionInput{SessionID: state.binding.driverSessionID,
 		Keep: true}).Get(closeCtx, &driverState)
@@ -79,7 +85,7 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 		DeclaredOutboundIDs: state.declaredOutboundIDs, TurnSeen: state.turnSeen, StopRequested: state.stopRequested,
 		EndCause: state.endCause, StartedAtUnixMs: state.binding.limits.LifetimeDeadlineUnixMs - state.binding.limits.LifetimeLimitMs,
 		IdleSinceUnixMs: serve.clock.IdleSinceUnixMs, SandboxIdleHandled: serve.clock.SandboxIdleHandled,
-		FreeSinceUnixMs: serve.clock.FreeSinceUnixMs}
+		FreeSinceUnixMs: serve.clock.FreeSinceUnixMs, SandboxLifecycle: lifecycle}
 	for key := range state.handledInboundEvents {
 		carried.HandledInboundEvents = append(carried.HandledInboundEvents, key)
 	}

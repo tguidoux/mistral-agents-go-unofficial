@@ -50,6 +50,11 @@ type Manager struct {
 	// Session is told when the Session starts using the sandbox and when it ends, or nil (Python the custom
 	// sandbox's on_session_start and on_session_end).
 	Session SessionLifecycle
+	// Provisioning observes each provisioning run and its stages, or nil (Python SandboxResource.on_provisioning).
+	Provisioning ProvisioningObserver
+	// Durability keeps the sandbox past a loss, or nil (Python SandboxResource's durability): told of each loss and
+	// release, it names the checkpoint a replacement starts from and observes each provisioned sandbox.
+	Durability Durability
 
 	mu      sync.Mutex
 	runtime Runtime
@@ -68,6 +73,31 @@ type Manager struct {
 type SessionLifecycle interface {
 	SessionStart(ctx context.Context) error
 	SessionEnd(ctx context.Context) error
+}
+
+// ProvisioningObserver observes the provisioning of a sandbox (Python SandboxProvisioningObserver). Stages are
+// "create", "workspace" and "hooks". It is called with the manager's lock held and never fails provisioning.
+type ProvisioningObserver interface {
+	ProvisioningStarted(ctx context.Context, kind string, identity ProvisioningIdentity)
+	StageStarted(ctx context.Context, stage string)
+	// ProvisioningFinished ends a run: err nil for a ready sandbox, else the error and the stage it failed at.
+	ProvisioningFinished(ctx context.Context, stage string, err error)
+	ProvisioningCancelled(ctx context.Context)
+}
+
+// Durability is how a sandbox outlives a loss (the provisioning part of Python SandboxDurability).
+type Durability interface {
+	// Lost records that the sandbox is gone, lost or released.
+	Lost()
+	// RestoreFrom is the checkpoint a replacement starts from, or "".
+	RestoreFrom() string
+	// Provision observes a provisioned sandbox and says what it restored.
+	Provision(ctx context.Context, runtime Runtime) error
+}
+
+// CheckpointStarter is a runtime that starts from a checkpoint (Python SandboxCheckpointing.create_from_checkpoint).
+type CheckpointStarter interface {
+	StartFromCheckpoint(ctx context.Context, identity ProvisioningIdentity, checkpointID string) error
 }
 
 // Metrics observes sandbox creates and executions (Python SandboxMetrics). An implementation never panics.
@@ -126,22 +156,79 @@ func (m *Manager) provisionLocked(ctx context.Context, identity ProvisioningIden
 	m.generation = identity.Generation
 	started := m.now()
 	runtime := m.Factory()
-	if err := runtime.Start(ctx, identity); err != nil {
+	observer := m.Provisioning
+	if observer != nil {
+		observer.ProvisioningStarted(ctx, m.kind(runtime), identity)
+	}
+	stage := "create"
+	fail := func(err error) (Runtime, error) {
+		if observer != nil {
+			if errors.Is(err, context.Canceled) {
+				observer.ProvisioningCancelled(ctx)
+			} else {
+				observer.ProvisioningFinished(ctx, stage, err)
+			}
+		}
+		return nil, err
+	}
+	if observer != nil {
+		observer.StageStarted(ctx, stage)
+	}
+	if err := m.start(ctx, runtime, identity); err != nil {
 		if !errors.Is(err, context.Canceled) {
 			m.Metrics.RecordSandboxCreate(m.kind(runtime), "unknown", "failure", CreateFailureReason(err),
 				identity.Generation > 1, m.since(started))
 		}
-		return nil, err
+		return fail(err)
 	}
 	m.Metrics.RecordSandboxCreate(m.kind(runtime), "fresh", "success", "none", identity.Generation > 1,
 		m.since(started))
+	if m.Durability != nil {
+		stage = "workspace"
+		if observer != nil {
+			observer.StageStarted(ctx, stage)
+		}
+		if err := m.Durability.Provision(ctx, runtime); err != nil {
+			_ = runtime.Stop(ctx)
+			return fail(err)
+		}
+	}
+	if len(m.Hooks) > 0 {
+		stage = "hooks"
+		if observer != nil {
+			observer.StageStarted(ctx, stage)
+		}
+	}
 	for _, hook := range m.Hooks {
 		if err := hook.OnCreate(ctx, NewHookSandbox(runtime)); err != nil {
 			_ = runtime.Stop(ctx)
-			return nil, fmt.Errorf("sandbox hook on_create: %w", err)
+			return fail(fmt.Errorf("sandbox hook on_create: %w", err))
 		}
 	}
+	if observer != nil {
+		observer.ProvisioningFinished(ctx, "", nil)
+	}
 	return runtime, nil
+}
+
+// start creates the sandbox, from the durability's checkpoint when it names one and the runtime can.
+func (m *Manager) start(ctx context.Context, runtime Runtime, identity ProvisioningIdentity) error {
+	if m.Durability != nil {
+		if checkpointID := m.Durability.RestoreFrom(); checkpointID != "" {
+			if starter, ok := runtime.(CheckpointStarter); ok {
+				return starter.StartFromCheckpoint(ctx, identity, checkpointID)
+			}
+		}
+	}
+	return runtime.Start(ctx, identity)
+}
+
+// markLostLocked records that the sandbox is gone; the caller holds the lock.
+func (m *Manager) markLostLocked() {
+	if !m.lost && m.Durability != nil {
+		m.Durability.Lost()
+	}
+	m.lost = true
 }
 
 func (m *Manager) kind(runtime Runtime) string {
@@ -173,7 +260,7 @@ func (m *Manager) Execute(ctx context.Context, request ExecuteRequest) (ExecuteR
 	result, err := runtime.Execute(ctx, request)
 	if err != nil && IsLost(err) {
 		m.mu.Lock()
-		m.lost = true
+		m.markLostLocked()
 		m.mu.Unlock()
 	}
 	return result, err
@@ -190,7 +277,7 @@ func (m *Manager) ReadFile(ctx context.Context, request ReadFileRequest) (ReadFi
 	result, err := runtime.ReadFile(ctx, request)
 	if err != nil && IsLost(err) {
 		m.mu.Lock()
-		m.lost = true
+		m.markLostLocked()
 		m.mu.Unlock()
 	}
 	return result, err
@@ -207,7 +294,7 @@ func (m *Manager) WriteFiles(ctx context.Context, request WriteFilesRequest) (Wr
 	result, err := runtime.WriteFiles(ctx, request)
 	if err != nil && IsLost(err) {
 		m.mu.Lock()
-		m.lost = true
+		m.markLostLocked()
 		m.mu.Unlock()
 	}
 	return result, err
@@ -263,6 +350,9 @@ func (m *Manager) Release(ctx context.Context) error {
 	m.runtime = nil
 	m.lost = false
 	m.generation++
+	if m.Durability != nil {
+		m.Durability.Lost()
+	}
 	for i := len(m.Hooks) - 1; i >= 0; i-- {
 		if err := m.Hooks[i].OnDestroy(ctx, NewHookSandbox(runtime)); err != nil {
 			slog.Warn("Sandbox hook on_destroy failed", "error", err)

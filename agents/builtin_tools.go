@@ -41,6 +41,10 @@ func (h *sandboxHost) Stop(ctx context.Context) error { return h.manager.Stop(ct
 // Release frees the sandbox while its Session stays open; the next tool call provisions a new one.
 func (h *sandboxHost) Release(ctx context.Context) error { return h.manager.Release(ctx) }
 
+// SandboxManager is the manager that provisions the session's sandbox, so a host can observe its provisioning
+// and keep it past a loss (Python SandboxResource.on_provisioning and its durability).
+func (h *sandboxHost) SandboxManager() *sandbox.Manager { return h.manager }
+
 // sandboxRuntime is what one sandbox declaration compiles to (Python compile_sandbox).
 type sandboxRuntime struct {
 	// Build returns a fresh runtime; it is called once per generation of the sandbox.

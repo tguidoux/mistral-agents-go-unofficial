@@ -19,6 +19,7 @@ mag_go_test(
         "runtime_metrics_wiring_test.go",
         "sandbox_access_oracle_test.go",
         "sandbox_access_test.go",
+        "sandbox_binding_test.go",
         "sandbox_lifecycle_oracle_test.go",
         "sandbox_lifecycle_test.go",
         "session_limits_test.go",

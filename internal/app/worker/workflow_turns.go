@@ -266,6 +266,7 @@ func (serve *sessionServe) finishTurn(ctx workflow.Context, result TurnResult, e
 	}
 	state.turnSeen = true
 	serve.turnFinished = true
+	serve.checkpointOwed = true
 	serve.lastMessage = result.FinalMessage
 	if command != nil {
 		serve.publish(ctx, messageHistoryEntry(command, result.TurnID))

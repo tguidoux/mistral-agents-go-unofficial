@@ -65,6 +65,9 @@ type Options struct {
 	EventPublisher EventPublisher
 	// Telemetry observes the worker's turns; nil for none.
 	Telemetry Telemetry
+	// SandboxLifecycleFactory builds a root Session's sandbox durability (Python sandbox_lifecycle_factory); nil for
+	// the default, checkpoints for a Blokhus sandbox and none for any other.
+	SandboxLifecycleFactory SandboxLifecycleFactory
 	// RuntimeMetrics records the worker's agent-runtime metrics; nil for the global meter provider, gated by
 	// AGENTS_SDK_RUNTIME_METRICS_ENABLED.
 	RuntimeMetrics *RuntimeMetrics
@@ -277,6 +280,8 @@ func RegisterActivities(registry ActivityRegistrar, a *activities) {
 	registry.RegisterActivityWithOptions(a.ControlPlane, activity.RegisterOptions{Name: activityControlPlane})
 	registry.RegisterActivityWithOptions(a.CloseSession, activity.RegisterOptions{Name: activityCloseSession})
 	registry.RegisterActivityWithOptions(a.ReleaseSandbox, activity.RegisterOptions{Name: activityReleaseSandbox})
+	registry.RegisterActivityWithOptions(a.CheckpointSandbox, activity.RegisterOptions{Name: activityCheckpointSandbox})
+	registry.RegisterActivityWithOptions(a.SandboxLifecycle, activity.RegisterOptions{Name: activitySandboxLifecycle})
 }
 
 // runWithClient serves on an existing client, so tests can use the test framework's client.
