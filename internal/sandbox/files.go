@@ -207,25 +207,31 @@ func PreviousFilesFolder(path string) string {
 	return previousFilesRoot + "/" + name
 }
 
-// WriteFilesToFolder writes files under a host folder (Python write_files_to_folder).
+// WriteFilesToFolder writes files under a host folder (Python write_files_to_folder). The writes go through an
+// os.Root: neither ".." nor a symlink already in the folder leads a file out of it.
 func WriteFilesToFolder(folder string, files []ResolvedFile) error {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	for _, file := range files {
-		target := filepath.Join(folder, filepath.FromSlash(file.Path))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		target := filepath.FromSlash(file.Path)
+		if err := root.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
 		mode := fileMode(file)
-		if info, err := os.Lstat(target); err == nil && info.Mode().IsRegular() {
-			_ = os.Chmod(target, 0o600)
-			_ = os.Remove(target)
+		if info, err := root.Lstat(target); err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
+			// A symlink is replaced by the file, never written through.
+			_ = root.Remove(target)
 		}
-		if err := os.WriteFile(target, file.Content, mode); err != nil {
+		if err := root.WriteFile(target, file.Content, mode); err != nil {
 			return err
 		}
-		_ = os.Chmod(target, mode)
+		_ = root.Chmod(target, mode)
 	}
 	return nil
 }

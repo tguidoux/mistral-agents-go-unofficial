@@ -278,15 +278,21 @@ func (s *Sandbox) runSetupScript(ctx context.Context, container, hostWorkspace s
 	}
 	setupName := fmt.Sprintf(".vibe-setup-%d.sh", time.Now().UnixNano())
 	outputName := strings.TrimSuffix(setupName, ".sh") + ".output"
-	if err := os.WriteFile(filepath.Join(hostWorkspace, setupName), []byte(s.def.SetupScript), 0o644); err != nil {
+	// The workspace is writable from the container: never follow a link it holds out of it.
+	workspace, err := os.OpenRoot(hostWorkspace)
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(hostWorkspace, outputName), nil, 0o666); err != nil {
+	defer workspace.Close()
+	if err := workspace.WriteFile(setupName, []byte(s.def.SetupScript), 0o644); err != nil {
+		return err
+	}
+	if err := workspace.WriteFile(outputName, nil, 0o666); err != nil {
 		return err
 	}
 	defer func() {
-		_ = os.Remove(filepath.Join(hostWorkspace, setupName))
-		_ = os.Remove(filepath.Join(hostWorkspace, outputName))
+		_ = workspace.Remove(setupName)
+		_ = workspace.Remove(outputName)
 	}()
 	script := fmt.Sprintf(". %s > %s 2>&1", sandbox.ShellQuote(sandbox.DefaultWorkspace+"/"+setupName),
 		sandbox.ShellQuote(sandbox.DefaultWorkspace+"/"+outputName))
@@ -314,7 +320,7 @@ func (s *Sandbox) runSetupScript(ctx context.Context, container, hostWorkspace s
 		}
 		if inspected.Running != nil && !*inspected.Running {
 			if inspected.ExitCode != nil && *inspected.ExitCode != 0 {
-				output, _ := os.ReadFile(filepath.Join(hostWorkspace, outputName))
+				output, _ := workspace.ReadFile(outputName)
 				return sandbox.NewSetupScriptFailedError("Local Docker", *inspected.ExitCode, string(output))
 			}
 			return nil
@@ -555,7 +561,7 @@ func (s *Sandbox) ReadFile(ctx context.Context, request sandbox.ReadFileRequest)
 			return sandbox.ReadFileResult{}, fmt.Errorf("sandbox path %q escapes workspace %q", request.Path,
 				sandbox.DefaultWorkspace)
 		}
-		content, err = os.ReadFile(filepath.Join(host, filepath.FromSlash(relative)))
+		content, err = readWorkspaceFile(host, relative)
 		if os.IsNotExist(err) {
 			err = fmt.Errorf("%s: %w", request.Path, sandbox.ErrFileNotFound)
 		}
@@ -567,6 +573,17 @@ func (s *Sandbox) ReadFile(ctx context.Context, request sandbox.ReadFileRequest)
 		return sandbox.ReadFileResult{}, errors.New("Sandbox file exceeds max_bytes")
 	}
 	return sandbox.ReadFileResult{Content: content, SizeBytes: len(content)}, nil
+}
+
+// readWorkspaceFile reads a file of the bind-mounted workspace from the host. The container can plant symlinks in
+// that folder, so the read goes through an os.Root: it refuses any path or link that leads out of the workspace.
+func readWorkspaceFile(host, relative string) ([]byte, error) {
+	root, err := os.OpenRoot(host)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(filepath.FromSlash(relative))
 }
 
 func (s *Sandbox) readContainerFile(ctx context.Context, container, file string, maxBytes int) ([]byte, error) {

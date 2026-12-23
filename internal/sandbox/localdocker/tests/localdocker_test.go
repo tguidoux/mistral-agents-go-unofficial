@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -237,4 +239,31 @@ func TestDockerAvailable(t *testing.T) {
 	client := &localdocker.Client{HTTP: engine.server.Client()}
 	client.HTTP.Transport = newRewriteTransport(engine.server.URL)
 	assert.True(t, client.Available(context.Background()))
+}
+
+func TestDockerReadFileRefusesSymlinksOutOfTheWorkspace(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, _ := newDocker(t)
+	var host string
+	require.NoError(t, json.Unmarshal(s.State()["host_workspace"], &host))
+	secret := filepath.Join(home, "secret.txt")
+	require.NoError(t, os.WriteFile(secret, []byte("host secret"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(host, "inside.txt"), []byte("inside"), 0o644))
+	require.NoError(t, os.Symlink(secret, filepath.Join(host, "absolute")))
+	relative, err := filepath.Rel(host, secret)
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(relative, filepath.Join(host, "relative")))
+	require.NoError(t, os.Symlink("inside.txt", filepath.Join(host, "local")))
+
+	for _, name := range []string{"inside.txt", "local"} {
+		result, err := s.ReadFile(context.Background(), sandbox.ReadFileRequest{Path: "/workspace/" + name, MaxBytes: 100})
+		require.NoError(t, err, name)
+		assert.Equal(t, "inside", string(result.Content), name)
+	}
+	for _, name := range []string{"absolute", "relative", "../secret.txt"} {
+		result, err := s.ReadFile(context.Background(), sandbox.ReadFileRequest{Path: "/workspace/" + name, MaxBytes: 100})
+		assert.Error(t, err, name)
+		assert.NotContains(t, string(result.Content), "host secret", name)
+	}
 }

@@ -91,3 +91,38 @@ func TestHostSandboxStop(t *testing.T) {
 	_, err := os.Stat(folder)
 	assert.True(t, errors.Is(err, os.ErrNotExist), "the workspace is deleted")
 }
+
+func TestHostSandboxFilesStayInTheWorkspace(t *testing.T) {
+	s := newSandbox(t)
+	workspace := s.Workspace()
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret.txt")
+	require.NoError(t, os.WriteFile(secret, []byte("host secret"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "inside.txt"), []byte("inside"), 0o644))
+	require.NoError(t, os.Symlink(secret, filepath.Join(workspace, "absolute")))
+	relative, err := filepath.Rel(workspace, secret)
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(relative, filepath.Join(workspace, "relative")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(workspace, "outdir")))
+	require.NoError(t, os.Symlink("inside.txt", filepath.Join(workspace, "local")))
+
+	result, err := s.ReadFile(context.Background(), sandbox.ReadFileRequest{Path: workspace + "/local", MaxBytes: 100})
+	require.NoError(t, err)
+	assert.Equal(t, "inside", string(result.Content))
+	for _, name := range []string{"absolute", "relative", "outdir/secret.txt", "../" + filepath.Base(outside) + "/secret.txt"} {
+		result, err := s.ReadFile(context.Background(), sandbox.ReadFileRequest{Path: workspace + "/" + name, MaxBytes: 100})
+		assert.Error(t, err, name)
+		assert.NotContains(t, string(result.Content), "host secret", name)
+	}
+
+	for _, name := range []string{"absolute", "outdir/new.txt"} {
+		source, err := sandbox.InlineFileSource(name, "overwritten")
+		require.NoError(t, err)
+		_, err = s.WriteFiles(context.Background(), sandbox.WriteFilesRequest{Root: workspace, Source: source})
+		_ = err
+	}
+	content, err := os.ReadFile(secret)
+	require.NoError(t, err)
+	assert.Equal(t, "host secret", string(content))
+	assert.NoFileExists(t, filepath.Join(outside, "new.txt"))
+}

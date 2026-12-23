@@ -379,24 +379,24 @@ func (s *Sandbox) ReadFile(ctx context.Context, request sandbox.ReadFileRequest)
 	if host == "" {
 		return sandbox.ReadFileResult{}, errors.New("Local host sandbox is not created")
 	}
-	var path string
+	base, relative := "", ""
 	for namespace, folder := range roots {
 		// A file root reaches ReadFile either as its sandbox path or as the host folder WriteFiles returned.
 		for _, prefix := range []string{namespace, folder} {
 			if request.Path == prefix || strings.HasPrefix(request.Path, prefix+"/") {
-				path = filepath.Join(ownedFileFolder(folder), filepath.FromSlash(strings.TrimPrefix(
-					strings.TrimPrefix(request.Path, prefix), "/")))
+				base = ownedFileFolder(folder)
+				relative = strings.TrimPrefix(strings.TrimPrefix(request.Path, prefix), "/")
 				break
 			}
 		}
-		if path != "" {
+		if base != "" {
 			break
 		}
 	}
-	if path == "" {
-		path = resolveHostWorkspacePath(host, host, request.Path)
+	if base == "" {
+		base, relative = host, hostWorkspaceRelative(host, request.Path)
 	}
-	content, err := os.ReadFile(path)
+	content, err := readUnder(base, relative)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return sandbox.ReadFileResult{}, fmt.Errorf("%s: %w", request.Path, sandbox.ErrFileNotFound)
@@ -409,13 +409,30 @@ func (s *Sandbox) ReadFile(ctx context.Context, request sandbox.ReadFileRequest)
 	return sandbox.ReadFileResult{Content: content, SizeBytes: len(content)}, nil
 }
 
-func resolveHostWorkspacePath(hostWorkspace, sandboxWorkspace, requested string) string {
-	relative := strings.TrimPrefix(requested, sandboxWorkspace+"/")
-	if relative == requested && requested != sandboxWorkspace {
+// hostWorkspaceRelative is the path of requested under the workspace; a path outside it is taken as relative to it.
+func hostWorkspaceRelative(hostWorkspace, requested string) string {
+	if requested == hostWorkspace {
+		return "."
+	}
+	relative := strings.TrimPrefix(requested, hostWorkspace+"/")
+	if relative == requested {
 		relative = strings.TrimPrefix(requested, "/")
 	}
-	target := filepath.Join(hostWorkspace, filepath.FromSlash(relative))
-	return target
+	return relative
+}
+
+// readUnder reads relative under folder through an os.Root, so neither ".." nor a symlink the model planted leads
+// out of the folder.
+func readUnder(folder, relative string) ([]byte, error) {
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if relative == "" {
+		relative = "."
+	}
+	return root.ReadFile(filepath.FromSlash(relative))
 }
 
 func decodeString(value []byte) string { return strings.ToValidUTF8(string(value), "\uFFFD") }
