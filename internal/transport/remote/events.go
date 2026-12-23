@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
 
@@ -83,36 +84,63 @@ func (t *Transport) resumeInsideFrame(ctx context.Context, cursor string, subeve
 	if err != nil {
 		return nil, err
 	}
-	page, err := t.sessions.ReadSessionEventsHistory(ctx, t.sessionID, 200, "")
+	var out []agents.Event
+	found := false
+	err = t.eachRetainedFrame(ctx, func(observed *sessionsclient.ObservedControllerEventResponse) (bool, error) {
+		if observed.Sequence != cursor {
+			projection.Apply(observed)
+			projection.takePending()
+			return true, nil
+		}
+		found = true
+		items := projection.Apply(observed)
+		items = append(items, projection.takePending()...)
+		if subeventIndex >= len(items)-1 {
+			// The last event of a frame carries no sub-index: a cursor inside it names nothing after it.
+			return false, invalidCursor(cursor, t.sessionID)
+		}
+		for index := subeventIndex + 1; index < len(items); index++ {
+			out = append(out, relayedEvent(t.sessionID, items[index], cursor, index, len(items)))
+		}
+		return false, nil
+	})
 	if err != nil {
-		var apiErr *vibehttp.APIResponseError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest {
-			return nil, errUndecodableCursor
-		}
-		return nil, publicError(err)
+		return nil, err
 	}
-	for i := range page.Events {
-		observed, err := t.openedFrame(page.Events[i])
+	if !found {
+		return nil, invalidCursor(cursor, t.sessionID)
+	}
+	return out, nil
+}
+
+// eachRetainedFrame calls visit with each retained frame of the bound session, page after page, until visit
+// returns false or the history ends.
+func (t *Transport) eachRetainedFrame(ctx context.Context, visit func(*sessionsclient.ObservedControllerEventResponse) (bool, error)) error {
+	next := ""
+	for {
+		page, err := t.sessions.ReadSessionEventsHistory(ctx, t.sessionID, 200, next)
 		if err != nil {
-			return nil, err
-		}
-		if observed.Sequence == cursor {
-			items := projection.Apply(observed)
-			items = append(items, projection.takePending()...)
-			if subeventIndex >= len(items)-1 {
-				// The last event of a frame carries no sub-index: a cursor inside it names nothing after it.
-				return nil, invalidCursor(cursor, t.sessionID)
+			var apiErr *vibehttp.APIResponseError
+			if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest {
+				return errUndecodableCursor
 			}
-			var out []agents.Event
-			for index := subeventIndex + 1; index < len(items); index++ {
-				out = append(out, relayedEvent(t.sessionID, items[index], cursor, index, len(items)))
-			}
-			return out, nil
+			return publicError(err)
 		}
-		projection.Apply(observed)
-		projection.takePending()
+		for i := range page.Events {
+			observed, err := t.openedFrame(page.Events[i])
+			if err != nil {
+				return err
+			}
+			more, err := visit(observed)
+			if err != nil || !more {
+				return err
+			}
+		}
+		if page.NextCursor == nil || len(page.Events) == 0 {
+			return nil
+		}
+		next = *page.NextCursor
 	}
-	return nil, invalidCursor(cursor, t.sessionID)
 }
 
 // projectionUpTo is a projection that folded the retained history up to and including the frame at cursor
@@ -134,28 +162,16 @@ func (t *Transport) projectionBefore(ctx context.Context, cursor string, inclusi
 	if cursor == "" {
 		return projection, nil
 	}
-	page, err := t.sessions.ReadSessionEventsHistory(ctx, t.sessionID, 200, "")
+	err = t.eachRetainedFrame(ctx, func(observed *sessionsclient.ObservedControllerEventResponse) (bool, error) {
+		at := observed.Sequence == cursor
+		if !at || inclusive {
+			projection.Apply(observed)
+			projection.takePending()
+		}
+		return !at, nil
+	})
 	if err != nil {
-		var apiErr *vibehttp.APIResponseError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest {
-			return nil, errUndecodableCursor
-		}
-		return nil, publicError(err)
-	}
-	for i := range page.Events {
-		observed, err := t.openedFrame(page.Events[i])
-		if err != nil {
-			return nil, err
-		}
-		if observed.Sequence == cursor {
-			if inclusive {
-				projection.Apply(observed)
-				projection.takePending()
-			}
-			return projection, nil
-		}
-		projection.Apply(observed)
-		projection.takePending()
+		return nil, err
 	}
 	return projection, nil
 }

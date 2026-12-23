@@ -905,3 +905,24 @@ func TestWatchReconnectsAStreamSilentForTheIdleTimeout(t *testing.T) {
 		t.Fatal("Watch did not reconnect the silent stream")
 	}
 }
+
+// A cursor past the first page of history resumes: the reader pages through history to find it.
+func TestReadEventsResumesInsideAFrameBeyondTheFirstHistoryPage(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.addEvent(sessionID, turnEvent("turn_started", "t1", "running", nil))
+	for i := range 250 {
+		f.addEvent(sessionID, messageEntry(fmt.Sprintf("e%d", i), "t1", "user", "hi", i))
+	}
+	f.addEvent(sessionID, map[string]any{"type": "event", "payload": map[string]any{
+		"type": "session_updated", "session": map[string]any{"id": sessionID, "status": "terminated",
+			"termination": map[string]any{"outcome": "cancelled"}}}})
+	transport := openedTransport(t, f)
+	// The first of the two events of the last frame, seq-252: the Turn's termination.
+	resumed, ended, err := transport.ReadEvents(context.Background(), sessionID,
+		remote.EncodeEventID(sessionID, "seq-252", 0))
+	require.NoError(t, err)
+	assert.True(t, ended)
+	require.Len(t, resumed, 1)
+	assert.Equal(t, "session_updated", resumed[0].EventType())
+}
