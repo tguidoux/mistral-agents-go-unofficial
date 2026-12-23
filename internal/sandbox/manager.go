@@ -47,6 +47,9 @@ type Manager struct {
 	Metrics Metrics
 	// Now makes durations deterministic in tests.
 	Now func() time.Time
+	// Session is told when the Session starts using the sandbox and when it ends, or nil (Python the custom
+	// sandbox's on_session_start and on_session_end).
+	Session SessionLifecycle
 
 	mu      sync.Mutex
 	runtime Runtime
@@ -56,6 +59,15 @@ type Manager struct {
 	lost bool
 	// stopped records that Stop ran.
 	stopped bool
+	// sessionStarted records that Session.SessionStart ran.
+	sessionStarted bool
+}
+
+// SessionLifecycle is told when a Session starts using its sandbox and when it ends (Python SandboxHostPort
+// on_session_start and on_session_end): once each, the end only after a start.
+type SessionLifecycle interface {
+	SessionStart(ctx context.Context) error
+	SessionEnd(ctx context.Context) error
 }
 
 // Metrics observes sandbox creates and executions (Python SandboxMetrics). An implementation never panics.
@@ -89,6 +101,12 @@ func (m *Manager) runtimeLocked(ctx context.Context) (Runtime, error) {
 	}
 	if m.runtime != nil && !m.lost {
 		return m.runtime, nil
+	}
+	if m.Session != nil && !m.sessionStarted {
+		if err := m.Session.SessionStart(ctx); err != nil {
+			return nil, err
+		}
+		m.sessionStarted = true
 	}
 	identity := FirstIdentity
 	if m.generation > 0 {
@@ -209,8 +227,13 @@ func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.stopped = true
+	var sessionErr error
+	if m.sessionStarted {
+		m.sessionStarted = false
+		sessionErr = m.Session.SessionEnd(ctx)
+	}
 	if m.runtime == nil {
-		return nil
+		return sessionErr
 	}
 	runtime := m.runtime
 	m.runtime = nil
@@ -219,7 +242,13 @@ func (m *Manager) Stop(ctx context.Context) error {
 			slog.Warn("Sandbox hook on_destroy failed", "error", err)
 		}
 	}
-	return runtime.Stop(ctx)
+	if err := runtime.Stop(ctx); err != nil {
+		if sessionErr == nil {
+			return err
+		}
+		return fmt.Errorf("%w (sandbox delete failed: %v)", sessionErr, err)
+	}
+	return sessionErr
 }
 
 // Release stops the sandbox's current runtime and lets the next use provision a new one, unlike Stop, which

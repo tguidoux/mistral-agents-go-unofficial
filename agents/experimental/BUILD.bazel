@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = [
+        "custom_sandbox.go",
         "sandboxes.go",
         "session_protocol.go",
     ],

@@ -2,11 +2,16 @@ package agents
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
 )
 
 // Sandboxes mirror the declarations of vibe_agents.sdk.authoring.contracts (Sandbox, NoSandbox, MistralSandbox,
@@ -681,6 +686,9 @@ func cloneSandbox(sandbox Sandbox) Sandbox {
 	case *SocketSandbox:
 		c := *s
 		return &c
+	case *CustomSandbox:
+		c := *s
+		return &c
 	}
 	return sandbox
 }
@@ -714,5 +722,444 @@ func bindSecretOrigins(sandbox Sandbox, origins map[string]MistralSecret) (Sandb
 }
 
 func sandboxTypeName(sandbox Sandbox) string {
+	if custom, ok := sandbox.(*CustomSandbox); ok {
+		return custom.name
+	}
 	return strings.TrimPrefix(fmt.Sprintf("%T", sandbox), "*agents.")
+}
+
+// CustomSandboxProvider is a sandbox you implement, for a provider the SDK does not ship (the overridable methods
+// of Python mistralai.agents.experimental.CustomSandbox): Create and Execute are required. A provider may also
+// implement CustomSandboxDeleter, CustomSandboxFiles and CustomSandboxSessionHooks.
+//
+// Each Session runs on its own provider, which the factory given to NewCustomSandbox returns, so what Create keeps
+// on the provider never reaches another Session.
+type CustomSandboxProvider interface {
+	// Create creates the sandbox and returns its workspace: the folder the agent works in, such as "/workspace".
+	Create(ctx context.Context) (string, error)
+	// Execute runs request.Command in request.Cwd, with request.Env and within request.TimeoutSeconds. A non-zero
+	// exit code is a result, not an error.
+	Execute(ctx context.Context, request CustomSandboxExecuteRequest) (CustomSandboxExecuteResult, error)
+}
+
+// CustomSandboxDeleter is a CustomSandboxProvider that needs cleaning up (Python CustomSandbox.delete). Without it,
+// deleting the sandbox does nothing.
+type CustomSandboxDeleter interface {
+	Delete(ctx context.Context) error
+}
+
+// CustomSandboxFiles is a CustomSandboxProvider that receives files from the SDK, such as skill folders (Python
+// CustomSandbox.read_file and write_files). Without it, the sandbox holds no files.
+type CustomSandboxFiles interface {
+	// ReadFile returns the file request names. A missing file returns an error for which
+	// errors.Is(err, ErrSandboxFileNotFound).
+	ReadFile(ctx context.Context, request CustomSandboxReadFileRequest) (CustomSandboxReadFileResult, error)
+	// WriteFiles writes the files of request.Source under request.Root and returns where they are: resolve the
+	// source with ResolveFileSource. With request.Replace, delete what the root holds first.
+	WriteFiles(ctx context.Context, request CustomSandboxWriteFilesRequest) (CustomSandboxWriteFilesResult, error)
+}
+
+// CustomSandboxSessionHooks is a CustomSandboxProvider told when a Session that uses it starts and ends (Python
+// CustomSandbox.on_session_start and on_session_end).
+type CustomSandboxSessionHooks interface {
+	OnSessionStart(ctx context.Context) error
+	OnSessionEnd(ctx context.Context) error
+}
+
+// CustomSandboxExecuteRequest is one command (Python CustomSandboxExecuteRequest, the harness's
+// SandboxExecuteRequest).
+type CustomSandboxExecuteRequest struct {
+	Command       string
+	OperationName string
+	Arguments     map[string]json.RawMessage
+	Cwd           string
+	// TimeoutSeconds is nil when the call sets no limit.
+	TimeoutSeconds *int
+	// RedactStdoutJSON says the standard output may hold JSON the tools redact.
+	RedactStdoutJSON bool
+	// RetryMode is "retry_safe" or "at_most_once": a retry of an at-most-once command could repeat its effects.
+	RetryMode string
+	// Env is added to the sandbox's environment.
+	Env map[string]string
+}
+
+// CustomSandboxExecuteResult is the outcome of a command (Python CustomSandboxExecuteResult).
+type CustomSandboxExecuteResult struct {
+	ExitCode        int
+	Stdout          string
+	Stderr          string
+	StdoutTruncated bool
+	StderrTruncated bool
+}
+
+// CustomSandboxReadFileRequest reads at most MaxBytes of Path (Python CustomSandboxReadFileRequest).
+type CustomSandboxReadFileRequest struct {
+	Path     string
+	MaxBytes int
+}
+
+// CustomSandboxReadFileResult is a file's content, base64-encoded, and its size (Python
+// CustomSandboxReadFileResult). NewCustomSandboxReadFileResult builds one from the bytes.
+type CustomSandboxReadFileResult struct {
+	ContentBase64 string
+	SizeBytes     int
+}
+
+// NewCustomSandboxReadFileResult returns the result of a read of content.
+func NewCustomSandboxReadFileResult(content []byte) CustomSandboxReadFileResult {
+	return CustomSandboxReadFileResult{ContentBase64: base64.StdEncoding.EncodeToString(content), SizeBytes: len(content)}
+}
+
+// content checks the result as Python's model validators do, and decodes it.
+func (r CustomSandboxReadFileResult) content() ([]byte, error) {
+	if r.SizeBytes < 0 {
+		return nil, NewSdkError("size_bytes must be greater than or equal to 0")
+	}
+	content, err := base64.StdEncoding.Strict().DecodeString(r.ContentBase64)
+	if err != nil {
+		return nil, NewSdkError("content_base64 must be valid base64")
+	}
+	if len(content) != r.SizeBytes {
+		return nil, NewSdkError("size_bytes does not match decoded content")
+	}
+	return content, nil
+}
+
+// FileSource names a resolver and what it resolves (Python FileSource): a write request carries only references,
+// and ResolveFileSource turns them into the files.
+type FileSource struct {
+	Resolver string
+	Refs     json.RawMessage
+}
+
+// ResolvedFile is one file of a resolved FileSource.
+type ResolvedFile struct {
+	// Path is relative to the root the files are written under.
+	Path       string
+	Content    []byte
+	Executable bool
+	ReadOnly   bool
+}
+
+// Mode is the file's permission bits: 0755 or 0644, without the write bits when it is read-only.
+func (f ResolvedFile) Mode() os.FileMode {
+	mode := os.FileMode(0o644)
+	if f.Executable {
+		mode = 0o755
+	}
+	if f.ReadOnly {
+		mode &^= 0o222
+	}
+	return mode
+}
+
+// ResolvedFiles is what ResolveFileSource returns: the files and what their resolver reports about them.
+type ResolvedFiles struct {
+	Files  []ResolvedFile
+	Result json.RawMessage
+}
+
+// CustomSandboxWriteFilesRequest writes the files of Source under Root (Python CustomSandboxWriteFilesRequest).
+type CustomSandboxWriteFilesRequest struct {
+	Root    string
+	Source  FileSource
+	Replace bool
+}
+
+// CustomSandboxWriteFilesResult is where the files were written (Python CustomSandboxWriteFilesResult): Root must
+// be an absolute sandbox folder, and SourceResult is what ResolveFileSource reported, or nil.
+type CustomSandboxWriteFilesResult struct {
+	Root         string
+	SourceResult json.RawMessage
+}
+
+// ErrSandboxFileNotFound is the error a CustomSandboxFiles.ReadFile wraps for a missing file (Python
+// SandboxFileNotFoundError).
+var ErrSandboxFileNotFound = sandbox.ErrFileNotFound
+
+// ResolveFileSource resolves the references of a write request into files with normalized, distinct paths
+// (Python mistralai.agents.experimental.resolve_file_source).
+func ResolveFileSource(ctx context.Context, source FileSource) (ResolvedFiles, error) {
+	resolved, err := sandbox.ResolveFileSource(ctx, sandbox.FileSource{Resolver: source.Resolver, Refs: source.Refs})
+	if err != nil {
+		return ResolvedFiles{}, err
+	}
+	files := make([]ResolvedFile, len(resolved.Files))
+	for i, file := range resolved.Files {
+		files[i] = ResolvedFile{Path: file.Path, Content: file.Content, Executable: file.Executable,
+			ReadOnly: file.ReadOnly}
+	}
+	return ResolvedFiles{Files: files, Result: resolved.Result}, nil
+}
+
+// CustomSandbox is a sandbox you implement (Python mistralai.agents.experimental.CustomSandbox). It declares in
+// SupportedNetwork and SupportedHeaderBindings what the provider enforces: the SDK refuses any other policy,
+// Network.none() included, so a sandbox that declares nothing cannot be built.
+type CustomSandbox struct {
+	sandboxBase
+	name                    string
+	newProvider             func() (CustomSandboxProvider, error)
+	deleteOnCleanup         bool
+	supportedNetwork        []NetworkMode
+	supportedHeaderBindings []string
+	supportedAccess         SandboxAccess
+}
+
+// CustomSandboxOptions are the arguments of NewCustomSandbox.
+type CustomSandboxOptions struct {
+	// Name names the sandbox type in errors, as a Python subclass's name does; "" is "CustomSandbox".
+	Name string
+	// SupportedNetwork lists the network modes the provider enforces (Python supported_network).
+	SupportedNetwork []NetworkMode
+	// SupportedHeaderBindings lists the BindingKind of each header binding the provider serves (Python
+	// supported_header_bindings).
+	SupportedHeaderBindings []string
+	// SupportedAccess is the widest access the provider serves (Python supported_access); "" is "full".
+	SupportedAccess SandboxAccess
+	// DeleteOnCleanup says whether the sandbox is deleted when the session closes; nil is true.
+	DeleteOnCleanup *bool
+	// Network defaults to Network.none().
+	Network        *Network
+	HeaderBindings []SandboxHeaderBinding
+	Hooks          []SandboxHook
+	Access         SandboxAccess
+}
+
+// NewCustomSandbox returns a CustomSandbox whose Sessions each run on a provider newProvider returns.
+func NewCustomSandbox(newProvider func() (CustomSandboxProvider, error), options CustomSandboxOptions) (*CustomSandbox,
+	error) {
+	name := options.Name
+	if name == "" {
+		name = "CustomSandbox"
+	}
+	if newProvider == nil {
+		return nil, sdkErrorf("%s needs a function that returns each Session's provider", name)
+	}
+	supported := options.SupportedAccess
+	if supported == "" {
+		supported = SandboxAccessFull
+	}
+	if options.Access != "" && options.Access.rank() < 0 {
+		return nil, sdkErrorf("Sandbox access must be one of %s, not %s", sandboxAccessLevelsRepr,
+			pyfmt.Repr(string(options.Access)))
+	}
+	if supported.rank() < 0 {
+		return nil, sdkErrorf("%s.supported_access must be one of %s, not %s", name, sandboxAccessLevelsRepr,
+			pyfmt.Repr(string(supported)))
+	}
+	if options.Access == "" || options.Access.rank() <= supported.rank() {
+		// The access error comes first, as Python's _check_access runs before _check_policy.
+		if len(options.SupportedNetwork) == 0 {
+			return nil, sdkErrorf("%s declares no network policy it can enforce; set %s.supported_network", name, name)
+		}
+	}
+	base, err := newSandboxBase(sandboxRules{name: name, networks: slices.Clone(options.SupportedNetwork),
+		bindingKinds: slices.Clone(options.SupportedHeaderBindings), supportedAccess: supported}, options.Network,
+		options.HeaderBindings, options.Hooks, options.Access)
+	if err != nil {
+		return nil, err
+	}
+	deleteOnCleanup := true
+	if options.DeleteOnCleanup != nil {
+		deleteOnCleanup = *options.DeleteOnCleanup
+	}
+	return &CustomSandbox{sandboxBase: base, name: name, newProvider: newProvider, deleteOnCleanup: deleteOnCleanup,
+		supportedNetwork: slices.Clone(options.SupportedNetwork), supportedAccess: supported,
+		supportedHeaderBindings: slices.Clone(options.SupportedHeaderBindings)}, nil
+}
+
+// Name is the sandbox type's name in errors.
+func (s *CustomSandbox) Name() string { return s.name }
+
+// Workspace is the folder the agent works in before Create names one: "/workspace".
+func (*CustomSandbox) Workspace() string { return sandbox.DefaultWorkspace }
+
+// DeleteOnCleanup reports whether the sandbox is deleted when the session closes.
+func (s *CustomSandbox) DeleteOnCleanup() bool { return s.deleteOnCleanup }
+
+// SupportsBackgroundProcesses is false: the process tools need a sandbox the SDK ships.
+func (*CustomSandbox) SupportsBackgroundProcesses() bool { return false }
+
+// compile builds the runtime of one Session: its own provider, adapted to the runtime port (Python
+// _ExecutableSandboxDriver).
+func (s *CustomSandbox) compile(compiled *sandboxRuntime) error {
+	provider, err := s.newProvider()
+	if err != nil {
+		return err
+	}
+	if provider == nil {
+		return sdkErrorf("%s's provider function returned no provider", s.name)
+	}
+	compiled.SupportsBackgroundProcesses = false
+	compiled.Session = &customSession{provider: provider}
+	compiled.Build = func() sandbox.Runtime {
+		return &customRuntime{name: s.name, provider: provider, workspace: sandbox.DefaultWorkspace,
+			deleteOnCleanup: s.deleteOnCleanup}
+	}
+	return nil
+}
+
+// customSession runs a provider's session hooks once per Session.
+type customSession struct{ provider CustomSandboxProvider }
+
+func (c *customSession) SessionStart(ctx context.Context) error {
+	if hooks, ok := c.provider.(CustomSandboxSessionHooks); ok {
+		return hooks.OnSessionStart(ctx)
+	}
+	return nil
+}
+
+func (c *customSession) SessionEnd(ctx context.Context) error {
+	if hooks, ok := c.provider.(CustomSandboxSessionHooks); ok {
+		return hooks.OnSessionEnd(ctx)
+	}
+	return nil
+}
+
+// customRuntime is the runtime of a CustomSandboxProvider (Python _ExecutableSandboxDriver).
+type customRuntime struct {
+	name            string
+	provider        CustomSandboxProvider
+	deleteOnCleanup bool
+
+	mu        sync.Mutex
+	workspace string
+}
+
+func (r *customRuntime) Workspace() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.workspace
+}
+
+func (*customRuntime) State() map[string]json.RawMessage { return nil }
+
+func (r *customRuntime) Start(ctx context.Context, _ sandbox.ProvisioningIdentity) error {
+	workspace, err := r.provider.Create(ctx)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.workspace = workspace
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *customRuntime) Stop(ctx context.Context) error {
+	if !r.deleteOnCleanup {
+		return nil
+	}
+	if deleter, ok := r.provider.(CustomSandboxDeleter); ok {
+		return deleter.Delete(ctx)
+	}
+	return nil
+}
+
+func (r *customRuntime) Execute(ctx context.Context, request sandbox.ExecuteRequest) (sandbox.ExecuteResult, error) {
+	var timeout *int
+	if request.TimeoutSeconds > 0 {
+		seconds := request.TimeoutSeconds
+		timeout = &seconds
+	}
+	retryMode := request.RetryMode
+	if retryMode == "" {
+		retryMode = sandbox.RetrySafe
+	}
+	arguments := request.Arguments
+	if arguments == nil {
+		arguments = map[string]json.RawMessage{}
+	}
+	env := request.Env
+	if env == nil {
+		env = map[string]string{}
+	}
+	result, err := r.provider.Execute(ctx, CustomSandboxExecuteRequest{Command: request.Command,
+		OperationName: request.OperationName, Arguments: arguments, Cwd: request.Cwd, TimeoutSeconds: timeout,
+		RedactStdoutJSON: true, RetryMode: string(retryMode), Env: env})
+	if err != nil {
+		return sandbox.ExecuteResult{}, err
+	}
+	return sandbox.ExecuteResult{ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
+		StdoutTruncated: result.StdoutTruncated, StderrTruncated: result.StderrTruncated}, nil
+}
+
+func (r *customRuntime) ReadFile(ctx context.Context, request sandbox.ReadFileRequest) (sandbox.ReadFileResult, error) {
+	files, ok := r.provider.(CustomSandboxFiles)
+	if !ok {
+		return sandbox.ReadFileResult{}, sdkErrorf("%s.read_file() is not implemented", r.name)
+	}
+	result, err := files.ReadFile(ctx, CustomSandboxReadFileRequest{Path: request.Path, MaxBytes: request.MaxBytes})
+	if err != nil {
+		return sandbox.ReadFileResult{}, err
+	}
+	content, err := result.content()
+	if err != nil {
+		return sandbox.ReadFileResult{}, err
+	}
+	return sandbox.ReadFileResult{Content: content, SizeBytes: result.SizeBytes}, nil
+}
+
+func (r *customRuntime) WriteFiles(ctx context.Context, request sandbox.WriteFilesRequest) (sandbox.WriteFilesResult, error) {
+	files, ok := r.provider.(CustomSandboxFiles)
+	if !ok {
+		return sandbox.WriteFilesResult{}, sdkErrorf("%s cannot receive files from the SDK: implement write_files()",
+			r.name)
+	}
+	written, err := files.WriteFiles(ctx, CustomSandboxWriteFilesRequest{Root: request.Root,
+		Source: FileSource{Resolver: request.Source.Resolver, Refs: request.Source.Refs}, Replace: request.Replace})
+	if err != nil {
+		return sandbox.WriteFilesResult{}, err
+	}
+	// Skill and hook paths are joined to this root, so the provider must return a real sandbox folder.
+	root, err := sandbox.NormalizedRoot(written.Root)
+	if err != nil {
+		return sandbox.WriteFilesResult{}, err
+	}
+	return sandbox.WriteFilesResult{Root: root, SourceResult: written.SourceResult}, nil
+}
+
+// SandboxExists reports whether the session has a sandbox now, from the ctx a tool or a hook got (Python
+// mistralai.agents.experimental.sandbox_exists): a *ToolCallbackContext, a *HookCallbackContext or a
+// *CallbackContext. Any other value is refused, a sandbox hook's *SandboxCallbackContext included. Experimental:
+// when the session counts a sandbox as gone may change.
+func SandboxExists(ctx any) (bool, error) {
+	var callback *CallbackContext
+	switch c := ctx.(type) {
+	case *CallbackContext:
+		callback = c
+	case *ToolCallbackContext:
+		if c != nil {
+			callback = &c.CallbackContext
+		}
+	case *HookCallbackContext:
+		if c != nil {
+			callback = &c.CallbackContext
+		}
+	}
+	if callback == nil {
+		return false, sdkErrorf("sandbox_exists() takes a tool's or a hook's ctx, not %s", pythonTypeName(ctx))
+	}
+	if callback.sandbox == nil {
+		return false, nil
+	}
+	if exists, ok := callback.sandbox.(interface{ Exists() bool }); ok {
+		return exists.Exists(), nil
+	}
+	return callback.sandbox.IsExecutable(), nil
+}
+
+// Exists reports whether the hook's sandbox is provisioned: a hook only runs on a live sandbox.
+func (p *hookSandboxPort) Exists() bool { return p.box != nil && p.box.Runtime() != nil }
+
+// pythonTypeName is the name Python's type(value).__name__ gives the Go value.
+func pythonTypeName(value any) string {
+	if value == nil {
+		return "NoneType"
+	}
+	name := fmt.Sprintf("%T", value)
+	name = strings.TrimLeft(name, "*")
+	if index := strings.LastIndexByte(name, '.'); index >= 0 {
+		name = name[index+1:]
+	}
+	return name
 }
