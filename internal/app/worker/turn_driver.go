@@ -413,12 +413,19 @@ func (d *HarnessTurnDriver) ReleaseSandbox(ctx context.Context, sessionID string
 	return d.rt().ReleaseSandbox(sessionID)
 }
 
-// Close releases the Session.
+// Close releases the Session (Python binding.close()): it ends the Session, which stops its sandbox, and the
+// runtime forgets it. A Continue-As-New close carries the Session's state, which the next run reopens.
 func (d *HarnessTurnDriver) Close(ctx context.Context, sessionID string) error {
 	d.mu.Lock()
 	delete(d.sessions, sessionID)
 	d.mu.Unlock()
-	return nil
+	rt := d.rt()
+	if err := rt.Cancel(sessionID); err != nil {
+		if procedure := harness.AsError(err); procedure == nil || procedure.Code != harness.ErrSessionNotFound {
+			return err
+		}
+	}
+	return rt.Forget(sessionID)
 }
 
 // CompileHarness compiles an authored agent into the configuration the harness runs. It is the additive seam the
