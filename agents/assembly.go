@@ -214,6 +214,9 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 	if a.programTimeoutSeconds != nil {
 		cfg.ProgramTimeout = seconds(*a.programTimeoutSeconds)
 	}
+	if err := a.assembleSources(cfg); err != nil {
+		return nil, err
+	}
 	cfg.Fingerprint = fingerprint(cfg, a.sandbox)
 	return cfg, nil
 }

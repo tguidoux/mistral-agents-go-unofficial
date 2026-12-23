@@ -23,7 +23,7 @@ func TestNewFromSettingsBuildsTheAgentTheSettingsDescribe(t *testing.T) {
 		"environment": {"kind": "mistral", "region": "eu-west-1", "access": "files"},
 		"connectors": [{"kind": "connector", "connector_name": "github", "run_as": "auto"}],
 		"mcps": {"docs": {"url": "https://mcp.example.com/mcp"}},
-		"skills": [{"kind": "registry_skill", "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301"}]
+		"skills": [{"kind": "registry_skill", "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "version": 2}]
 	}`), &settings))
 
 	agent, err := agents.NewFromSettings(settings)
