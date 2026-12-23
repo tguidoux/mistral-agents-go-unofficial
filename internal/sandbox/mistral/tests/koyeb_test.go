@@ -243,3 +243,21 @@ func TestKoyebProxyBootstrap(t *testing.T) {
 	}
 	assert.True(t, sourced, "commands source the proxy environment")
 }
+
+func TestKoyebCommandOutlastsTheAPITimeout(t *testing.T) {
+	k := newKoyeb(t)
+	s := newSandbox(t, k)
+	// The production client, with an API timeout shorter than the command.
+	s.HTTP = nil
+	s.APITimeout = 100 * time.Millisecond
+	k.mu.Lock()
+	k.exec = func(string) (string, int) {
+		time.Sleep(400 * time.Millisecond)
+		return "done\n", 0
+	}
+	k.mu.Unlock()
+	result, err := s.Execute(context.Background(), sandbox.ExecuteRequest{Command: "slow", TimeoutSeconds: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 0, result.ExitCode)
+	assert.Equal(t, "done\n", result.Stdout)
+}

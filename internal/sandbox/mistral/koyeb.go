@@ -193,6 +193,8 @@ type Sandbox struct {
 	settings Settings
 	// HTTP sends the API and executor requests; nil uses http.DefaultClient.
 	HTTP *http.Client
+	// APITimeout bounds one Koyeb API call; zero is 10 seconds. A command is bounded by its own timeout only.
+	APITimeout time.Duration
 	// Bootstrap configures the Sandbox Proxy; nil uses the Mistral API key.
 	Bootstrap *sandbox.BootstrapClient
 	// Metrics observes creates and executions.
@@ -263,7 +265,15 @@ func (s *Sandbox) client() *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP
 	}
-	return &http.Client{Timeout: apiCallTimeout}
+	// Each call sets its own deadline: a command may run longer than any fixed client timeout.
+	return http.DefaultClient
+}
+
+func (s *Sandbox) apiTimeout() time.Duration {
+	if s.APITimeout > 0 {
+		return s.APITimeout
+	}
+	return apiCallTimeout
 }
 
 func (s *Sandbox) access() (APIAccess, error) {
@@ -676,6 +686,8 @@ func (s *Sandbox) executorHealthy(ctx context.Context, service *koyebService) bo
 	if len(service.sandboxURL) == 0 || service.sandboxURL[0] == "" {
 		return false
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.apiTimeout())
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(service.sandboxURL[0], "/")+"/health", nil)
 	if err != nil {
 		return false
@@ -1208,6 +1220,8 @@ func (s *Sandbox) writeFile(service *koyebService, ctx context.Context, path, co
 	if len(service.sandboxURL) == 0 || service.sandboxURL[0] == "" {
 		return &sandbox.LostError{Message: "Sandbox URL is not available"}
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.apiTimeout())
+	defer cancel()
 	body, _ := json.Marshal(map[string]any{"path": path, "content": content})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(service.sandboxURL[0], "/")+
 		"/write_file", bytes.NewReader(body))
@@ -1274,6 +1288,8 @@ func (s *Sandbox) api(ctx context.Context, access APIAccess, method, path string
 }
 
 func (s *Sandbox) rawAPI(ctx context.Context, access APIAccess, method, path string, body any) ([]byte, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.apiTimeout())
+	defer cancel()
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)

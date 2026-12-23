@@ -241,6 +241,9 @@ type Sandbox struct {
 	def Definition
 	// HTTP sends the API requests; nil uses http.DefaultClient.
 	HTTP *http.Client
+	// APITimeout bounds one API call other than a command; zero is 5 minutes. A command is bounded by its own
+	// timeout plus a margin for the server's reply.
+	APITimeout time.Duration
 	// APIKey returns the credential; nil reads MISTRAL_API_KEY.
 	APIKey func(ctx context.Context) (string, error)
 	// BaseURL is the Mistral API root; "" reads MISTRAL_API_URL, else DefaultAPIURL.
@@ -324,8 +327,23 @@ func (s *Sandbox) client() *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP
 	}
-	return &http.Client{Timeout: 5 * time.Minute}
+	// Each call sets its own deadline: a command may run longer than any fixed client timeout.
+	return http.DefaultClient
 }
+
+func (s *Sandbox) apiTimeout() time.Duration {
+	if s.APITimeout > 0 {
+		return s.APITimeout
+	}
+	return defaultAPITimeout
+}
+
+const (
+	// defaultAPITimeout bounds one API call other than a command.
+	defaultAPITimeout = 5 * time.Minute
+	// commandReplyMargin is how long a command's call waits past the command's timeout for the server's reply.
+	commandReplyMargin = 30 * time.Second
+)
 
 func (s *Sandbox) baseURL() string {
 	if s.BaseURL != "" {
@@ -896,7 +914,10 @@ func (s *Sandbox) exec(ctx context.Context, sandboxID, command, cwd string, env 
 		Error      string `json:"error"`
 		Timeout    bool   `json:"timeout"`
 	}
-	if err := s.api(ctx, http.MethodPost, "/v1/blokhus/sandboxes/"+sandboxID+"/commands", body, &reply); err != nil {
+	// The server ends the command at timeout_ms and replies: the call only adds a margin for that reply.
+	callTimeout := time.Duration(timeout)*time.Second + commandReplyMargin
+	if err := s.apiWithin(ctx, callTimeout, http.MethodPost, "/v1/blokhus/sandboxes/"+sandboxID+"/commands", body,
+		&reply); err != nil {
 		var api *APIError
 		if errors.As(err, &api) && api.Timeout {
 			stderr := strings.TrimRight(reply.Stderr, "\n")
@@ -1060,6 +1081,13 @@ func (e *APIError) Error() string {
 }
 
 func (s *Sandbox) api(ctx context.Context, method, path string, body, out any) error {
+	return s.apiWithin(ctx, s.apiTimeout(), method, path, body, out)
+}
+
+// apiWithin sends one API call bounded by timeout.
+func (s *Sandbox) apiWithin(ctx context.Context, timeout time.Duration, method, path string, body, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	key, err := s.apiKey(ctx)
 	if err != nil {
 		return err

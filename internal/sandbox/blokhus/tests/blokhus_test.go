@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,9 @@ type fakeBlokhus struct {
 	commands []map[string]any
 	killed   []string
 	ttls     []map[string]any
-	server   *httptest.Server
+	// delay holds every command this long before it answers.
+	delay  time.Duration
+	server *httptest.Server
 }
 
 func newBlokhus(t *testing.T) *fakeBlokhus {
@@ -61,7 +64,9 @@ func newBlokhus(t *testing.T) *fakeBlokhus {
 		b.mu.Lock()
 		b.commands = append(b.commands, body)
 		command, _ := body["command"].(string)
+		delay := b.delay
 		b.mu.Unlock()
+		time.Sleep(delay)
 		stdout, code := "", 0
 		switch {
 		case strings.Contains(command, "echo hi"):
@@ -181,4 +186,19 @@ func TestBlokhusStop(t *testing.T) {
 	b.mu.Lock()
 	assert.Len(t, b.killed, 1)
 	b.mu.Unlock()
+}
+
+func TestBlokhusCommandOutlastsTheAPITimeout(t *testing.T) {
+	b := newBlokhus(t)
+	s := newSandbox(t, b)
+	// The production client, with an API timeout shorter than the command.
+	s.HTTP = nil
+	s.APITimeout = 100 * time.Millisecond
+	b.mu.Lock()
+	b.delay = 400 * time.Millisecond
+	b.mu.Unlock()
+	result, err := s.Execute(context.Background(), sandbox.ExecuteRequest{Command: "echo hi", TimeoutSeconds: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 0, result.ExitCode)
+	assert.Equal(t, "hi\n", result.Stdout)
 }
