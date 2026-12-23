@@ -7,9 +7,13 @@ mag_go_library(
         "fixtures.go",
         "inbounds.go",
         "keys.go",
+        "outbound.go",
         "prompts.go",
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/slack",
     visibility = ["//visibility:public"],
-    deps = ["//agents/experimental/channels:go_default_library"],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/experimental/channels:go_default_library",
+    ],
 )

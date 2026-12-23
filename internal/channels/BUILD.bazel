@@ -6,12 +6,15 @@ mag_go_library(
         "handling.go",
         "hub.go",
         "local_inbounds.go",
+        "outbounds.go",
         "sender_scope.go",
+        "webhook.go",
     ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/channels",
     visibility = ["//visibility:public"],
     deps = [
         "//agents:go_default_library",
         "//agents/experimental/channels:go_default_library",
+        "@com_github_jmespath_go_jmespath//:go_default_library",
     ],
 )

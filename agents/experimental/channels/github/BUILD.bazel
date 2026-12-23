@@ -8,10 +8,14 @@ mag_go_library(
         "inbounds.go",
         "keys.go",
         "marker.go",
+        "outbound.go",
         "prompts.go",
     ],
     embedsrcs = glob(["payloads/*.json"]),
     importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/github",
     visibility = ["//visibility:public"],
-    deps = ["//agents/experimental/channels:go_default_library"],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/experimental/channels:go_default_library",
+    ],
 )

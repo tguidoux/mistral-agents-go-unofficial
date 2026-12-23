@@ -2,10 +2,15 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 
 mag_go_test(
     name = "go_default_test",
-    srcs = ["hub_test.go"],
+    srcs = [
+        "hub_test.go",
+        "outbounds_test.go",
+        "webhook_test.go",
+    ],
     deps = [
         "//agents:go_default_library",
         "//agents/experimental/channels:go_default_library",
+        "//agents/experimental/channels/github:go_default_library",
         "//agents/experimental/channels/slack:go_default_library",
         "//agents/testing:go_default_library",
         "//internal/channels:go_default_library",

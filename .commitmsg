@@ -1,17 +1,17 @@
-agents: the channels= option, and internal/channels: handling, sender scope and the testing hub
+channels: Slack and GitHub outbounds, outbound routing and the webhook handler
 
-Agent(channels=...) (agents.WithChannels) with its validation: the inbounds compile
-as the registration sends them (a session's own rule and a duplicate id are refused),
-the outbounds build their worker forms and are then refused as unsupported, and an
-agent that acts as the session's user cannot declare inbounds or interactive outbounds
-(user_identity). A root session starts with the instructions its inbounds need, under
-keys of their own. start_session(channels=...) (agents.WithSessionChannels) holds the
-session's own inbounds.
+The Outbound implementations: slack.Thread posts the model's messages to a thread and
+a card with Allow and Deny buttons for each approval, which a click answers (the class
+is interactive, and only AllowedUsers' clicks count); github.Comments posts the model's
+messages as comments ending with the agent's mark. Both post over net/http through a
+fakeable API client (SlackAPI, GitHubAPI), with the HTTP clients checked against
+httptest.
 
-internal/channels: RunInboundHandler (the captured session, the handler contract, the
-JSON state), RunHandler with the served agent's retries, Admit and Apply to an
-in-process session, the sender scope behind ctx.session.channels (inbounds and
-outbounds), the per-session set of a session's own inbounds with its dedup ledger, and
-the testing hub that routes fixture events to an in-process agent's sessions.
+internal/channels: OutboundSet routes a session's events to its outbounds (messages,
+progress, deltas, approval cards and their resolution, every event), answers a click
+through the outbound whose card it is, and WebhookHandler receives a provider's webhook
+for agents serve, decodes the body as Triggers does and feeds it to the hub. The Python
+SDK verifies no signature (Triggers does); the handler takes an optional verifier per
+provider, with Slack's and GitHub's HMAC signatures ported.
 
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
