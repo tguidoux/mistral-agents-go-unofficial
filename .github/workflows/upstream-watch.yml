@@ -1,6 +1,7 @@
 name: Upstream watch
 
-# Opens an issue when PyPI publishes a mistralai-agents version this module has not mirrored yet.
+# Opens an issue when PyPI publishes a mistralai-agents version newer (PEP 440 order, pre-releases included)
+# than the one this module mirrors. Post and dev releases have no Go tag and are ignored.
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -8,23 +9,28 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   watch:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Compare with PyPI
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          latest=$(go run ./tools/release/cmd pypi-latest)
+          newer=$(go run ./tools/release/cmd pypi-newer)
+          [ -z "$newer" ] && exit 0
           current=$(go run ./tools/release/cmd current)
-          [ "$latest" = "$current" ] && exit 0
-          title="Port mistralai-agents $latest"
+          title="Port mistralai-agents $newer"
           gh issue list --state open --search "$title in:title" --json number --jq length | grep -q '^0$' || exit 0
-          gh issue create --title "$title" --body "PyPI published mistralai-agents $latest (mirrored: $current). Changelog: https://pypi.org/project/mistralai-agents/$latest/"
+          gh issue create --title "$title" --body "PyPI published mistralai-agents $newer (mirrored: $current). Changelog: https://pypi.org/project/mistralai-agents/$newer/"
