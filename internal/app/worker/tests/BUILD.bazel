@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "channels_test.go",
+        "customer_metadata_test.go",
         "inbound_ledger_test.go",
         "listen_mailbox_test.go",
         "revival_test.go",
@@ -22,6 +23,7 @@ mag_go_test(
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
         "@io_temporal_go_sdk//converter:go_default_library",
+        "@io_temporal_go_sdk//temporal:go_default_library",
         "@io_temporal_go_sdk//testsuite:go_default_library",
         "@io_temporal_go_sdk//workflow:go_default_library",
     ],

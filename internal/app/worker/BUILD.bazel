@@ -8,6 +8,7 @@ mag_go_library(
         "channels.go",
         "content_encryption.go",
         "controlplane.go",
+        "customer_metadata.go",
         "doc.go",
         "inbound_handlers.go",
         "inbound_ledger.go",
