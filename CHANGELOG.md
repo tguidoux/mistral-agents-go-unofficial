@@ -60,6 +60,11 @@ the same fake Mistral server and compares every request, event, record and error
   session events of the turn's span. Tool call ids in the history are the harness's own.
 - The history and events of a `run_typescript` program show the calls it made, not the `run_typescript` call;
   the model reads the value `main()` returned. A call refused or skipped is recorded with its finished result.
+- `search_tool_functions` answers as the Python harness: BM25-ranked candidates with scores, a YAML front matter,
+  TypeScript declarations in details mode, `all_connector_capabilities`, the connector filter and guidance, and
+  jsonschema-style `InvalidToolCall` errors. A search is shown as an info notice ("Searched for relevant tools")
+  instead of tool call entries, and is not listed in `tool_calls`. All the calls of a reply are opened first, so the
+  model reads them as one assistant message.
 - `permission_mode="ask"` and permission policies no longer ask before `run_typescript` or
   `search_tool_functions` themselves: only the calls a program makes are decided, as in Python.
 - An invalid structured output is reported at once, with its raw text, and is not retried. A completed turn

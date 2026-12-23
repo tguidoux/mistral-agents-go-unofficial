@@ -378,6 +378,7 @@ The Python harness (`mistralai-vibe-harness` 0.1.35) is closed; these rows name 
 | harness `agent_tools.messaging_guidance`, `agents.*` results | `internal/harness/subagents.go`, `prompts.go` |
 | `run_typescript` replayable sandbox (pause and replay, durable time and randomness, budgets, `tools.self.sleep`, `step()`) | `internal/harness/program_runtime.go`, `program_scheduler.go`, `program_calls.go`, `program_engine.go`: the harness's own runtime JS on goja, checked against 35 oracle programs (`internal/harness/tests/testdata/programs`) |
 | the program projection (a program's calls shown as tool entries, `main()`'s value read by the model) | `program_calls.go` `programCallRecord`, `recordRefused`; `programCallKind` entries |
+| `search_tool_functions` (harness core discovery) | `internal/harness/search.go`: the same answers byte for byte; a search is a `Notice` (level info, "Searched for relevant tools"), not ToolCall/ToolResult entries |
 | `capabilities.plugins.mcp`, `hosts/mcp_http.py` | `internal/sources/mcp.go` (official MCP Go SDK) |
 | `capabilities.plugins.mistral_connectors`, `sdk/assembly/connectors.py` | `internal/sources/connectors.go`, `signin.go` |
 | `capabilities/skills.py`, `sdk/assembly/{sandbox_skills,skill_files,registry_skills,workspace_skills}.py` | `internal/sources/skills.go` |
