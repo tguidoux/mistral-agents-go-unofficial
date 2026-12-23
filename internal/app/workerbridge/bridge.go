@@ -13,6 +13,7 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
+	"github.com/tguidoux/mistralai-agents-go/internal/channels/workerchannels"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 )
 
@@ -47,7 +48,33 @@ func (b *bridge) RunWorker(ctx context.Context, agent *agents.Agent) error {
 	if err != nil {
 		return err
 	}
-	return worker.Run(ctx, worker.Options{Agent: agent, APIKey: settings.APIKey, AgentsAPIURL: settings.DeployControlPlaneURL})
+	options := worker.Options{Agent: agent, APIKey: settings.APIKey, AgentsAPIURL: settings.DeployControlPlaneURL}
+	if err := WithChannels(&options, agent, agent.Name()); err != nil {
+		return err
+	}
+	return worker.Run(ctx, options)
+}
+
+// WithChannels plugs the agent's inbounds and outbounds into the worker (Python register_inbounds when the
+// Workflow is built): the handlers run as the agent registered as agentName declares its inbounds.
+func WithChannels(options *worker.Options, agent *agents.Agent, agentName string) error {
+	if agent.Channels() != nil {
+		key, err := worker.WorkerContentKey(nil)
+		if err != nil {
+			return err
+		}
+		if key != nil {
+			// An outbound posts the Session's content, and the Session's channels are stored in clear.
+			return worker.ErrEncryptedChannels
+		}
+	}
+	inbounds, err := workerchannels.NewInbounds(agent, agentName)
+	if err != nil {
+		return err
+	}
+	options.InboundRouter = inbounds
+	options.OutboundSink = workerchannels.NewOutbounds(agent)
+	return nil
 }
 
 func (b *bridge) RunSharedWorker(ctx context.Context) error {
@@ -80,8 +107,12 @@ func (b *bridge) Serve(ctx context.Context, agent *agents.Agent, options workerr
 	if onReady != nil {
 		onReady(ready)
 	}
-	return worker.Run(ctx, worker.Options{Agent: agent, DeploymentName: registration.DeploymentName,
-		WorkflowName: registration.WorkflowName, APIKey: settings.APIKey, AgentsAPIURL: settings.DeployControlPlaneURL})
+	workerOptions := worker.Options{Agent: agent, DeploymentName: registration.DeploymentName,
+		WorkflowName: registration.WorkflowName, APIKey: settings.APIKey, AgentsAPIURL: settings.DeployControlPlaneURL}
+	if err := WithChannels(&workerOptions, agent, registration.AgentName); err != nil {
+		return err
+	}
+	return worker.Run(ctx, workerOptions)
 }
 
 // register binds the agent in its workspace (Python serve's registration).

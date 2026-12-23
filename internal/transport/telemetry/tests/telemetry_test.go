@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
+	"google.golang.org/grpc"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/transport/telemetry"
@@ -143,17 +146,36 @@ func TestTrackerIsSilentWhenTelemetryIsDisabled(t *testing.T) {
 	assert.Empty(t, lines)
 }
 
-func TestTrackerFromEnvKeepsLogLinesForTheGrpcProtocol(t *testing.T) {
-	// Python's default protocol is gRPC, which ships no exporter in this SDK: the events stay log lines.
-	tracker := telemetry.NewTrackerFromEnv(func(string) string { return "" })
-	assert.Nil(t, tracker.Exporter, "no endpoint: log lines")
-	tracker = telemetry.NewTrackerFromEnv(func(name string) string {
-		if name == telemetry.OTLPExporterEndpointEnv {
-			return "https://telemetry.example.com"
+func TestTrackerFromEnvSelectsTheExporterAsPythonDoes(t *testing.T) {
+	env := func(protocol string) func(string) string {
+		return func(name string) string {
+			switch name {
+			case telemetry.OTLPExporterEndpointEnv:
+				return "localhost:4317"
+			case telemetry.OTLPExporterProtocolEnv:
+				return protocol
+			}
+			return ""
 		}
-		return "grpc"
-	})
-	assert.Nil(t, tracker.Exporter, "grpc: no exporter in this build")
+	}
+	assert.Nil(t, telemetry.NewTrackerFromEnv(func(string) string { return "" }).Exporter, "no endpoint: log lines")
+	for _, protocol := range []string{"", "grpc", "GRPC", "http"} {
+		tracker := telemetry.NewTrackerFromEnv(env(protocol))
+		require.NotNil(t, tracker.Exporter, protocol)
+		require.NoError(t, tracker.Exporter.Close())
+	}
+	// Python raises ValueError("Invalid OTLP protocol: bogus"); the tracker keeps log lines.
+	assert.Nil(t, telemetry.NewTrackerFromEnv(env("bogus")).Exporter)
+	_, err := telemetry.NewOTLPLogExporter("Bogus", "localhost:4317", 0)
+	require.EqualError(t, err, "Invalid OTLP protocol: bogus")
+}
+
+func TestGRPCEndpointIsInsecureOnlyOnLoopback(t *testing.T) {
+	for endpoint, loopback := range map[string]bool{"localhost:4317": true, "127.0.0.1:4317": true,
+		"http://[::1]:4317": true, "LOCALHOST.:4317": true, "collector:4317": false,
+		"https://otel.example.com:4317": false, "10.0.0.1:4317": false} {
+		assert.Equal(t, loopback, telemetry.GRPCEndpointIsLoopback(endpoint), endpoint)
+	}
 }
 
 func TestPosterPostsTheWirePayloadAndLogsARefusedStatusOnce(t *testing.T) {
@@ -287,4 +309,47 @@ func TestServerURLReadsTheSettingThenTheMistralRoot(t *testing.T) {
 		}
 		return ""
 	}))
+}
+
+// logsCollector is an OTLP gRPC logs collector that keeps what it receives.
+type logsCollector struct {
+	collogspb.UnimplementedLogsServiceServer
+	mu       sync.Mutex
+	requests []*collogspb.ExportLogsServiceRequest
+}
+
+func (c *logsCollector) Export(_ context.Context, request *collogspb.ExportLogsServiceRequest) (*collogspb.ExportLogsServiceResponse, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.requests = append(c.requests, request)
+	return &collogspb.ExportLogsServiceResponse{}, nil
+}
+
+func TestGRPCExporterSendsDatalakeEventsToACollector(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := grpc.NewServer()
+	collector := &logsCollector{}
+	collogspb.RegisterLogsServiceServer(server, collector)
+	go func() { _ = server.Serve(listener) }()
+	defer server.Stop()
+	exporter, err := telemetry.NewOTLPLogExporter("grpc", listener.Addr().String(), 0)
+	require.NoError(t, err)
+	event := telemetry.SessionStarted("s1", "bot")
+	event.CustomerID = "c1"
+	require.NoError(t, exporter.Emit(event))
+	require.NoError(t, exporter.Flush(context.Background()))
+	require.NoError(t, exporter.Close())
+	collector.mu.Lock()
+	defer collector.mu.Unlock()
+	require.NotEmpty(t, collector.requests, "a loopback collector is reached over an insecure connection")
+	record := collector.requests[0].ResourceLogs[0].ScopeLogs[0]
+	assert.Equal(t, "mistralai.vibe_agents.telemetry.otel", record.Scope.Name)
+	assert.Equal(t, event.Name, record.LogRecords[0].Body.GetStringValue())
+	attributes := map[string]string{}
+	for _, kv := range record.LogRecords[0].Attributes {
+		attributes[kv.Key] = kv.Value.GetStringValue()
+	}
+	assert.Equal(t, "c1", attributes["customer_id"])
+	assert.Equal(t, event.Name, attributes["event.name"])
 }

@@ -8,5 +8,7 @@ mag_go_test(
         "//internal/transport/telemetry:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
+        "@io_opentelemetry_go_proto_otlp//collector/logs/v1:go_default_library",
+        "@org_golang_google_grpc//:go_default_library",
     ],
 )

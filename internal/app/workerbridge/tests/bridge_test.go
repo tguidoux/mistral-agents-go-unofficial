@@ -10,7 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/slack"
 	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/workerbridge"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
 )
@@ -100,4 +103,30 @@ func TestServeWithoutSendConfigRegistersOnlyTheName(t *testing.T) {
 
 	assert.NotContains(t, body, "harness_config")
 	assert.Equal(t, "hello", body["agent_name"])
+}
+
+func TestWorkerOptionsCarryTheAgentsInbounds(t *testing.T) {
+	declared, err := channels.New([]channels.Inbound{slack.NewMentions(channels.Webhook{ID: "w"}, nil, "")}, nil)
+	require.NoError(t, err)
+	agent, err := agents.New("mistral-medium-latest", agents.WithName("bot"), agents.WithChannels(declared))
+	require.NoError(t, err)
+	var options worker.Options
+	require.NoError(t, workerbridge.WithChannels(&options, agent, "bot"))
+	require.NotNil(t, options.InboundRouter)
+	assert.True(t, options.InboundRouter.HoldsInbound("slack.mentions"))
+	assert.False(t, options.InboundRouter.HoldsInbound("other"))
+	assert.NotNil(t, options.OutboundSink)
+}
+
+func TestWorkerRefusesChannelsWithTheEncryptionKey(t *testing.T) {
+	t.Setenv(worker.EncryptionKeyEnv, "000102030405060708090a0b0c0d0e0f")
+	declared, err := channels.New([]channels.Inbound{slack.NewMentions(channels.Webhook{ID: "w"}, nil, "")}, nil)
+	require.NoError(t, err)
+	agent, err := agents.New("mistral-medium-latest", agents.WithName("bot"), agents.WithChannels(declared))
+	require.NoError(t, err)
+	var options worker.Options
+	require.ErrorIs(t, workerbridge.WithChannels(&options, agent, "bot"), worker.ErrEncryptedChannels)
+	plain, err := agents.New("mistral-medium-latest", agents.WithName("bot"))
+	require.NoError(t, err)
+	require.NoError(t, workerbridge.WithChannels(&options, plain, "bot"), "an agent without channels runs encrypted")
 }

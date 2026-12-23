@@ -1,0 +1,20 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_test")
+
+mag_go_test(
+    name = "go_default_test",
+    srcs = ["workerchannels_test.go"],
+    deps = [
+        "//agents:go_default_library",
+        "//agents/experimental/channels:go_default_library",
+        "//agents/experimental/channels/github:go_default_library",
+        "//agents/experimental/channels/slack:go_default_library",
+        "//agents/testing:go_default_library",
+        "//internal/app/worker:go_default_library",
+        "//internal/channels/workerchannels:go_default_library",
+        "//internal/sessionworkflow:go_default_library",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+        "@io_temporal_go_sdk//testsuite:go_default_library",
+        "@io_temporal_go_sdk//workflow:go_default_library",
+    ],
+)

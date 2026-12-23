@@ -5,7 +5,10 @@ mag_go_test(
     srcs = ["bridge_test.go"],
     deps = [
         "//agents:go_default_library",
+        "//agents/experimental/channels:go_default_library",
+        "//agents/experimental/channels/slack:go_default_library",
         "//internal/app:go_default_library",
+        "//internal/app/worker:go_default_library",
         "//internal/app/workerbridge:go_default_library",
         "//internal/app/workerrunner:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
