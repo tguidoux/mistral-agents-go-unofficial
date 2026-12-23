@@ -220,10 +220,16 @@ func (rt *Runtime) newSession(cfg *AgentConfig, parent *session, path, name stri
 // startTurn starts a turn and its loop; the caller holds the lock.
 func (rt *Runtime) startTurn(s *session, message Content, contextInput []Content, kind string, output *OutputType,
 	key string) *turn {
+	return rt.startTurnID(s, rt.idFunc(), message, contextInput, kind, output, key)
+}
+
+// startTurnID is startTurn under a caller-chosen id.
+func (rt *Runtime) startTurnID(s *session, id string, message Content, contextInput []Content, kind string,
+	output *OutputType, key string) *turn {
 	if output == nil {
 		output = s.cfg.OutputType
 	}
-	t := &turn{s: s, id: rt.idFunc(), status: TurnRunning, inputKind: kind, outputType: output, idempotencyKey: key,
+	t := &turn{s: s, id: id, status: TurnRunning, inputKind: kind, outputType: output, idempotencyKey: key,
 		startedAt: rt.now(), done: make(chan struct{})}
 	t.startSeq = s.seq
 	if key != "" {
@@ -261,6 +267,34 @@ func (rt *Runtime) StartTurn(sessionID string, cfg *AgentConfig, message Content
 			Message: fmt.Sprintf("Session %s is running turn %s", s.id, s.activeTurn.id)}
 	}
 	t := rt.startTurn(s, message, nil, "user", output, key)
+	rt.save(s)
+	return t.id, nil
+}
+
+// StartTurnNamed starts a turn under the caller's id, for a host that names the Turn before it runs (the worker's
+// Workflow names it after the command that started it). It refuses a running turn as StartTurn does.
+func (rt *Runtime) StartTurnNamed(sessionID string, cfg *AgentConfig, turnID string, message Content, key string,
+	output *OutputType) (string, error) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	s, err := rt.command(sessionID, cfg, "start_turn")
+	if err != nil {
+		return "", err
+	}
+	if key != "" {
+		if id, ok := s.idempotency[key]; ok {
+			return id, nil
+		}
+	}
+	if s.activeTurn != nil {
+		return "", &Error{Code: ErrBusy, SessionID: s.id, ActiveTurnID: s.activeTurn.id,
+			Message: fmt.Sprintf("Session %s is running turn %s", s.id, s.activeTurn.id)}
+	}
+	if s.turnByID(turnID) != nil {
+		return "", &Error{Code: ErrInvalidArgument, SessionID: s.id, TurnID: turnID,
+			Message: fmt.Sprintf("Session %s already has a turn %s", s.id, turnID)}
+	}
+	t := rt.startTurnID(s, turnID, message, nil, "user", output, key)
 	rt.save(s)
 	return t.id, nil
 }

@@ -1,0 +1,317 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"go.temporal.io/sdk/temporal"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+)
+
+// This file mirrors Python mistralai.vibe_agents.sdk.app.worker.activities: what runs outside the Workflow thread.
+// The Go harness runs a whole Turn in one call, so one activity drives a Turn to its end and heartbeats its
+// progress; the other activities deliver commands to the running Turn, publish events and call the control plane.
+
+// activities are registered on the worker. They hold the Options' seams, never a Session's state.
+type activities struct {
+	options Options
+	// driver is the TurnDriver, resolved once.
+	driver TurnDriver
+}
+
+// newActivities binds the activities to the worker's options.
+func newActivities(options Options) *activities {
+	driver := options.TurnDriver
+	if driver == nil {
+		driver = NewHarnessTurnDriver()
+	}
+	return &activities{options: options, driver: driver}
+}
+
+// openSessionInput opens a Session.
+type openSessionInput struct {
+	Params sessionworkflow.SessionWorkflowStartInput
+	// State is the saved state a continued run restores, or nil.
+	State json.RawMessage
+	// IdleSinceUnixMs is when the Session last became idle, carried across Continue-As-New; 0 for now.
+	IdleSinceUnixMs int64
+}
+
+// openSessionResult is what open_session reports.
+type openSessionResult struct {
+	SessionID string
+	// Limits are the limits this run enforces, in the Workflow's units.
+	Limits sessionLimits
+	// IdleSinceUnixMs is when the Session became idle.
+	IdleSinceUnixMs int64
+	// LifetimeLimitMs is the lifetime limit, so a continued run keeps its first run's deadline.
+	LifetimeLimitMs int64
+}
+
+// OpenSession opens the Session (Python WorkflowSessionBinding.open): it compiles the agent, restores a carried
+// state and reports the run's limits.
+func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (openSessionResult, error) {
+	config, err := a.compile(ctx, in.Params)
+	if err != nil {
+		return openSessionResult{}, nonRetryable(err)
+	}
+	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State,
+		CallbackTimeout: time.Duration(a.options.CallbackTimeoutSeconds * float64(time.Second))}
+	result, err := a.driver.Open(ctx, open)
+	if err != nil {
+		return openSessionResult{}, err
+	}
+	limits := sessionLimits{LifetimeLimitMs: int64(a.options.lifetimeLimit() / time.Millisecond),
+		IdleLimitMs: int64(a.options.idleLimit() / time.Millisecond), GraceSeconds: a.options.limitGrace().Seconds(),
+		SandboxReleaseAfterIdleMs: int64(time.Duration(a.options.SandboxReleaseAfterIdleSeconds*float64(time.Second)) / time.Millisecond),
+		MaxHistoryUpdates:         a.options.maxHistoryUpdates()}
+	limits.LifetimeDeadlineUnixMs = time.Now().UnixMilli() + limits.LifetimeLimitMs
+	idleSince := in.IdleSinceUnixMs
+	if idleSince == 0 {
+		idleSince = time.Now().UnixMilli()
+	}
+	if a.options.Telemetry != nil {
+		a.options.Telemetry.SessionOpened(ctx, SessionTelemetry{SessionID: in.Params.SessionID,
+			ApplicationID: in.Params.ApplicationID, AgentID: in.Params.AgentID, AgentName: in.Params.AgentName,
+			CorrelationID: deref(in.Params.CorrelationID), Principal: in.Params.Principal})
+	}
+	return openSessionResult{SessionID: result.SessionID, Limits: limits, IdleSinceUnixMs: idleSince,
+		LifetimeLimitMs: limits.LifetimeLimitMs}, nil
+}
+
+// compile compiles the agent the Session runs: the worker's own, or the one a shared worker's start input names
+// through the CompileSharedAgent seam.
+func (a *activities) compile(ctx context.Context, params sessionworkflow.SessionWorkflowStartInput) (*harness.AgentConfig, error) {
+	if a.options.Agent != nil {
+		return CompileAgent(a.options.Agent)
+	}
+	if a.options.CompileSharedAgent == nil {
+		return nil, &OptionsError{Message: "A shared worker needs CompileSharedAgent to build the agent its start input names"}
+	}
+	if params.SharedWorkerAgent == nil {
+		return nil, &OptionsError{Message: "The start input names no agent settings for the shared worker to run"}
+	}
+	return a.options.CompileSharedAgent(ctx, params.SharedWorkerAgent)
+}
+
+// StartTurn starts one Turn and returns its id (Python the Runtime's turn driver): the Turn runs on in the
+// driver, and the Workflow polls it with PollTurn.
+func (a *activities) StartTurn(ctx context.Context, request RunTurnRequest) (string, error) {
+	turnID, err := a.driver.StartTurn(ctx, request)
+	if err != nil {
+		return "", err
+	}
+	if a.options.Telemetry != nil {
+		a.options.Telemetry.TurnStarted(ctx, TurnTelemetry{SessionID: request.SessionID, TurnID: turnID})
+	}
+	return turnID, nil
+}
+
+// pollTurnInput is one reading of a running Turn.
+type pollTurnInput struct {
+	SessionID string
+	TurnID    string
+	// After is the position of the last event the Workflow read.
+	After int64
+	// WaitMilliseconds is how long the poll waits for the Turn to change when it still runs; 0 reads at once.
+	WaitMilliseconds int
+}
+
+// PollTurn reports a Turn's state and the Session events since After (Python the Runtime's turn driver).
+func (a *activities) PollTurn(ctx context.Context, in pollTurnInput) (TurnPoll, error) {
+	return a.driver.PollTurn(ctx, in.SessionID, in.TurnID, in.After, time.Duration(in.WaitMilliseconds)*time.Millisecond)
+}
+
+// deliverCommandInput hands one command to the running Session.
+type deliverCommandInput struct {
+	SessionID string
+	// TurnID is the Turn a steer or interrupt names.
+	TurnID  string
+	Command TurnCommand
+}
+
+// DeliverCommand delivers a command to the running Turn (Python the Runtime's command delivery).
+func (a *activities) DeliverCommand(ctx context.Context, in deliverCommandInput) (any, error) {
+	switch in.Command.Kind {
+	case "steer":
+		ok, _, err := a.driver.Steer(ctx, in.SessionID, in.TurnID, in.Command.Steer, in.Command.SteerContext)
+		if err != nil {
+			return nil, err
+		}
+		return ok, nil
+	case "interrupt":
+		_, _, err := a.driver.Interrupt(ctx, in.SessionID, in.TurnID)
+		return err == nil, err
+	case "answer":
+		outcome, err := a.driver.Answer(ctx, in.SessionID, in.Command.CallbackID, in.Command.Answer)
+		return outcome, err
+	case "instructions":
+		var err error
+		if in.Command.Upsert {
+			err = a.driver.UpsertInstructions(ctx, in.SessionID, in.Command.Key, in.Command.Content, in.Command.IdempotencyKey)
+		} else {
+			err = a.driver.DeleteInstructions(ctx, in.SessionID, in.Command.Key, in.Command.IdempotencyKey)
+		}
+		return err == nil, err
+	case "inbound_event":
+		return a.handleInbound(ctx, in)
+	}
+	return nil, fmt.Errorf("%w: unknown command %q", ErrWorker, in.Command.Kind)
+}
+
+// handleInbound runs an inbound's handler: the event becomes the prompt the agent's inbound turns it into.
+func (a *activities) handleInbound(ctx context.Context, in deliverCommandInput) (handleInboundResult, error) {
+	event := in.Command.InboundEvent
+	// The agent's inbounds are declared on the agent; a handler the worker does not hold drops the event.
+	handler := a.inboundHandler(event.InboundID)
+	if handler == nil {
+		return handleInboundResult{}, nil
+	}
+	prompt, err := handler(ctx, event)
+	if err != nil {
+		return handleInboundResult{Failed: true}, nil
+	}
+	return handleInboundResult{Prompt: prompt}, nil
+}
+
+// inboundHandler returns the handler of an inbound the agent declares, or nil when the worker holds none.
+func (a *activities) inboundHandler(id string) func(context.Context, sessionworkflow.InboundEventDelivery) ([]harness.Content, error) {
+	if a.options.InboundHandler == nil {
+		return nil
+	}
+	return a.options.InboundHandler(id)
+}
+
+// PublishEvents publishes one batch of a Session's events (Python emit_workflow_task_lifecycle).
+func (a *activities) PublishEvents(ctx context.Context, request PublishEventsRequest) error {
+	if a.options.EventPublisher == nil {
+		return nil
+	}
+	return a.options.EventPublisher.PublishEvents(ctx, request)
+}
+
+// controlPlaneInput is one control-plane call. The request travels as JSON: Temporal's converter would otherwise
+// lose its type, and each procedure decodes its own.
+type controlPlaneInput struct {
+	Procedure string
+	Request   json.RawMessage
+}
+
+// ControlPlane calls one procedure of the Session control plane on the Workflow's behalf.
+func (a *activities) ControlPlane(ctx context.Context, in controlPlaneInput) (any, error) {
+	plane := a.controlPlane()
+	if plane == nil {
+		return nil, &ControlPlaneError{Code: "no_control_plane", Message: "The worker has no Session control plane"}
+	}
+	var result any
+	var err error
+	switch in.Procedure {
+	case sessionworkflow.PutSessionInboundsProcedure:
+		var request sessionworkflow.PutSessionInboundsRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.PutSessionInbounds(ctx, request)
+		}
+	case sessionworkflow.PutSessionOutboundsProcedure:
+		var request sessionworkflow.PutSessionOutboundsRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.PutSessionOutbounds(ctx, request)
+		}
+	case sessionworkflow.PutCallbackRouteProcedure:
+		var request sessionworkflow.PutCallbackRouteRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.PutCallbackRoute(ctx, request)
+		}
+	case sessionworkflow.CloseCallbackRouteProcedure:
+		var request sessionworkflow.CloseCallbackRouteRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.CloseCallbackRoute(ctx, request)
+		}
+	case sessionworkflow.VerifyChildSessionProcedure:
+		var request sessionworkflow.VerifyChildSessionRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.VerifyChildSession(ctx, request)
+		}
+	case sessionworkflow.ReadSessionHistoryProcedure:
+		var request sessionworkflow.ReadSessionHistoryRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.ReadSessionHistory(ctx, request)
+		}
+	case sessionworkflow.WakeSessionEventsProcedure:
+		var request sessionworkflow.WakeSessionEventsRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			err = plane.WakeSessionEvents(ctx, request)
+		}
+	case sessionworkflow.WakeSessionEventsAtRunEndProcedure:
+		var request sessionworkflow.WakeSessionEventsAtRunEndRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			err = plane.WakeSessionEventsAtRunEnd(ctx, request)
+		}
+	case sessionworkflow.ReadUserOrgTierProcedure:
+		var request sessionworkflow.ReadUserOrgTierRequest
+		err = json.Unmarshal(in.Request, &request)
+		if err == nil {
+			result, err = plane.ReadUserOrgTier(ctx, request)
+		}
+	default:
+		return nil, nonRetryable(fmt.Errorf("%w: unknown control-plane procedure %q", ErrWorker, in.Procedure))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// controlPlane returns the control plane, building the HTTP one on first use.
+func (a *activities) controlPlane() ControlPlane {
+	if a.options.ControlPlane != nil {
+		return a.options.ControlPlane
+	}
+	if a.options.AgentsAPIURL == "" {
+		return nil
+	}
+	plane, err := NewHTTPControlPlane(a.options.AgentsAPIURL+"/session-control-plane", a.options.APIKey, nil)
+	if err != nil {
+		return nil
+	}
+	return plane
+}
+
+// closeSessionInput closes a Session.
+type closeSessionInput struct {
+	SessionID string
+	// Keep says the Session's state is carried to a new run, so the driver saves it.
+	Keep bool
+}
+
+// CloseSession closes the Session and releases its resources (Python _close_workflow_binding).
+func (a *activities) CloseSession(ctx context.Context, in closeSessionInput) (json.RawMessage, error) {
+	var state json.RawMessage
+	if in.Keep {
+		saved, err := a.driver.State(ctx, in.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		state = saved
+	}
+	if err := a.driver.Close(ctx, in.SessionID); err != nil {
+		return nil, err
+	}
+	return state, nil
+}
+
+// nonRetryable marks an error no retry can fix.
+func nonRetryable(err error) error {
+	return temporal.NewApplicationError(err.Error(), "agents_sdk_non_retryable")
+}

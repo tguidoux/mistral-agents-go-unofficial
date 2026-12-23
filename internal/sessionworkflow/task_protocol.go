@@ -347,3 +347,61 @@ type WorkflowFailedPayload struct {
 	Status string  `json:"status"`
 	Error  *string `json:"error,omitempty"`
 }
+
+// NewMessageHistoryEntry builds a message entry with its id, generation status and annotations.
+func NewMessageHistoryEntry(id string, annotations map[string]any, payload MessageHistoryEntryPayload) *MessageHistoryEntry {
+	return &MessageHistoryEntry{entryBase: entryBase{ID: id, GenerationStatus: GenerationComplete, Annotations: annotations},
+		Payload: payload}
+}
+
+// NewStateHistoryEntry builds a state entry with its id, generation status and annotations.
+func NewStateHistoryEntry(id string, annotations map[string]any, payload StateHistoryEntryPayload) *StateHistoryEntry {
+	return &StateHistoryEntry{entryBase: entryBase{ID: id, GenerationStatus: GenerationComplete, Annotations: annotations},
+		Payload: payload}
+}
+
+// NewTaskCallHistoryEntry builds a tool call entry.
+func NewTaskCallHistoryEntry(annotations map[string]any, payload TaskCallHistoryEntryPayload) *TaskCallHistoryEntry {
+	return &TaskCallHistoryEntry{entryBase: entryBase{GenerationStatus: GenerationComplete, Annotations: annotations},
+		Payload: payload}
+}
+
+// NewTaskResultHistoryEntry builds a tool result entry.
+func NewTaskResultHistoryEntry(annotations map[string]any, payload TaskResultHistoryEntryPayload) *TaskResultHistoryEntry {
+	return &TaskResultHistoryEntry{entryBase: entryBase{GenerationStatus: GenerationComplete, Annotations: annotations},
+		Payload: payload}
+}
+
+// EntryAnnotations returns an entry's annotations, or nil.
+func EntryAnnotations(entry HistoryEntry) map[string]any {
+	switch e := entry.(type) {
+	case *MessageHistoryEntry:
+		return e.Annotations
+	case *StateHistoryEntry:
+		return e.Annotations
+	case *TaskCallHistoryEntry:
+		return e.Annotations
+	case *TaskResultHistoryEntry:
+		return e.Annotations
+	case *OpenHistoryEntry:
+		return e.Annotations
+	}
+	return nil
+}
+
+// EntryID returns an entry's id, or "".
+func EntryID(entry HistoryEntry) string {
+	switch e := entry.(type) {
+	case *MessageHistoryEntry:
+		return e.ID
+	case *StateHistoryEntry:
+		return e.ID
+	case *TaskCallHistoryEntry:
+		return e.ID
+	case *TaskResultHistoryEntry:
+		return e.ID
+	case *OpenHistoryEntry:
+		return e.ID
+	}
+	return ""
+}

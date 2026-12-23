@@ -57,6 +57,14 @@ type MessageUpdateInput interface {
 	EntryID() string
 	// CommandIDFor is the id of the command the Update names.
 	CommandIDFor(sessionID string) string
+	// MessageBlocks returns the Update's message blocks, or nil for context only.
+	MessageBlocks() []map[string]any
+	// ContextMessageBlocks returns the Update's context messages.
+	ContextMessageBlocks() []map[string]any
+	// SourceName returns the surface that sent the Update.
+	SourceName() string
+	// TurnOutputType returns the format of the Turn the message starts, or nil.
+	TurnOutputType() map[string]any
 }
 
 func (*SendMessageInput) messageUpdate() {}
@@ -570,3 +578,23 @@ func isAlphanumeric(value string) bool {
 	}
 	return true
 }
+
+// MessageBlocks returns the Update's message blocks, or nil for context only.
+func (in *SendMessageInput) MessageBlocks() []map[string]any { return in.Message }
+func (in *StartTurnInput) MessageBlocks() []map[string]any   { return in.Message }
+func (in *SteerTurnInput) MessageBlocks() []map[string]any   { return in.Message }
+
+// ContextMessageBlocks returns the Update's context messages.
+func (in *SendMessageInput) ContextMessageBlocks() []map[string]any { return in.ContextMessages }
+func (in *StartTurnInput) ContextMessageBlocks() []map[string]any   { return in.ContextMessages }
+func (in *SteerTurnInput) ContextMessageBlocks() []map[string]any   { return in.ContextMessages }
+
+// SourceName returns the surface that sent the Update.
+func (in *SendMessageInput) SourceName() string { return in.Source }
+func (in *StartTurnInput) SourceName() string   { return in.Source }
+func (in *SteerTurnInput) SourceName() string   { return in.Source }
+
+// TurnOutputType returns the format of the Turn the message starts, or nil.
+func (in *SendMessageInput) TurnOutputType() map[string]any { return in.OutputType }
+func (in *StartTurnInput) TurnOutputType() map[string]any   { return in.OutputType }
+func (in *SteerTurnInput) TurnOutputType() map[string]any   { return nil }

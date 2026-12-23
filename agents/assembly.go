@@ -650,3 +650,9 @@ func unexpectedHookResult(hook *Hook, point HookPoint, result HookResult) error 
 	return sdkErrorf("Hook %s.%s returned %s, but %s accepts None, its own result type, or %s", hook.label(), point,
 		returned, point, decisions)
 }
+
+// CompileHarness is the agent's harness configuration, for a host that runs the agent outside the local runtime
+// (the worker's activities). It is the additive seam internal/app/worker compiles an agent with.
+func (a *Agent) CompileHarness() (*harness.AgentConfig, error) {
+	return a.assemble()
+}
