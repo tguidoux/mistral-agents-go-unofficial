@@ -1,0 +1,1 @@
+[{"tool_calls": [{"name": "search_tool_functions", "arguments": {"query": "weather"}}, {"name": "get_weather", "arguments": {"city": "Paris"}}, {"name": "get_weather", "arguments": {"city": "Rome"}}, {"name": "search_tool_functions", "arguments": {"mode": "details"}}]}, {"text": "Sunny."}]

@@ -200,7 +200,7 @@ func (s *session) entryIndex(id string) int {
 func (s *session) visibleEntries(turnID string) []Entry {
 	var out []Entry
 	for _, entry := range s.entries {
-		if entry.Kind == hiddenKind || entry.Kind == feedbackKind || entry.Kind == programKind {
+		if entry.Kind == hiddenKind || entry.Kind == feedbackKind || entry.Kind == programKind || entry.Kind == searchKind {
 			continue
 		}
 		if turnID != "" && (entry.TurnID == nil || *entry.TurnID != turnID) {
@@ -219,6 +219,8 @@ const (
 	feedbackKind = "feedback"
 	// programKind marks a run_typescript call and its result: the history shows the calls the program made.
 	programKind = "program"
+	// searchKind marks a search_tool_functions call and its result: the history shows a notice instead.
+	searchKind = "search"
 	// programCallKind marks a call a program made, and its result: the history shows them, the model reads the
 	// program's own result instead.
 	programCallKind = "program_call"

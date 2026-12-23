@@ -1,0 +1,2825 @@
+[
+ {
+  "name": "single_tool",
+  "tools": [
+   {
+    "name": "get_weather",
+    "group": "client",
+    "description": "Get the weather of a city.",
+    "input": {
+     "properties": {
+      "city": {
+       "type": "string",
+       "title": "City"
+      }
+     },
+     "type": "object",
+     "required": [
+      "city"
+     ],
+     "title": "GetWeatherArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "query": "weather"
+   },
+   {
+    "mode": "best_match",
+    "query": "  city WEATHER forecast  "
+   },
+   {
+    "query": "zzz"
+   },
+   {
+    "query": "   "
+   },
+   {},
+   {
+    "query": "sleep"
+   },
+   {
+    "query": "tools"
+   },
+   {
+    "query": "get_weather getWeather"
+   },
+   {
+    "mode": "details",
+    "functions": [
+     "client.get_weather"
+    ]
+   },
+   {
+    "functions": [
+     "tools.client.get_weather",
+     "get_weather",
+     "nope.fn",
+     " client.get_weather "
+    ]
+   },
+   {
+    "functionNames": [
+     "client.get_weather"
+    ]
+   },
+   {
+    "functions": [
+     "x"
+    ],
+    "functionNames": [
+     "client.get_weather",
+     "sleep"
+    ]
+   },
+   {
+    "mode": "details"
+   },
+   {
+    "mode": "details",
+    "functions": [
+     "  "
+    ]
+   },
+   {
+    "mode": "best_match",
+    "functions": [
+     "self.sleep"
+    ]
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "client"
+    ]
+   },
+   {
+    "mode": "all_connector_capabilities"
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "nope",
+     "Client"
+    ]
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "  "
+    ]
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "self",
+     "client",
+     "self"
+    ]
+   },
+   {
+    "query": "weather",
+    "connectors": [
+     "client"
+    ]
+   },
+   {
+    "query": "weather",
+    "connectors": [
+     "nope",
+     " x "
+    ]
+   },
+   {
+    "query": "zzz",
+    "connectors": [
+     "client",
+     "nope"
+    ]
+   },
+   {
+    "query": "weather",
+    "connectors": [
+     "  "
+    ]
+   },
+   {
+    "query": "sleep",
+    "connectors": [
+     "self"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "invalid_arguments",
+  "tools": [
+   {
+    "name": "get_weather",
+    "group": "client",
+    "description": "Get the weather of a city.",
+    "input": {
+     "properties": {
+      "city": {
+       "type": "string",
+       "title": "City"
+      }
+     },
+     "type": "object",
+     "required": [
+      "city"
+     ],
+     "title": "GetWeatherArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "bogus"
+   },
+   {
+    "mode": 5
+   },
+   {
+    "query": 5
+   },
+   {
+    "query": 1.5e-07
+   },
+   {
+    "query": 1e+21
+   },
+   {
+    "query": 1.0
+   },
+   {
+    "query": -0.0
+   },
+   {
+    "query": 12345678901234567890
+   },
+   {
+    "query": 1e-05
+   },
+   {
+    "query": {
+     "b": [
+      1,
+      true,
+      null
+     ],
+     "a": "<é>"
+    }
+   },
+   {
+    "query": null
+   },
+   {
+    "functions": "x"
+   },
+   {
+    "functions": [
+     5
+    ]
+   },
+   {
+    "functions": [
+     "a",
+     ""
+    ]
+   },
+   {
+    "functionNames": [
+     ""
+    ]
+   },
+   {
+    "connectors": [
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a"
+    ]
+   },
+   {
+    "zz": 1,
+    "mode": "bad"
+   },
+   {
+    "mode": "bad",
+    "zz": 1
+   },
+   {
+    "details": [
+     "x"
+    ]
+   },
+   {
+    "best_match": "q"
+   },
+   {
+    "all_connector_capabilities": true
+   },
+   {
+    "a\"b": 1
+   }
+  ]
+ },
+ {
+  "name": "several_connectors",
+  "tools": [
+   {
+    "name": "list_issues",
+    "group": "github",
+    "description": "List the issues of a repository, filtered by state.",
+    "input": {
+     "properties": {
+      "repo": {
+       "type": "string",
+       "title": "Repo"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "open",
+        "closed"
+       ],
+       "title": "State"
+      }
+     },
+     "type": "object",
+     "required": [
+      "repo"
+     ],
+     "title": "ListIssuesArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "create_issue",
+    "group": "github",
+    "description": "Create an issue in a repository.",
+    "input": {
+     "properties": {
+      "repo": {
+       "type": "string",
+       "title": "Repo"
+      },
+      "title": {
+       "type": "string",
+       "title": "Title"
+      },
+      "body": {
+       "type": "string",
+       "title": "Body"
+      }
+     },
+     "type": "object",
+     "required": [
+      "repo",
+      "title"
+     ],
+     "title": "CreateIssueArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "search_code",
+    "group": "github",
+    "description": "Search code across repositories.",
+    "input": {
+     "properties": {
+      "query": {
+       "type": "string",
+       "title": "Query"
+      }
+     },
+     "type": "object",
+     "required": [
+      "query"
+     ],
+     "title": "SearchCodeArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "send_email",
+    "group": "gmail",
+    "description": "Send an email message to a recipient.",
+    "input": {
+     "properties": {
+      "to": {
+       "type": "string",
+       "title": "To"
+      },
+      "subject": {
+       "type": "string",
+       "title": "Subject"
+      },
+      "body": {
+       "type": "string",
+       "title": "Body"
+      }
+     },
+     "type": "object",
+     "required": [
+      "to"
+     ],
+     "title": "SendEmailArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "list_messages",
+    "group": "gmail",
+    "description": "List the email messages of the inbox.",
+    "input": {
+     "properties": {
+      "label": {
+       "type": "string",
+       "title": "Label"
+      }
+     },
+     "type": "object",
+     "title": "ListMessagesArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "getHTTPResponse",
+    "group": "web",
+    "description": "Fetch an HTTP URL and return the response body.",
+    "input": {
+     "properties": {
+      "url": {
+       "type": "string",
+       "title": "Url"
+      }
+     },
+     "type": "object",
+     "required": [
+      "url"
+     ],
+     "title": "FetchArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "get_weather",
+    "group": "client",
+    "description": "Get the weather of a city.",
+    "input": {
+     "properties": {
+      "city": {
+       "type": "string",
+       "title": "City"
+      }
+     },
+     "type": "object",
+     "required": [
+      "city"
+     ],
+     "title": "GetWeatherArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "query": "list issues"
+   },
+   {
+    "query": "email"
+   },
+   {
+    "query": "send"
+   },
+   {
+    "query": "list"
+   },
+   {
+    "query": "repository issue create"
+   },
+   {
+    "query": "http response url"
+   },
+   {
+    "query": "get"
+   },
+   {
+    "query": "messages inbox"
+   },
+   {
+    "query": "the of a"
+   },
+   {
+    "query": "weather"
+   },
+   {
+    "query": "list",
+    "connectors": [
+     "gmail"
+    ]
+   },
+   {
+    "query": "list",
+    "connectors": [
+     "github",
+     "gmail"
+    ]
+   },
+   {
+    "query": "create",
+    "connectors": [
+     "gmail"
+    ]
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "github",
+     "web"
+    ]
+   },
+   {
+    "mode": "details",
+    "functions": [
+     "github.list_issues",
+     "gmail.send_email",
+     "getHTTPResponse",
+     "list_messages",
+     "github.nope"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "more_candidates",
+  "tools": [
+   {
+    "name": "report_00",
+    "group": "sales",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_01",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_02",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_03",
+    "group": "sales",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_04",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_05",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_06",
+    "group": "sales",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_07",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_08",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_09",
+    "group": "sales",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_10",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_11",
+    "group": "sales",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_12",
+    "group": "finance",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_13",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_14",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_15",
+    "group": "finance",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_16",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_17",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_18",
+    "group": "finance",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_19",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_20",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_21",
+    "group": "finance",
+    "description": "Build a report of the sales numbers.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "report_22",
+    "group": "finance",
+    "description": "Build a report of the sales numbers. Sales sales.",
+    "input": {
+     "properties": {
+      "period": {
+       "type": "string",
+       "title": "Period"
+      }
+     },
+     "type": "object",
+     "required": [
+      "period"
+     ],
+     "title": "ReportArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "other",
+    "group": "misc",
+    "description": "Unrelated thing that mentions sales once.",
+    "input": {
+     "properties": {
+      "x": {
+       "type": "string",
+       "title": "X"
+      }
+     },
+     "type": "object",
+     "title": "OtherArgs"
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "query": "sales report"
+   },
+   {
+    "query": "report"
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "finance",
+     "misc"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "declarations_0",
+  "tools": [
+   {
+    "name": "fnCase0",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      },
+      "b": {
+       "type": "integer"
+      },
+      "c": {
+       "type": "number"
+      },
+      "d": {
+       "type": "boolean"
+      },
+      "e": {
+       "type": "null"
+      },
+      "f": {
+       "type": "array"
+      },
+      "g": {
+       "type": "object"
+      },
+      "h": {}
+     },
+     "required": [
+      "a"
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_1",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "b": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "c": {
+       "oneOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "d": {
+       "enum": [
+        "x",
+        "y",
+        3,
+        null,
+        true
+       ]
+      },
+      "e": {
+       "const": "k"
+      },
+      "f": {
+       "allOf": [
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase2",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "Line one.\nLine two.",
+       "minLength": 2,
+       "maxLength": 5,
+       "pattern": "^a.*$",
+       "format": "email",
+       "default": "x",
+       "examples": [
+        "ex"
+       ],
+       "title": "Tt",
+       "deprecated": true
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_3",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "n": {
+       "type": "number",
+       "minimum": 1,
+       "maximum": 2.5,
+       "exclusiveMinimum": 0,
+       "exclusiveMaximum": 10,
+       "multipleOf": 0.5
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase4",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "arr": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "x": {
+          "type": "string"
+         }
+        }
+       },
+       "minItems": 1,
+       "maxItems": 3,
+       "uniqueItems": true
+      },
+      "tup": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        }
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_5",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "m": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "m2": {
+       "type": "object",
+       "additionalProperties": false
+      },
+      "m3": {
+       "type": "object",
+       "properties": {
+        "z": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": true
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase6",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "$defs": {
+      "Pt": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "x"
+       ],
+       "description": "A point."
+      }
+     },
+     "properties": {
+      "p": {
+       "$ref": "#/$defs/Pt"
+      },
+      "ps": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/Pt"
+       }
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_7",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "weird-key": {
+       "type": "string"
+      },
+      "1abc": {
+       "type": "string"
+      },
+      "ok_key": {
+       "type": "string"
+      },
+      "$d": {
+       "type": "string"
+      },
+      "with space": {
+       "type": "string"
+      },
+      "quote\"k": {
+       "type": "string"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase8",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {}
+    },
+    "output": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   {
+    "name": "fn_9",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "a"
+     ],
+     "additionalProperties": false,
+     "description": "Top desc."
+    },
+    "output": {
+     "type": "object",
+     "properties": {
+      "r": {
+       "type": "integer",
+       "description": "R."
+      }
+     },
+     "required": [
+      "r"
+     ]
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "details",
+    "functions": [
+     "schemas.fnCase0",
+     "schemas.fn_1",
+     "schemas.fnCase2",
+     "schemas.fn_3",
+     "schemas.fnCase4",
+     "schemas.fn_5",
+     "schemas.fnCase6",
+     "schemas.fn_7",
+     "schemas.fnCase8",
+     "schemas.fn_9"
+    ]
+   },
+   {
+    "query": "schema case string"
+   }
+  ]
+ },
+ {
+  "name": "declarations_1",
+  "tools": [
+   {
+    "name": "fnCase10",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     }
+    },
+    "output": null
+   },
+   {
+    "name": "fn_11",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "o": {
+       "type": "object",
+       "description": "Obj.",
+       "properties": {
+        "i": {
+         "type": "object",
+         "properties": {
+          "j": {
+           "type": "integer",
+           "description": "J."
+          }
+         },
+         "required": [
+          "j"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase12",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "u": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "k": {
+           "const": "a"
+          }
+         },
+         "required": [
+          "k"
+         ]
+        },
+        {
+         "type": "object",
+         "properties": {
+          "k": {
+           "const": "b"
+          },
+          "v": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "k",
+          "v"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_13",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "definitions": {
+      "Node": {
+       "type": "object",
+       "properties": {
+        "next": {
+         "$ref": "#/definitions/Node"
+        },
+        "v": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "properties": {
+      "n": {
+       "$ref": "#/definitions/Node"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase14",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "t": {
+       "type": [
+        "integer",
+        "string",
+        "null"
+       ]
+      },
+      "e": {
+       "type": "integer",
+       "enum": [
+        1,
+        2
+       ]
+      },
+      "f": {
+       "type": "number",
+       "minimum": 1.0,
+       "maximum": 1000.0
+      },
+      "g": {
+       "type": "string",
+       "enum": [
+        "it's",
+        "a\"b"
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_15",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "Has */ inside and trailing spaces   "
+      }
+     },
+     "description": ""
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase16",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "   "
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_17",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "x": {
+       "type": "string",
+       "title": "Xx"
+      }
+     },
+     "title": "MyArgs"
+    },
+    "output": {
+     "type": "object",
+     "title": "Res",
+     "properties": {
+      "y": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   {
+    "name": "fnCase18",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "$defs": {
+      "A": {
+       "type": "string",
+       "enum": [
+        "p",
+        "q"
+       ]
+      },
+      "B": {
+       "type": "object",
+       "properties": {
+        "a": {
+         "$ref": "#/$defs/A"
+        }
+       }
+      }
+     },
+     "properties": {
+      "b": {
+       "$ref": "#/$defs/B"
+      }
+     }
+    },
+    "output": {
+     "type": "object",
+     "$defs": {
+      "A": {
+       "type": "integer"
+      }
+     },
+     "properties": {
+      "r": {
+       "$ref": "#/$defs/A"
+      }
+     }
+    }
+   },
+   {
+    "name": "fn_19",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "array",
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "number"
+         }
+        ]
+       }
+      },
+      "b": {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "c": {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "details",
+    "functions": [
+     "schemas.fnCase10",
+     "schemas.fn_11",
+     "schemas.fnCase12",
+     "schemas.fn_13",
+     "schemas.fnCase14",
+     "schemas.fn_15",
+     "schemas.fnCase16",
+     "schemas.fn_17",
+     "schemas.fnCase18",
+     "schemas.fn_19"
+    ]
+   },
+   {
+    "query": "schema case string"
+   }
+  ]
+ },
+ {
+  "name": "declarations_2",
+  "tools": [
+   {
+    "name": "fnCase20",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "x",
+       "minLength": 1
+      }
+     },
+     "required": [
+      "a"
+     ]
+    },
+    "output": {
+     "type": "string",
+     "description": "The result."
+    }
+   },
+   {
+    "name": "fn_21",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "not": {
+        "type": "string"
+       }
+      },
+      "b": {
+       "if": {
+        "type": "string"
+       }
+      },
+      "c": true,
+      "d": false
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase22",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "u": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "z": {
+           "type": "string"
+          }
+         }
+        },
+        {
+         "type": "object",
+         "properties": {
+          "a": {
+           "type": "string"
+          }
+         }
+        }
+       ]
+      },
+      "v": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "w": {
+       "allOf": [
+        {
+         "type": "object",
+         "properties": {
+          "a": {
+           "type": "string"
+          }
+         }
+        },
+        {
+         "type": "object",
+         "properties": {
+          "b": {
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_23",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "$defs": {
+      "Zed": {
+       "type": "string"
+      },
+      "Alpha": {
+       "type": "integer"
+      }
+     },
+     "properties": {
+      "z": {
+       "$ref": "#/$defs/Zed",
+       "description": "Zz."
+      },
+      "a": {
+       "$ref": "#/$defs/Alpha"
+      },
+      "unused": {
+       "type": "string"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase24",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "m": {
+       "type": "object",
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": {
+        "type": "integer"
+       }
+      },
+      "n": {
+       "type": "object",
+       "additionalProperties": {}
+      },
+      "o": {
+       "type": "object",
+       "patternProperties": {
+        "^x": {
+         "type": "string"
+        }
+       }
+      },
+      "p": {
+       "type": "array",
+       "items": true
+      },
+      "q": {
+       "type": "array",
+       "items": false
+      },
+      "r": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "string"
+        }
+       ],
+       "items": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_25",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "array",
+       "description": "List.",
+       "items": {
+        "type": "string",
+        "description": "Item."
+       }
+      },
+      "b": {
+       "anyOf": [
+        {
+         "type": "string",
+         "description": "S"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "B."
+      },
+      "c": {
+       "type": "string",
+       "format": "date-time",
+       "description": "When."
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase26",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "e": {
+       "enum": [
+        {
+         "a": 1
+        },
+        [
+         1,
+         2
+        ],
+        1.5,
+        -3,
+        "x\ny"
+       ]
+      },
+      "k": {
+       "const": null
+      },
+      "l": {
+       "const": 1.0
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_27",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "s": {
+       "type": "string",
+       "minLength": 0,
+       "maxLength": 10
+      },
+      "i": {
+       "type": "integer",
+       "minimum": -5,
+       "maximum": 1e+21
+      },
+      "f": {
+       "type": "number",
+       "minimum": 0.0001,
+       "maximum": 1e-05
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase28",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_29",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "a",
+      "ghost"
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "details",
+    "functions": [
+     "schemas.fnCase20",
+     "schemas.fn_21",
+     "schemas.fnCase22",
+     "schemas.fn_23",
+     "schemas.fnCase24",
+     "schemas.fn_25",
+     "schemas.fnCase26",
+     "schemas.fn_27",
+     "schemas.fnCase28",
+     "schemas.fn_29"
+    ]
+   },
+   {
+    "query": "schema case string"
+   }
+  ]
+ },
+ {
+  "name": "declarations_3",
+  "tools": [
+   {
+    "name": "fnCase30",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string",
+       "description": "Line one.\n\nLine three.\r\nCRLF"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_31",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "object",
+       "properties": {},
+       "description": "Empty."
+      },
+      "b": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase32",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "n": {
+       "type": "number",
+       "multipleOf": 2,
+       "exclusiveMaximum": 10,
+       "exclusiveMinimum": 0,
+       "maximum": 9,
+       "minimum": 1,
+       "maxLength": 3,
+       "minLength": 1,
+       "minItems": 1,
+       "maxItems": 2,
+       "minProperties": 1,
+       "maxProperties": 3,
+       "pattern": "x",
+       "format": "date",
+       "default": 1,
+       "examples": [
+        1
+       ],
+       "deprecated": true,
+       "readOnly": true,
+       "writeOnly": true,
+       "nullable": true,
+       "contentEncoding": "base64",
+       "contentMediaType": "x/y",
+       "const": 5
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_33",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "$defs": {
+      "Unused": {
+       "type": "string"
+      },
+      "Used": {
+       "type": "integer",
+       "description": "U."
+      }
+     },
+     "properties": {
+      "u": {
+       "$ref": "#/$defs/Used"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase34",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "r": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string",
+          "description": "A."
+         }
+        },
+        "required": [
+         "a"
+        ]
+       }
+      },
+      "e": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "b",
+         "a"
+        ]
+       }
+      },
+      "x": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/Q"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "$defs": {
+      "Q": {
+       "type": "string"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_35",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "s": {
+       "type": "string",
+       "description": ""
+      },
+      "t": {
+       "type": "string",
+       "description": "a */ b /* c"
+      }
+     },
+     "description": "Multi\nline"
+    },
+    "output": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": false,
+     "description": "none"
+    }
+   },
+   {
+    "name": "fnCase36",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string",
+       "minLength": 1,
+       "description": "x"
+      },
+      "b": {
+       "type": "integer",
+       "maximum": 30.0,
+       "exclusiveMinimum": 0
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_37",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "$defs": {
+      "my_def": {
+       "type": "string"
+      },
+      "a-b": {
+       "type": "integer"
+      },
+      "lowerCase": {
+       "type": "boolean"
+      }
+     },
+     "properties": {
+      "x": {
+       "$ref": "#/$defs/my_def"
+      },
+      "y": {
+       "$ref": "#/$defs/a-b"
+      },
+      "z": {
+       "$ref": "#/$defs/lowerCase"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase38",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ghost"
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_39",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "w": {
+       "allOf": [
+        {
+         "type": "object",
+         "properties": {
+          "z": {
+           "type": "string"
+          }
+         }
+        },
+        {
+         "type": "object",
+         "properties": {
+          "a": {
+           "type": "string"
+          }
+         }
+        }
+       ]
+      },
+      "v": {
+       "type": "string",
+       "enum": [
+        "x"
+       ],
+       "nullable": true
+      },
+      "u": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/D"
+       },
+       "description": "Ds."
+      }
+     },
+     "$defs": {
+      "D": {
+       "type": "object",
+       "properties": {
+        "q": {
+         "type": "string"
+        }
+       },
+       "description": "A D."
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "details",
+    "functions": [
+     "schemas.fnCase30",
+     "schemas.fn_31",
+     "schemas.fnCase32",
+     "schemas.fn_33",
+     "schemas.fnCase34",
+     "schemas.fn_35",
+     "schemas.fnCase36",
+     "schemas.fn_37",
+     "schemas.fnCase38",
+     "schemas.fn_39"
+    ]
+   },
+   {
+    "query": "schema case string"
+   }
+  ]
+ },
+ {
+  "name": "declarations_4",
+  "tools": [
+   {
+    "name": "fnCase40",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "o": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "Map."
+      },
+      "p": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       }
+      },
+      "q": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       }
+      },
+      "r": {
+       "type": "string",
+       "enum": [
+        "<a&b>",
+        "é",
+        " "
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_41",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "class": {
+       "type": "string"
+      },
+      "default": {
+       "type": "string"
+      },
+      "a.b": {
+       "type": "string"
+      },
+      "é": {
+       "type": "string"
+      },
+      "": {
+       "type": "string"
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase42",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "type": "number"
+        }
+       ]
+      },
+      "b": {
+       "type": [
+        "number",
+        "integer"
+       ]
+      },
+      "c": {
+       "anyOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_43",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       }
+      },
+      {
+       "type": "object",
+       "properties": {
+        "b": {
+         "type": "string"
+        }
+       }
+      }
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase44",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "anyOf": [
+      {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       }
+      }
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_45",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase46",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     },
+     "required": []
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_47",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "r": {
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 2,
+         "maxLength": 9
+        },
+        {
+         "type": "integer",
+         "minimum": 3
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "R."
+      },
+      "s": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 4
+       },
+       "maxItems": 3
+      },
+      "t": {
+       "allOf": [
+        {
+         "type": "number",
+         "maximum": 5
+        }
+       ]
+      },
+      "u": {
+       "oneOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "integer",
+         "minimum": 2
+        }
+       ]
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fnCase48",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "number",
+       "minimum": 1e+16,
+       "maximum": 1e-05,
+       "exclusiveMinimum": 1e-07,
+       "exclusiveMaximum": 12345678901234567890
+      },
+      "b": {
+       "type": "integer",
+       "minimum": -0.0,
+       "maximum": 2.5,
+       "minLength": 3.0,
+       "maxProperties": 0
+      },
+      "c": {
+       "type": "number",
+       "minimum": 1e+21,
+       "maximum": 0.0001
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_49",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "string"
+      }
+     },
+     "description": ""
+    },
+    "output": {
+     "type": "string",
+     "description": "Out."
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "details",
+    "functions": [
+     "schemas.fnCase40",
+     "schemas.fn_41",
+     "schemas.fnCase42",
+     "schemas.fn_43",
+     "schemas.fnCase44",
+     "schemas.fn_45",
+     "schemas.fnCase46",
+     "schemas.fn_47",
+     "schemas.fnCase48",
+     "schemas.fn_49"
+    ]
+   },
+   {
+    "query": "schema case string"
+   }
+  ]
+ },
+ {
+  "name": "declarations_5",
+  "tools": [
+   {
+    "name": "fnCase50",
+    "group": "schemas",
+    "description": "Schema case.\n\nSecond paragraph.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "$ref": "#/$defs/Q",
+       "description": "Own."
+      },
+      "b": {
+       "$ref": "#/$defs/Q"
+      }
+     },
+     "$defs": {
+      "Q": {
+       "type": "string",
+       "minLength": 1,
+       "description": "Def."
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   },
+   {
+    "name": "fn_51",
+    "group": "schemas",
+    "description": "",
+    "input": {
+     "type": "object",
+     "properties": {
+      "a": {
+       "type": "number",
+       "minimum": 1e+16,
+       "maximum": 1e-05,
+       "exclusiveMinimum": 1e-07,
+       "exclusiveMaximum": 12345678901234567890
+      },
+      "b": {
+       "type": "integer",
+       "minimum": -0.0,
+       "maximum": 2.5,
+       "minLength": 3.0,
+       "maxProperties": 0
+      }
+     }
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "calls": [
+   {
+    "mode": "details",
+    "functions": [
+     "schemas.fnCase50",
+     "schemas.fn_51"
+    ]
+   },
+   {
+    "query": "schema case string"
+   }
+  ]
+ }
+]

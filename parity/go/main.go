@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -210,6 +211,47 @@ type LookupArgs struct {
 	Query string `json:"query" jsonschema:"title=Query"`
 }
 
+type ListIssuesArgs struct {
+	Repo  string `json:"repo" jsonschema:"title=Repo"`
+	State string `json:"state,omitempty" jsonschema:"title=State"`
+}
+
+type CreateIssueArgs struct {
+	Body  string `json:"body" jsonschema:"title=Body"`
+	Repo  string `json:"repo" jsonschema:"title=Repo"`
+	Title string `json:"title" jsonschema:"title=Title"`
+}
+
+type SendEmailArgs struct {
+	Body    string `json:"body" jsonschema:"title=Body"`
+	Subject string `json:"subject" jsonschema:"title=Subject"`
+	To      string `json:"to" jsonschema:"title=To"`
+}
+
+type ReportArgs struct {
+	Period string `json:"period" jsonschema:"title=Period"`
+}
+
+// searchTool is a programmatic tool of the search scenarios, in namespace.
+func searchTool[In any](name, namespace, description string) agents.Tool {
+	return must(agents.NewTool(name, func(ctx context.Context, in In) (string, error) { return "ok", nil },
+		agents.ToolDescription(description), agents.ToolNamespace(namespace)))
+}
+
+// reports are the search_many scenario's 23 tools, which best_match cannot all return.
+func reports() []agents.Tool {
+	var tools []agents.Tool
+	for i := range 23 {
+		namespace := "sales"
+		if i >= 12 {
+			namespace = "finance"
+		}
+		tools = append(tools, searchTool[ReportArgs](fmt.Sprintf("report_%02d", i), namespace,
+			"Build a report of the sales numbers."+strings.Repeat(" Sales sales.", i%3)))
+	}
+	return tools
+}
+
 func must[T any](value T, err error) T {
 	if err != nil {
 		panic(err)
@@ -314,6 +356,29 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 	},
 	"run_typescript_tool": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(agents.WithTools(weather(""))), "Weather in Paris?")
+	},
+	"search_best_match": func(ctx context.Context, t *trace) {
+		run(ctx, t, newAgent(agents.WithTools(weather(""))), "Weather tools?")
+	},
+	"search_connectors": func(ctx context.Context, t *trace) {
+		run(ctx, t, newAgent(agents.WithTools(
+			searchTool[ListIssuesArgs]("list_issues", "github", "List the issues of a repository, filtered by state."),
+			searchTool[CreateIssueArgs]("create_issue", "github", "Create an issue in a repository."),
+			searchTool[SendEmailArgs]("send_email", "gmail", "Send an email message to a recipient."),
+			weather(""))), "Which tools?")
+	},
+	"search_invalid": func(ctx context.Context, t *trace) {
+		run(ctx, t, newAgent(agents.WithTools(
+			searchTool[ListIssuesArgs]("list_issues", "github", "List the issues of a repository, filtered by state."))),
+			"Which tools?")
+	},
+	"search_mixed": func(ctx context.Context, t *trace) {
+		run(ctx, t, newAgent(agents.WithTools(weather(agents.ToolAccessDirect),
+			searchTool[ListIssuesArgs]("list_issues", "github", "List the issues of a repository, filtered by state."))),
+			"Weather in Paris?")
+	},
+	"search_many": func(ctx context.Context, t *trace) {
+		run(ctx, t, newAgent(agents.WithTools(reports()...)), "Sales reports?")
 	},
 	"direct_tool": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(agents.WithTools(weather(agents.ToolAccessDirect))), "Weather in Paris?")

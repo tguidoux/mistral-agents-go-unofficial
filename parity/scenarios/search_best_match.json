@@ -1,0 +1,15 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "weather"
+    }
+   }
+  ]
+ },
+ {
+  "text": "Found get_weather."
+ }
+]

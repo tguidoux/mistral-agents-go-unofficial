@@ -1,0 +1,423 @@
+[
+ {
+  "name": "single_tool",
+  "messages": [
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 2.8",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 5.1",
+   "---\nmode: best_match\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo matching tool functions found for query \"zzz\". If no other connector applies, continue without a tool function.",
+   "---\nmode: best_match\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo query provided. Describe the capability you need for best_match mode.",
+   "---\nmode: best_match\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo query provided. Describe the capability you need for best_match mode.",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 1\n---\n\n# Best Matching Tool Candidates\n\n1. self.sleep - 2.6\n\n# Connector Guidance\n\n<connector-guidance>\n  <connector>\n    <name>self</name>\n    <status>connected</status>\n    <guidance>Tools for bounded agent self-coordination, including sleeping while background work continues.</guidance>\n  </connector>\n</connector-guidance>",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 1\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 0.5\n2. self.sleep - 0.5\n\n# Connector Guidance\n\n<connector-guidance>\n  <connector>\n    <name>self</name>\n    <status>connected</status>\n    <guidance>Tools for bounded agent self-coordination, including sleeping while background work continues.</guidance>\n  </connector>\n</connector-guidance>",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 5.6",
+   "---\nmode: details\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 1\nloadedFunctionCount: 1\nloadedFunctions:\n  - name: client.get_weather\n    connector: client\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: client\n// function: client.get_weather\n// tool: tools.client.get_weather\n\ndeclare namespace tools.client {\n  type GetWeatherArg = {\n    city: string;\n  };\n  type GetWeatherReturned = string;\n  /**\n   * Get the weather of a city.\n   */\n  function get_weather(arg: GetWeatherArg): Promise<GetWeatherReturned>;\n}\n```",
+   "---\nmode: details\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 4\nloadedFunctionCount: 1\nloadedFunctions:\n  - name: client.get_weather\n    connector: client\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: client\n// function: client.get_weather\n// tool: tools.client.get_weather\n\ndeclare namespace tools.client {\n  type GetWeatherArg = {\n    city: string;\n  };\n  type GetWeatherReturned = string;\n  /**\n   * Get the weather of a city.\n   */\n  function get_weather(arg: GetWeatherArg): Promise<GetWeatherReturned>;\n}\n```\n\n# Missing Exact Names\n\n- No exact tool function found for: nope.fn",
+   "---\nmode: details\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 1\nloadedFunctionCount: 1\nloadedFunctions:\n  - name: client.get_weather\n    connector: client\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: client\n// function: client.get_weather\n// tool: tools.client.get_weather\n\ndeclare namespace tools.client {\n  type GetWeatherArg = {\n    city: string;\n  };\n  type GetWeatherReturned = string;\n  /**\n   * Get the weather of a city.\n   */\n  function get_weather(arg: GetWeatherArg): Promise<GetWeatherReturned>;\n}\n```",
+   "---\nmode: details\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 3\nloadedFunctionCount: 2\nloadedFunctions:\n  - name: client.get_weather\n    connector: client\n  - name: self.sleep\n    connector: self\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: client\n// function: client.get_weather\n// tool: tools.client.get_weather\n\ndeclare namespace tools.client {\n  type GetWeatherArg = {\n    city: string;\n  };\n  type GetWeatherReturned = string;\n  /**\n   * Get the weather of a city.\n   */\n  function get_weather(arg: GetWeatherArg): Promise<GetWeatherReturned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: self\n// function: self.sleep\n// tool: tools.self.sleep\n\ndeclare namespace tools.self {\n  type SleepArg = {\n    /**\n     * @maximum 30.0\n     * @exclusiveMinimum 0\n     */\n    seconds: number;\n  };\n  type SleepReturned = {\n    seconds: number;\n  };\n  /**\n   * Pause the program execution for a bounded number of seconds. This cannot be interrupted by more input contrary to wait.\n   */\n  function sleep(arg: SleepArg): Promise<SleepReturned>;\n}\n```\n\n# Missing Exact Names\n\n- No exact tool function found for: x",
+   "---\nmode: details\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 0\nloadedFunctionCount: 0\n---\n\n# Tool Function Details\n\nNo exact tool function details loaded. Call best_match/all_connector_capabilities first, then request exact returned function names.\n\n# Missing Exact Names\n\n- Details mode requires at least one exact function name returned by best_match or all_connector_capabilities mode.",
+   "---\nmode: details\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 0\nloadedFunctionCount: 0\n---\n\n# Tool Function Details\n\nNo exact tool function details loaded. Call best_match/all_connector_capabilities first, then request exact returned function names.\n\n# Missing Exact Names\n\n- Details mode requires at least one exact function name returned by best_match or all_connector_capabilities mode.",
+   "---\nmode: details\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 1\nloadedFunctionCount: 1\nloadedFunctions:\n  - name: self.sleep\n    connector: self\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: self\n// function: self.sleep\n// tool: tools.self.sleep\n\ndeclare namespace tools.self {\n  type SleepArg = {\n    /**\n     * @maximum 30.0\n     * @exclusiveMinimum 0\n     */\n    seconds: number;\n  };\n  type SleepReturned = {\n    seconds: number;\n  };\n  /**\n   * Pause the program execution for a bounded number of seconds. This cannot be interrupted by more input contrary to wait.\n   */\n  function sleep(arg: SleepArg): Promise<SleepReturned>;\n}\n```",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# All Connector Capabilities\n\n1. client.get_weather",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nAll_connector_capabilities mode requires at least one exact connector name.",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo exact connectors found for: nope, Client. Try a connector name returned by best_match mode.",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nAll_connector_capabilities mode requires at least one exact connector name.",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# All Connector Capabilities\n\n1. client.get_weather\n2. self.sleep",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 1.1",
+   "---\nmode: best_match\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo exact connectors found for: nope,  x . Try a connector name returned by best_match mode.",
+   "---\nmode: best_match\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo matching tool functions found for query \"zzz\" in connectors: client, nope. Search again without the connector filter, or continue without a tool function.",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 2.8",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 1\n---\n\n# Best Matching Tool Candidates\n\n1. self.sleep - 1.1\n\n# Connector Guidance\n\n<connector-guidance>\n  <connector>\n    <name>self</name>\n    <status>connected</status>\n    <guidance>Tools for bounded agent self-coordination, including sleeping while background work continues.</guidance>\n  </connector>\n</connector-guidance>"
+  ],
+  "notices": [
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "invalid_arguments",
+  "messages": [
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /mode: \\\"bogus\\\" is not one of \\\"best_match\\\", \\\"details\\\" or \\\"all_connector_capabilities\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /mode: 5 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: 5 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: 1.5e-7 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: 1e+21 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: 1.0 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: -0.0 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: 12345678901234567890 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: 0.00001 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: {\\\"b\\\":[1,true,null],\\\"a\\\":\\\"<é>\\\"} is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /query: null is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /functions: \\\"x\\\" is not of type \\\"array\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /functions/0: 5 is not of type \\\"string\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /functions/1: \\\"\\\" is shorter than 1 character\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /functionNames/0: \\\"\\\" is shorter than 1 character\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /connectors: [\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\",\\\"a\\\"] has more than 10 items\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('zz' was unexpected). Allowed fields: mode, query, functions, functionNames, connectors.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /mode: \\\"bad\\\" is not one of \\\"best_match\\\", \\\"details\\\" or \\\"all_connector_capabilities\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('details' was unexpected). Allowed fields: mode, query, functions, functionNames, connectors. \\\"best_match\\\", \\\"details\\\" and \\\"all_connector_capabilities\\\" are values of \\\"mode\\\", not argument names. Call search_tool_functions with {\\\"mode\\\": \\\"details\\\", \\\"functions\\\": [\\\"<connector>.<function>\\\"]}.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('best_match' was unexpected). Allowed fields: mode, query, functions, functionNames, connectors. \\\"best_match\\\", \\\"details\\\" and \\\"all_connector_capabilities\\\" are values of \\\"mode\\\", not argument names. Call search_tool_functions with {\\\"mode\\\": \\\"best_match\\\", \\\"query\\\": \\\"<keywords>\\\"}.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('all_connector_capabilities' was unexpected). Allowed fields: mode, query, functions, functionNames, connectors. \\\"best_match\\\", \\\"details\\\" and \\\"all_connector_capabilities\\\" are values of \\\"mode\\\", not argument names. Call search_tool_functions with {\\\"mode\\\": \\\"all_connector_capabilities\\\", \\\"connectors\\\": [\\\"<connector>\\\"]}.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('a\\\"b' was unexpected). Allowed fields: mode, query, functions, functionNames, connectors.\"}}}"
+  ],
+  "notices": []
+ },
+ {
+  "name": "several_connectors",
+  "messages": [
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. github.list_issues - 12.2\n2. gmail.list_messages - 5.1",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. gmail.send_email - 5.1\n2. gmail.list_messages - 3.6",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. gmail.send_email - 7.1",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. gmail.list_messages - 5.1\n2. github.list_issues - 5.1",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. github.create_issue - 17.9\n2. github.list_issues - 3.5",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. web.getHTTPResponse - 19.6",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 5.1\n2. web.getHTTPResponse - 4.9",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. gmail.list_messages - 12.3",
+   "---\nmode: best_match\nrelevantFunctionCount: 7\nrelatedFunctionCount: 7\nrelatedConnectorCount: 5\nrelevantConnectorNoticeCount: 1\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 4.8\n2. github.list_issues - 4.6\n3. self.sleep - 4.0\n4. gmail.list_messages - 3.7\n5. github.create_issue - 1.4\n6. gmail.send_email - 1.4\n7. web.getHTTPResponse - 1.3\n\n# Connector Guidance\n\n<connector-guidance>\n  <connector>\n    <name>self</name>\n    <status>connected</status>\n    <guidance>Tools for bounded agent self-coordination, including sleeping while background work continues.</guidance>\n  </connector>\n</connector-guidance>",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. client.get_weather - 7.2",
+   "---\nmode: best_match\nrelevantFunctionCount: 1\nrelatedFunctionCount: 1\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. gmail.list_messages - 2.8",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. gmail.list_messages - 3.5\n2. github.list_issues - 3.4",
+   "---\nmode: best_match\nrelevantFunctionCount: 0\nrelatedFunctionCount: 0\nrelatedConnectorCount: 0\nrelevantConnectorNoticeCount: 0\n---\n\nNo matching tool functions found for query \"create\" in connectors: gmail. Search again without the connector filter, or continue without a tool function.",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 4\nrelatedFunctionCount: 4\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# All Connector Capabilities\n\n1. github.create_issue\n2. github.list_issues\n3. github.search_code\n4. web.getHTTPResponse",
+   "---\nmode: details\nrelevantFunctionCount: 4\nrelatedFunctionCount: 4\nrelatedConnectorCount: 3\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 5\nloadedFunctionCount: 4\nloadedFunctions:\n  - name: github.list_issues\n    connector: github\n  - name: gmail.send_email\n    connector: gmail\n  - name: web.getHTTPResponse\n    connector: web\n  - name: gmail.list_messages\n    connector: gmail\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: github\n// function: github.list_issues\n// tool: tools.github.list_issues\n\ndeclare namespace tools.github {\n  type ListIssuesArg = {\n    repo: string;\n    state?: \"closed\" | \"open\";\n  };\n  type ListIssuesReturned = string;\n  /**\n   * List the issues of a repository, filtered by state.\n   */\n  function list_issues(arg: ListIssuesArg): Promise<ListIssuesReturned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: gmail\n// function: gmail.send_email\n// tool: tools.gmail.send_email\n\ndeclare namespace tools.gmail {\n  type SendEmailArg = {\n    to: string;\n    subject?: string;\n    body?: string;\n  };\n  type SendEmailReturned = string;\n  /**\n   * Send an email message to a recipient.\n   */\n  function send_email(arg: SendEmailArg): Promise<SendEmailReturned>;\n}\n```\n\n```ts\n// Result 3.\n// connector: web\n// function: web.getHTTPResponse\n// tool: tools.web.getHTTPResponse\n\ndeclare namespace tools.web {\n  type GetHTTPResponseArg = {\n    url: string;\n  };\n  type GetHTTPResponseReturned = string;\n  /**\n   * Fetch an HTTP URL and return the response body.\n   */\n  function getHTTPResponse(arg: GetHTTPResponseArg): Promise<GetHTTPResponseReturned>;\n}\n```\n\n```ts\n// Result 4.\n// connector: gmail\n// function: gmail.list_messages\n// tool: tools.gmail.list_messages\n\ndeclare namespace tools.gmail {\n  type ListMessagesArg = {\n    label?: string;\n  };\n  type ListMessagesReturned = string;\n  /**\n   * List the email messages of the inbox.\n   */\n  function list_messages(arg?: ListMessagesArg): Promise<ListMessagesReturned>;\n}\n```\n\n# Missing Exact Names\n\n- No exact tool function found for: github.nope"
+  ],
+  "notices": [
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 7,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 1,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 0,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 4,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "details",
+    "tool_count": 4,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "more_candidates",
+  "messages": [
+   "---\nmode: best_match\nrelevantFunctionCount: 20\nrelatedFunctionCount: 24\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\nmoreCandidatesAvailable: true\n\n1. sales.report_02 - 0.6\n2. sales.report_05 - 0.6\n3. sales.report_08 - 0.6\n4. sales.report_11 - 0.6\n5. sales.report_01 - 0.6\n6. sales.report_04 - 0.6\n7. sales.report_07 - 0.6\n8. sales.report_10 - 0.6\n9. finance.report_14 - 0.6\n10. finance.report_17 - 0.6\n11. finance.report_20 - 0.6\n12. sales.report_00 - 0.6\n13. sales.report_03 - 0.6\n14. sales.report_06 - 0.6\n15. sales.report_09 - 0.6\n16. finance.report_13 - 0.6\n17. finance.report_16 - 0.6\n18. finance.report_19 - 0.6\n19. finance.report_22 - 0.6\n20. finance.report_12 - 0.6",
+   "---\nmode: best_match\nrelevantFunctionCount: 20\nrelatedFunctionCount: 23\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\nmoreCandidatesAvailable: true\n\n1. finance.report_12 - 0.4\n2. finance.report_15 - 0.4\n3. finance.report_18 - 0.4\n4. finance.report_21 - 0.4\n5. sales.report_00 - 0.4\n6. sales.report_03 - 0.4\n7. sales.report_06 - 0.4\n8. sales.report_09 - 0.4\n9. finance.report_13 - 0.4\n10. finance.report_16 - 0.4\n11. finance.report_19 - 0.4\n12. finance.report_22 - 0.4\n13. sales.report_01 - 0.4\n14. sales.report_04 - 0.4\n15. sales.report_07 - 0.4\n16. sales.report_10 - 0.4\n17. finance.report_14 - 0.4\n18. finance.report_17 - 0.4\n19. finance.report_20 - 0.4\n20. sales.report_02 - 0.4",
+   "---\nmode: all_connector_capabilities\nrelevantFunctionCount: 12\nrelatedFunctionCount: 12\nrelatedConnectorCount: 2\nrelevantConnectorNoticeCount: 0\n---\n\n# All Connector Capabilities\n\n1. finance.report_12\n2. finance.report_13\n3. finance.report_14\n4. finance.report_15\n5. finance.report_16\n6. finance.report_17\n7. finance.report_18\n8. finance.report_19\n9. finance.report_20\n10. finance.report_21\n11. finance.report_22\n12. misc.other"
+  ],
+  "notices": [
+   {
+    "mode": "best_match",
+    "tool_count": 20,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 20,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "tool_count": 12,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "declarations_0",
+  "messages": [
+   "---\nmode: details\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 10\nloadedFunctionCount: 10\nloadedFunctions:\n  - name: schemas.fnCase0\n    connector: schemas\n  - name: schemas.fn_1\n    connector: schemas\n  - name: schemas.fnCase2\n    connector: schemas\n  - name: schemas.fn_3\n    connector: schemas\n  - name: schemas.fnCase4\n    connector: schemas\n  - name: schemas.fn_5\n    connector: schemas\n  - name: schemas.fnCase6\n    connector: schemas\n  - name: schemas.fn_7\n    connector: schemas\n  - name: schemas.fnCase8\n    connector: schemas\n  - name: schemas.fn_9\n    connector: schemas\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: schemas\n// function: schemas.fnCase0\n// tool: tools.schemas.fnCase0\n\ndeclare namespace tools.schemas {\n  type FnCase0Arg = {\n    a: string;\n    b?: number;\n    c?: number;\n    d?: boolean;\n    e?: null;\n    f?: Array<unknown>;\n    g?: Record<string, unknown>;\n    h?: unknown;\n  };\n  type FnCase0Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase0(arg: FnCase0Arg): Promise<FnCase0Returned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: schemas\n// function: schemas.fn_1\n// tool: tools.schemas.fn_1\n\ndeclare namespace tools.schemas {\n  type Fn1Arg = {\n    a?: null | string;\n    b?: null | string;\n    c?: number | string;\n    d?: \"x\" | \"y\" | 3 | null | true;\n    e?: \"k\";\n    f?: string;\n  };\n  type Fn1Returned = string;\n  function fn_1(arg?: Fn1Arg): Promise<Fn1Returned>;\n}\n```\n\n```ts\n// Result 3.\n// connector: schemas\n// function: schemas.fnCase2\n// tool: tools.schemas.fnCase2\n\ndeclare namespace tools.schemas {\n  type FnCase2Arg = {\n    /**\n     * Line one.\n     * Line two.\n     * @minLength 2\n     * @maxLength 5\n     */\n    a?: string;\n  };\n  type FnCase2Returned = string;\n  function fnCase2(arg?: FnCase2Arg): Promise<FnCase2Returned>;\n}\n```\n\n```ts\n// Result 4.\n// connector: schemas\n// function: schemas.fn_3\n// tool: tools.schemas.fn_3\n\ndeclare namespace tools.schemas {\n  type Fn3Arg = {\n    /**\n     * @minimum 1\n     * @maximum 2.5\n     * @exclusiveMinimum 0\n     * @exclusiveMaximum 10\n     */\n    n?: number;\n  };\n  type Fn3Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_3(arg?: Fn3Arg): Promise<Fn3Returned>;\n}\n```\n\n```ts\n// Result 5.\n// connector: schemas\n// function: schemas.fnCase4\n// tool: tools.schemas.fnCase4\n\ndeclare namespace tools.schemas {\n  type FnCase4Arg = {\n    arr?: Array<{\n      x?: string;\n    }>;\n    tup?: [string, number];\n  };\n  type FnCase4Returned = string;\n  function fnCase4(arg?: FnCase4Arg): Promise<FnCase4Returned>;\n}\n```\n\n```ts\n// Result 6.\n// connector: schemas\n// function: schemas.fn_5\n// tool: tools.schemas.fn_5\n\ndeclare namespace tools.schemas {\n  type Fn5Arg = {\n    m?: Record<string, string>;\n    m2?: Record<string, never>;\n    m3?: {\n      z?: string;\n    };\n  };\n  type Fn5Returned = string;\n  function fn_5(arg?: Fn5Arg): Promise<Fn5Returned>;\n}\n```\n\n```ts\n// Result 7.\n// connector: schemas\n// function: schemas.fnCase6\n// tool: tools.schemas.fnCase6\n\ndeclare namespace tools.schemas {\n  /**\n   * A point.\n   */\n  type InputPt = {\n    x: number;\n  };\n  type FnCase6Arg = {\n    p: InputPt;\n    ps?: Array<InputPt>;\n  };\n  type FnCase6Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase6(arg: FnCase6Arg): Promise<FnCase6Returned>;\n}\n```\n\n```ts\n// Result 8.\n// connector: schemas\n// function: schemas.fn_7\n// tool: tools.schemas.fn_7\n\ndeclare namespace tools.schemas {\n  type Fn7Arg = {\n    \"weird-key\"?: string;\n    \"1abc\"?: string;\n    ok_key?: string;\n    $d?: string;\n    \"with space\"?: string;\n    \"quote\\\"k\"?: string;\n  };\n  type Fn7Returned = string;\n  function fn_7(arg?: Fn7Arg): Promise<Fn7Returned>;\n}\n```\n\n```ts\n// Result 9.\n// connector: schemas\n// function: schemas.fnCase8\n// tool: tools.schemas.fnCase8\n\ndeclare namespace tools.schemas {\n  type FnCase8Arg = Record<string, unknown>;\n  type FnCase8Returned = Array<string>;\n  function fnCase8(arg?: FnCase8Arg): Promise<FnCase8Returned>;\n}\n```\n\n```ts\n// Result 10.\n// connector: schemas\n// function: schemas.fn_9\n// tool: tools.schemas.fn_9\n\ndeclare namespace tools.schemas {\n  /**\n   * Top desc.\n   */\n  type Fn9Arg = {\n    a: string;\n  };\n  type Fn9Returned = {\n    /**\n     * R.\n     */\n    r: number;\n  };\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_9(arg: Fn9Arg): Promise<Fn9Returned>;\n}\n```",
+   "---\nmode: best_match\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. schemas.fn_9 - 5.7\n2. schemas.fn_3 - 5.5\n3. schemas.fnCase6 - 5.4\n4. schemas.fnCase0 - 5.3\n5. schemas.fn_7 - 0.3\n6. schemas.fn_5 - 0.2\n7. schemas.fn_1 - 0.2\n8. schemas.fnCase4 - 0.2\n9. schemas.fnCase8 - 0.2\n10. schemas.fnCase2 - 0.2"
+  ],
+  "notices": [
+   {
+    "mode": "details",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "declarations_1",
+  "messages": [
+   "---\nmode: details\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 10\nloadedFunctionCount: 10\nloadedFunctions:\n  - name: schemas.fnCase10\n    connector: schemas\n  - name: schemas.fn_11\n    connector: schemas\n  - name: schemas.fnCase12\n    connector: schemas\n  - name: schemas.fn_13\n    connector: schemas\n  - name: schemas.fnCase14\n    connector: schemas\n  - name: schemas.fn_15\n    connector: schemas\n  - name: schemas.fnCase16\n    connector: schemas\n  - name: schemas.fn_17\n    connector: schemas\n  - name: schemas.fnCase18\n    connector: schemas\n  - name: schemas.fn_19\n    connector: schemas\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: schemas\n// function: schemas.fnCase10\n// tool: tools.schemas.fnCase10\n\ndeclare namespace tools.schemas {\n  type FnCase10Arg = {\n    a?: string;\n  };\n  type FnCase10Returned = unknown;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase10(arg?: FnCase10Arg): Promise<FnCase10Returned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: schemas\n// function: schemas.fn_11\n// tool: tools.schemas.fn_11\n\ndeclare namespace tools.schemas {\n  type Fn11Arg = {\n    /**\n     * Obj.\n     */\n    o?: {\n      i?: {\n        /**\n         * J.\n         */\n        j: number;\n      };\n    };\n  };\n  type Fn11Returned = string;\n  function fn_11(arg?: Fn11Arg): Promise<Fn11Returned>;\n}\n```\n\n```ts\n// Result 3.\n// connector: schemas\n// function: schemas.fnCase12\n// tool: tools.schemas.fnCase12\n\ndeclare namespace tools.schemas {\n  type FnCase12Arg = {\n    u?: {\n      k: \"a\";\n    } | {\n      k: \"b\";\n      v: number;\n    };\n  };\n  type FnCase12Returned = string;\n  function fnCase12(arg?: FnCase12Arg): Promise<FnCase12Returned>;\n}\n```\n\n```ts\n// Result 4.\n// connector: schemas\n// function: schemas.fn_13\n// tool: tools.schemas.fn_13\n\ndeclare namespace tools.schemas {\n  type InputNode = {\n    next?: InputNode;\n    v?: number;\n  };\n  type Fn13Arg = {\n    n?: InputNode;\n  };\n  type Fn13Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_13(arg?: Fn13Arg): Promise<Fn13Returned>;\n}\n```\n\n```ts\n// Result 5.\n// connector: schemas\n// function: schemas.fnCase14\n// tool: tools.schemas.fnCase14\n\ndeclare namespace tools.schemas {\n  type FnCase14Arg = {\n    t?: null | number | string;\n    e?: 1 | 2;\n    /**\n     * @minimum 1.0\n     * @maximum 1000.0\n     */\n    f?: number;\n    g?: \"a\\\"b\" | \"it's\";\n  };\n  type FnCase14Returned = string;\n  function fnCase14(arg?: FnCase14Arg): Promise<FnCase14Returned>;\n}\n```\n\n```ts\n// Result 6.\n// connector: schemas\n// function: schemas.fn_15\n// tool: tools.schemas.fn_15\n\ndeclare namespace tools.schemas {\n  type Fn15Arg = {\n    /**\n     * Has *\\/ inside and trailing spaces   \n     */\n    a?: string;\n  };\n  type Fn15Returned = string;\n  function fn_15(arg?: Fn15Arg): Promise<Fn15Returned>;\n}\n```\n\n```ts\n// Result 7.\n// connector: schemas\n// function: schemas.fnCase16\n// tool: tools.schemas.fnCase16\n\ndeclare namespace tools.schemas {\n  type FnCase16Arg = {\n    /**\n     *    \n     */\n    a?: string;\n  };\n  type FnCase16Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase16(arg?: FnCase16Arg): Promise<FnCase16Returned>;\n}\n```\n\n```ts\n// Result 8.\n// connector: schemas\n// function: schemas.fn_17\n// tool: tools.schemas.fn_17\n\ndeclare namespace tools.schemas {\n  type Fn17Arg = {\n    x?: string;\n  };\n  type Fn17Returned = {\n    y?: string;\n  };\n  function fn_17(arg?: Fn17Arg): Promise<Fn17Returned>;\n}\n```\n\n```ts\n// Result 9.\n// connector: schemas\n// function: schemas.fnCase18\n// tool: tools.schemas.fnCase18\n\ndeclare namespace tools.schemas {\n  type InputA = \"p\" | \"q\";\n  type InputB = {\n    a?: InputA;\n  };\n  type OutputA = number;\n  type FnCase18Arg = {\n    b?: InputB;\n  };\n  type FnCase18Returned = {\n    r?: OutputA;\n  };\n  function fnCase18(arg?: FnCase18Arg): Promise<FnCase18Returned>;\n}\n```\n\n```ts\n// Result 10.\n// connector: schemas\n// function: schemas.fn_19\n// tool: tools.schemas.fn_19\n\ndeclare namespace tools.schemas {\n  type Fn19Arg = {\n    a?: Array<number | string>;\n    b?: Array<null | string>;\n    c?: Array<Array<string>>;\n  };\n  type Fn19Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_19(arg?: Fn19Arg): Promise<Fn19Returned>;\n}\n```",
+   "---\nmode: best_match\nrelevantFunctionCount: 9\nrelatedFunctionCount: 9\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. schemas.fnCase16 - 5.8\n2. schemas.fnCase10 - 5.8\n3. schemas.fn_19 - 5.7\n4. schemas.fn_13 - 5.6\n5. schemas.fn_17 - 0.4\n6. schemas.fn_15 - 0.3\n7. schemas.fnCase14 - 0.3\n8. schemas.fn_11 - 0.3\n9. schemas.fnCase12 - 0.2"
+  ],
+  "notices": [
+   {
+    "mode": "details",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 9,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "declarations_2",
+  "messages": [
+   "---\nmode: details\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 10\nloadedFunctionCount: 10\nloadedFunctions:\n  - name: schemas.fnCase20\n    connector: schemas\n  - name: schemas.fn_21\n    connector: schemas\n  - name: schemas.fnCase22\n    connector: schemas\n  - name: schemas.fn_23\n    connector: schemas\n  - name: schemas.fnCase24\n    connector: schemas\n  - name: schemas.fn_25\n    connector: schemas\n  - name: schemas.fnCase26\n    connector: schemas\n  - name: schemas.fn_27\n    connector: schemas\n  - name: schemas.fnCase28\n    connector: schemas\n  - name: schemas.fn_29\n    connector: schemas\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: schemas\n// function: schemas.fnCase20\n// tool: tools.schemas.fnCase20\n\ndeclare namespace tools.schemas {\n  type FnCase20Arg = {\n    /**\n     * x\n     * @minLength 1\n     */\n    a: string;\n  };\n  /**\n   * The result.\n   */\n  type FnCase20Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase20(arg: FnCase20Arg): Promise<FnCase20Returned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: schemas\n// function: schemas.fn_21\n// tool: tools.schemas.fn_21\n\ndeclare namespace tools.schemas {\n  type Fn21Arg = {\n    a?: unknown;\n    b?: unknown;\n    c?: unknown;\n    d?: unknown;\n  };\n  type Fn21Returned = string;\n  function fn_21(arg?: Fn21Arg): Promise<Fn21Returned>;\n}\n```\n\n```ts\n// Result 3.\n// connector: schemas\n// function: schemas.fnCase22\n// tool: tools.schemas.fnCase22\n\ndeclare namespace tools.schemas {\n  type FnCase22Arg = {\n    u?: {\n      a?: string;\n    } | {\n      z?: string;\n    };\n    v?: string;\n    w?: {\n      a?: string;\n    } & {\n      b?: string;\n    };\n  };\n  type FnCase22Returned = string;\n  function fnCase22(arg?: FnCase22Arg): Promise<FnCase22Returned>;\n}\n```\n\n```ts\n// Result 4.\n// connector: schemas\n// function: schemas.fn_23\n// tool: tools.schemas.fn_23\n\ndeclare namespace tools.schemas {\n  type InputAlpha = number;\n  type InputZed = string;\n  type Fn23Arg = {\n    /**\n     * Zz.\n     */\n    z?: InputZed;\n    a?: InputAlpha;\n    unused?: string;\n  };\n  type Fn23Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_23(arg?: Fn23Arg): Promise<Fn23Returned>;\n}\n```\n\n```ts\n// Result 5.\n// connector: schemas\n// function: schemas.fnCase24\n// tool: tools.schemas.fnCase24\n\ndeclare namespace tools.schemas {\n  type FnCase24Arg = {\n    m?: {\n      a?: string;\n    };\n    n?: Record<string, unknown>;\n    o?: Record<string, unknown>;\n    p?: Array<unknown>;\n    q?: Array<unknown>;\n    r?: [string];\n  };\n  type FnCase24Returned = string;\n  function fnCase24(arg?: FnCase24Arg): Promise<FnCase24Returned>;\n}\n```\n\n```ts\n// Result 6.\n// connector: schemas\n// function: schemas.fn_25\n// tool: tools.schemas.fn_25\n\ndeclare namespace tools.schemas {\n  type Fn25Arg = {\n    /**\n     * List.\n     */\n    a?: Array<string>;\n    /**\n     * B.\n     */\n    b?: null | string;\n    /**\n     * When.\n     */\n    c?: string;\n  };\n  type Fn25Returned = string;\n  function fn_25(arg?: Fn25Arg): Promise<Fn25Returned>;\n}\n```\n\n```ts\n// Result 7.\n// connector: schemas\n// function: schemas.fnCase26\n// tool: tools.schemas.fnCase26\n\ndeclare namespace tools.schemas {\n  type FnCase26Arg = {\n    e?: \"x\\ny\" | -3 | 1.5 | [1,2] | {\"a\":1};\n    k?: null;\n    l?: 1.0;\n  };\n  type FnCase26Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase26(arg?: FnCase26Arg): Promise<FnCase26Returned>;\n}\n```\n\n```ts\n// Result 8.\n// connector: schemas\n// function: schemas.fn_27\n// tool: tools.schemas.fn_27\n\ndeclare namespace tools.schemas {\n  type Fn27Arg = {\n    /**\n     * @minLength 0\n     * @maxLength 10\n     */\n    s?: string;\n    /**\n     * @minimum -5\n     * @maximum 1e+21\n     */\n    i?: number;\n    /**\n     * @minimum 0.0001\n     * @maximum 0.00001\n     */\n    f?: number;\n  };\n  type Fn27Returned = string;\n  function fn_27(arg?: Fn27Arg): Promise<Fn27Returned>;\n}\n```\n\n```ts\n// Result 9.\n// connector: schemas\n// function: schemas.fnCase28\n// tool: tools.schemas.fnCase28\n\ndeclare namespace tools.schemas {\n  type FnCase28Arg = {\n    a?: string;\n  };\n  type FnCase28Returned = string;\n  function fnCase28(arg?: FnCase28Arg): Promise<FnCase28Returned>;\n}\n```\n\n```ts\n// Result 10.\n// connector: schemas\n// function: schemas.fn_29\n// tool: tools.schemas.fn_29\n\ndeclare namespace tools.schemas {\n  type Fn29Arg = {\n    a: string;\n  };\n  type Fn29Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_29(arg: Fn29Arg): Promise<Fn29Returned>;\n}\n```",
+   "---\nmode: best_match\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. schemas.fn_29 - 5.9\n2. schemas.fnCase20 - 5.6\n3. schemas.fn_23 - 5.5\n4. schemas.fnCase26 - 5.3\n5. schemas.fnCase22 - 0.2\n6. schemas.fnCase24 - 0.2\n7. schemas.fn_25 - 0.2\n8. schemas.fnCase28 - 0.2\n9. schemas.fn_27 - 0.2\n10. schemas.fn_21 - 0.1"
+  ],
+  "notices": [
+   {
+    "mode": "details",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "declarations_3",
+  "messages": [
+   "---\nmode: details\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 10\nloadedFunctionCount: 10\nloadedFunctions:\n  - name: schemas.fnCase30\n    connector: schemas\n  - name: schemas.fn_31\n    connector: schemas\n  - name: schemas.fnCase32\n    connector: schemas\n  - name: schemas.fn_33\n    connector: schemas\n  - name: schemas.fnCase34\n    connector: schemas\n  - name: schemas.fn_35\n    connector: schemas\n  - name: schemas.fnCase36\n    connector: schemas\n  - name: schemas.fn_37\n    connector: schemas\n  - name: schemas.fnCase38\n    connector: schemas\n  - name: schemas.fn_39\n    connector: schemas\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: schemas\n// function: schemas.fnCase30\n// tool: tools.schemas.fnCase30\n\ndeclare namespace tools.schemas {\n  type FnCase30Arg = {\n    /**\n     * Line one.\n     *\n     * Line three.\n     * CRLF\n     */\n    a?: string;\n  };\n  type FnCase30Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase30(arg?: FnCase30Arg): Promise<FnCase30Returned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: schemas\n// function: schemas.fn_31\n// tool: tools.schemas.fn_31\n\ndeclare namespace tools.schemas {\n  type Fn31Arg = {\n    /**\n     * Empty.\n     */\n    a?: Record<string, unknown>;\n    b?: Record<string, never>;\n  };\n  type Fn31Returned = string;\n  function fn_31(arg?: Fn31Arg): Promise<Fn31Returned>;\n}\n```\n\n```ts\n// Result 3.\n// connector: schemas\n// function: schemas.fnCase32\n// tool: tools.schemas.fnCase32\n\ndeclare namespace tools.schemas {\n  type FnCase32Arg = {\n    /**\n     * @minimum 1\n     * @maximum 9\n     * @exclusiveMinimum 0\n     * @exclusiveMaximum 10\n     * @minLength 1\n     * @maxLength 3\n     * @minProperties 1\n     * @maxProperties 3\n     */\n    n?: 5 | null;\n  };\n  type FnCase32Returned = string;\n  function fnCase32(arg?: FnCase32Arg): Promise<FnCase32Returned>;\n}\n```\n\n```ts\n// Result 4.\n// connector: schemas\n// function: schemas.fn_33\n// tool: tools.schemas.fn_33\n\ndeclare namespace tools.schemas {\n  /**\n   * U.\n   */\n  type InputUsed = number;\n  type Fn33Arg = {\n    u?: InputUsed;\n  };\n  type Fn33Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_33(arg?: Fn33Arg): Promise<Fn33Returned>;\n}\n```\n\n```ts\n// Result 5.\n// connector: schemas\n// function: schemas.fnCase34\n// tool: tools.schemas.fnCase34\n\ndeclare namespace tools.schemas {\n  type InputQ = string;\n  type FnCase34Arg = {\n    r?: Record<string, {\n      /**\n       * A.\n       */\n      a: string;\n    }>;\n    e?: Array<\"a\" | \"b\">;\n    x?: InputQ | null;\n  };\n  type FnCase34Returned = string;\n  function fnCase34(arg?: FnCase34Arg): Promise<FnCase34Returned>;\n}\n```\n\n```ts\n// Result 6.\n// connector: schemas\n// function: schemas.fn_35\n// tool: tools.schemas.fn_35\n\ndeclare namespace tools.schemas {\n  /**\n   * Multi\n   * line\n   */\n  type Fn35Arg = {\n    s?: string;\n    /**\n     * a *\\/ b /* c\n     */\n    t?: string;\n  };\n  /**\n   * none\n   */\n  type Fn35Returned = Record<string, never>;\n  function fn_35(arg?: Fn35Arg): Promise<Fn35Returned>;\n}\n```\n\n```ts\n// Result 7.\n// connector: schemas\n// function: schemas.fnCase36\n// tool: tools.schemas.fnCase36\n\ndeclare namespace tools.schemas {\n  type FnCase36Arg = {\n    /**\n     * x\n     * @minLength 1\n     */\n    a?: string;\n    /**\n     * @maximum 30.0\n     * @exclusiveMinimum 0\n     */\n    b?: number;\n  };\n  type FnCase36Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase36(arg?: FnCase36Arg): Promise<FnCase36Returned>;\n}\n```\n\n```ts\n// Result 8.\n// connector: schemas\n// function: schemas.fn_37\n// tool: tools.schemas.fn_37\n\ndeclare namespace tools.schemas {\n  type InputAB = number;\n  type InputLowerCase = boolean;\n  type InputMyDef = string;\n  type Fn37Arg = {\n    x?: InputMyDef;\n    y?: InputAB;\n    z?: InputLowerCase;\n  };\n  type Fn37Returned = string;\n  function fn_37(arg?: Fn37Arg): Promise<Fn37Returned>;\n}\n```\n\n```ts\n// Result 9.\n// connector: schemas\n// function: schemas.fnCase38\n// tool: tools.schemas.fnCase38\n\ndeclare namespace tools.schemas {\n  type FnCase38Arg = {\n    a?: string;\n  };\n  type FnCase38Returned = string;\n  function fnCase38(arg: FnCase38Arg): Promise<FnCase38Returned>;\n}\n```\n\n```ts\n// Result 10.\n// connector: schemas\n// function: schemas.fn_39\n// tool: tools.schemas.fn_39\n\ndeclare namespace tools.schemas {\n  /**\n   * A D.\n   */\n  type InputD = {\n    q?: string;\n  };\n  type Fn39Arg = {\n    w?: {\n      a?: string;\n    } & {\n      z?: string;\n    };\n    v?: \"x\" | null;\n    /**\n     * Ds.\n     */\n    u?: Array<InputD>;\n  };\n  type Fn39Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_39(arg?: Fn39Arg): Promise<Fn39Returned>;\n}\n```",
+   "---\nmode: best_match\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. schemas.fn_33 - 5.2\n2. schemas.fnCase30 - 5.1\n3. schemas.fnCase36 - 4.9\n4. schemas.fn_39 - 4.9\n5. schemas.fn_37 - 1.2\n6. schemas.fnCase34 - 0.2\n7. schemas.fn_31 - 0.2\n8. schemas.fn_35 - 0.2\n9. schemas.fnCase38 - 0.2\n10. schemas.fnCase32 - 0.1"
+  ],
+  "notices": [
+   {
+    "mode": "details",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "declarations_4",
+  "messages": [
+   "---\nmode: details\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 10\nloadedFunctionCount: 10\nloadedFunctions:\n  - name: schemas.fnCase40\n    connector: schemas\n  - name: schemas.fn_41\n    connector: schemas\n  - name: schemas.fnCase42\n    connector: schemas\n  - name: schemas.fn_43\n    connector: schemas\n  - name: schemas.fnCase44\n    connector: schemas\n  - name: schemas.fn_45\n    connector: schemas\n  - name: schemas.fnCase46\n    connector: schemas\n  - name: schemas.fn_47\n    connector: schemas\n  - name: schemas.fnCase48\n    connector: schemas\n  - name: schemas.fn_49\n    connector: schemas\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: schemas\n// function: schemas.fnCase40\n// tool: tools.schemas.fnCase40\n\ndeclare namespace tools.schemas {\n  type FnCase40Arg = {\n    /**\n     * Map.\n     */\n    o?: Record<string, string>;\n    p?: Array<string> | null;\n    q?: null | {\n      a?: string;\n    };\n    r?: \"<a&b>\" | \"é\" | \" \";\n  };\n  type FnCase40Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase40(arg?: FnCase40Arg): Promise<FnCase40Returned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: schemas\n// function: schemas.fn_41\n// tool: tools.schemas.fn_41\n\ndeclare namespace tools.schemas {\n  type Fn41Arg = {\n    class?: string;\n    default?: string;\n    \"a.b\"?: string;\n    \"é\"?: string;\n    \"\"?: string;\n  };\n  type Fn41Returned = string;\n  function fn_41(arg?: Fn41Arg): Promise<Fn41Returned>;\n}\n```\n\n```ts\n// Result 3.\n// connector: schemas\n// function: schemas.fnCase42\n// tool: tools.schemas.fnCase42\n\ndeclare namespace tools.schemas {\n  type FnCase42Arg = {\n    a?: number | string;\n    b?: number;\n    c?: Array<string> | string;\n  };\n  type FnCase42Returned = string;\n  function fnCase42(arg?: FnCase42Arg): Promise<FnCase42Returned>;\n}\n```\n\n```ts\n// Result 4.\n// connector: schemas\n// function: schemas.fn_43\n// tool: tools.schemas.fn_43\n\ndeclare namespace tools.schemas {\n  type Fn43Arg = {\n    a?: string;\n  } | {\n    b?: string;\n  };\n  type Fn43Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_43(arg?: Fn43Arg): Promise<Fn43Returned>;\n}\n```\n\n```ts\n// Result 5.\n// connector: schemas\n// function: schemas.fnCase44\n// tool: tools.schemas.fnCase44\n\ndeclare namespace tools.schemas {\n  type FnCase44Arg = {\n    a?: string;\n  };\n  type FnCase44Returned = string;\n  function fnCase44(arg?: FnCase44Arg): Promise<FnCase44Returned>;\n}\n```\n\n```ts\n// Result 6.\n// connector: schemas\n// function: schemas.fn_45\n// tool: tools.schemas.fn_45\n\ndeclare namespace tools.schemas {\n  type Fn45Arg = Record<string, string>;\n  type Fn45Returned = string;\n  function fn_45(arg?: Fn45Arg): Promise<Fn45Returned>;\n}\n```\n\n```ts\n// Result 7.\n// connector: schemas\n// function: schemas.fnCase46\n// tool: tools.schemas.fnCase46\n\ndeclare namespace tools.schemas {\n  type FnCase46Arg = {\n    a?: string;\n  };\n  type FnCase46Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase46(arg?: FnCase46Arg): Promise<FnCase46Returned>;\n}\n```\n\n```ts\n// Result 8.\n// connector: schemas\n// function: schemas.fn_47\n// tool: tools.schemas.fn_47\n\ndeclare namespace tools.schemas {\n  type Fn47Arg = {\n    /**\n     * R.\n     */\n    r?: null | number | string;\n    s?: Array<string>;\n    t?: number;\n    u?: number;\n  };\n  type Fn47Returned = string;\n  function fn_47(arg?: Fn47Arg): Promise<Fn47Returned>;\n}\n```\n\n```ts\n// Result 9.\n// connector: schemas\n// function: schemas.fnCase48\n// tool: tools.schemas.fnCase48\n\ndeclare namespace tools.schemas {\n  type FnCase48Arg = {\n    /**\n     * @minimum 1e+16\n     * @maximum 0.00001\n     * @exclusiveMinimum 1e-7\n     * @exclusiveMaximum 12345678901234567890\n     */\n    a?: number;\n    /**\n     * @minimum -0.0\n     * @maximum 2.5\n     * @minLength 3.0\n     * @maxProperties 0\n     */\n    b?: number;\n    /**\n     * @minimum 1e+21\n     * @maximum 0.0001\n     */\n    c?: number;\n  };\n  type FnCase48Returned = string;\n  function fnCase48(arg?: FnCase48Arg): Promise<FnCase48Returned>;\n}\n```\n\n```ts\n// Result 10.\n// connector: schemas\n// function: schemas.fn_49\n// tool: tools.schemas.fn_49\n\ndeclare namespace tools.schemas {\n  type Fn49Arg = {\n    a?: string;\n  };\n  /**\n   * Out.\n   */\n  type Fn49Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fn_49(arg?: Fn49Arg): Promise<Fn49Returned>;\n}\n```",
+   "---\nmode: best_match\nrelevantFunctionCount: 10\nrelatedFunctionCount: 10\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. schemas.fn_49 - 5.8\n2. schemas.fn_43 - 5.8\n3. schemas.fnCase46 - 5.7\n4. schemas.fnCase40 - 5.4\n5. schemas.fn_41 - 0.3\n6. schemas.fnCase42 - 0.2\n7. schemas.fn_45 - 0.2\n8. schemas.fn_47 - 0.2\n9. schemas.fnCase44 - 0.2\n10. schemas.fnCase48 - 0.1"
+  ],
+  "notices": [
+   {
+    "mode": "details",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 10,
+    "connector_notice_count": 0
+   }
+  ]
+ },
+ {
+  "name": "declarations_5",
+  "messages": [
+   "---\nmode: details\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\nrequestedFunctionCount: 2\nloadedFunctionCount: 2\nloadedFunctions:\n  - name: schemas.fnCase50\n    connector: schemas\n  - name: schemas.fn_51\n    connector: schemas\n---\n\n# Tool Function Details\n\n```ts\n// Result 1.\n// connector: schemas\n// function: schemas.fnCase50\n// tool: tools.schemas.fnCase50\n\ndeclare namespace tools.schemas {\n  /**\n   * Def.\n   * @minLength 1\n   */\n  type InputQ = string;\n  type FnCase50Arg = {\n    /**\n     * Own.\n     */\n    a?: InputQ;\n    b?: InputQ;\n  };\n  type FnCase50Returned = string;\n  /**\n   * Schema case.\n   *\n   * Second paragraph.\n   */\n  function fnCase50(arg?: FnCase50Arg): Promise<FnCase50Returned>;\n}\n```\n\n```ts\n// Result 2.\n// connector: schemas\n// function: schemas.fn_51\n// tool: tools.schemas.fn_51\n\ndeclare namespace tools.schemas {\n  type Fn51Arg = {\n    /**\n     * @minimum 1e+16\n     * @maximum 0.00001\n     * @exclusiveMinimum 1e-7\n     * @exclusiveMaximum 12345678901234567890\n     */\n    a?: number;\n    /**\n     * @minimum -0.0\n     * @maximum 2.5\n     * @minLength 3.0\n     * @maxProperties 0\n     */\n    b?: number;\n  };\n  type Fn51Returned = string;\n  function fn_51(arg?: Fn51Arg): Promise<Fn51Returned>;\n}\n```",
+   "---\nmode: best_match\nrelevantFunctionCount: 2\nrelatedFunctionCount: 2\nrelatedConnectorCount: 1\nrelevantConnectorNoticeCount: 0\n---\n\n# Best Matching Tool Candidates\n\n1. schemas.fnCase50 - 6.3\n2. schemas.fn_51 - 0.5"
+  ],
+  "notices": [
+   {
+    "mode": "details",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   },
+   {
+    "mode": "best_match",
+    "tool_count": 2,
+    "connector_notice_count": 0
+   }
+  ]
+ }
+]

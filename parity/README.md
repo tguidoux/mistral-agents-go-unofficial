@@ -57,6 +57,7 @@ matches, so that the entry is removed. The comparison also masks one field, belo
 
 Behaviour outside the scenarios that is known to differ:
 
-- `search_tool_functions` answers with Python's YAML front matter and TypeScript declarations; Go answers JSON.
+- `search_tool_functions` details for the `agents.*` functions: the Go functions' schemas and descriptions differ
+  from Python's, so their declarations (and the scores best_match gives them) differ.
 - An error's type name comes from the Go error type (`errorString` for `errors.New`), where Python names the
   exception class.

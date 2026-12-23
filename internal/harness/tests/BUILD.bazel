@@ -7,6 +7,7 @@ mag_go_test(
         "program_parity_test.go",
         "program_test.go",
         "providers_test.go",
+        "search_parity_test.go",
     ],
     data = glob(["testdata/**"]),
     deps = [
