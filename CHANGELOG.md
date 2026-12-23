@@ -51,6 +51,12 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   client). Import `agents/remote` to register the transport.
 - `internal/transport/unixjsonrpc` and `internal/transport/socket`: JSON-RPC 2.0 over the `agents app-server`
   session socket, with the Session API errors the server reports by name raised again on the client.
+- The app layer (`internal/app`) and the `agents` CLI (`cmd/agents`): `agents init` creates a Go project (a module,
+  a `main.go` that serves its agent, a Dockerfile, a `.env` and a first commit), `agents info` builds it and shows
+  what it declares, `agents chat` talks to the project's agent in-process or to a served or deployed agent by name,
+  `agents serve` registers it in the workspace, `agents deploy` sends the pushed commit to Studio, and `agents list`,
+  `agents logs` and `agents shutdown` manage the deployed agents. `agents app-server` serves a project's Sessions as
+  JSON-RPC on a Unix socket. A Go project exposes its agent with `agents.Serve(ctx, agent)`.
 - `AGENTS_SDK_STRICT_SOURCES`: a start cancels the session and raises `SourcesLeftOutError` when an MCP server or
   a connector was left out.
 
@@ -62,6 +68,8 @@ The upstream changelog of each version applies; this file lists the Go-specific 
   `step()`, the durable `Date`/`Math.random` and the `max_effects`/`max_operations` budgets are not ported, and
   `search_tool_functions` has no `all_connector_capabilities` mode (connectors do not run locally).
 - MCP servers, connectors, skills and sign-ins from sources are declared but not run locally.
-- The socket transport calls the app server's procedures and maps its errors, but does not yet adapt the harness
-  wire models (camelCase by alias) to the `agents.Transport` seam; the datalake telemetry and the GenAI tracing of
-  the worker are not ported.
+- `agents serve`, `agents deploy` and the hidden `run-worker` / `run-shared-worker` reach the Temporal worker
+  through `internal/app/workerrunner`; until the worker package registers its entry point, they say the worker is
+  not available in this build. The datalake telemetry and the GenAI tracing of the worker are not ported.
+- The tests that build a Go project (`agents init`, `agents info`, the loader) need a `go` command and a module
+  cache: they run under `go test` and skip under the Bazel sandbox.

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -96,22 +97,23 @@ func run(t *testing.T, dir string, env []string, args ...string) (string, int) {
 	return string(output), code
 }
 
-// fakeControlPlane answers the Agents API routes the CLI uses.
-func fakeControlPlane(t *testing.T) (*httptest.Server, map[string]*agentsclient.AgentDetailResponse) {
+// fakeControlPlane answers the Agents API routes the CLI uses. Its agents are set through add, which the
+// server's handler reads under the same lock.
+func fakeControlPlane(t *testing.T) (*httptest.Server, *fakeAgents) {
 	t.Helper()
-	agents := map[string]*agentsclient.AgentDetailResponse{}
+	listed := &fakeAgents{byName: map[string]*agentsclient.AgentDetailResponse{}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/agents":
 			items := []agentsclient.AgentResponse{}
-			for _, agent := range agents {
+			for _, agent := range listed.snapshot() {
 				items = append(items, agentsclient.AgentResponse{AgentName: agent.AgentName, Source: agent.Source,
 					IsActive: agent.IsActive, Managed: agent.Managed})
 			}
 			_ = json.NewEncoder(w).Encode(agentsclient.ListAgentsResponse{Items: items})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/agents/by-name/"):
-			agent, ok := agents[strings.TrimPrefix(r.URL.Path, "/agents/by-name/")]
+			agent, ok := listed.snapshot()[strings.TrimPrefix(r.URL.Path, "/agents/by-name/")]
 			if !ok {
 				w.WriteHeader(http.StatusNotFound)
 				_, _ = w.Write([]byte(`{"detail":"not found"}`))
@@ -125,7 +127,29 @@ func fakeControlPlane(t *testing.T) (*httptest.Server, map[string]*agentsclient.
 		}
 	}))
 	t.Cleanup(server.Close)
-	return server, agents
+	return server, listed
+}
+
+// fakeAgents is the agents a fake control plane knows, safe to change while it serves.
+type fakeAgents struct {
+	mu     sync.Mutex
+	byName map[string]*agentsclient.AgentDetailResponse
+}
+
+func (f *fakeAgents) add(agent *agentsclient.AgentDetailResponse) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.byName[agent.AgentName] = agent
+}
+
+func (f *fakeAgents) snapshot() map[string]*agentsclient.AgentDetailResponse {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	copied := make(map[string]*agentsclient.AgentDetailResponse, len(f.byName))
+	for name, agent := range f.byName {
+		copied[name] = agent
+	}
+	return copied
 }
 
 func TestVersionAndHelp(t *testing.T) {
@@ -204,8 +228,8 @@ func TestInfoShowsTheAgentOfAProject(t *testing.T) {
 
 func TestListPrintsTheWorkspaceAgents(t *testing.T) {
 	server, listed := fakeControlPlane(t)
-	listed["weather"] = &agentsclient.AgentDetailResponse{AgentName: "weather", Source: "workspace", IsActive: true, Managed: true}
-	listed["notes"] = &agentsclient.AgentDetailResponse{AgentName: "notes", Source: "workspace"}
+	listed.add(&agentsclient.AgentDetailResponse{AgentName: "weather", Source: "workspace", IsActive: true, Managed: true})
+	listed.add(&agentsclient.AgentDetailResponse{AgentName: "notes", Source: "workspace"})
 	env := []string{"MISTRAL_API_KEY=key", "AGENTS_SDK_DEPLOY_CONTROL_PLANE_URL=" + server.URL}
 	output, code := run(t, t.TempDir(), env, "list")
 	require.Equal(t, 0, code, output)
@@ -223,8 +247,8 @@ func TestListSaysWhenTheWorkspaceHasNoAgent(t *testing.T) {
 
 func TestShutdownShutsTheNamedVersionDown(t *testing.T) {
 	server, listed := fakeControlPlane(t)
-	listed["weather"] = &agentsclient.AgentDetailResponse{AgentID: "ag-1", AgentName: "weather", DeploymentName: "weather",
-		Source: "workspace", Managed: true, IsDefault: true}
+	listed.add(&agentsclient.AgentDetailResponse{AgentID: "ag-1", AgentName: "weather", DeploymentName: "weather",
+		Source: "workspace", Managed: true, IsDefault: true})
 	env := []string{"MISTRAL_API_KEY=key", "AGENTS_SDK_DEPLOY_CONTROL_PLANE_URL=" + server.URL}
 	output, code := run(t, t.TempDir(), env, "shutdown", "--yes", "weather")
 	require.Equal(t, 0, code, output)
@@ -236,8 +260,8 @@ func TestShutdownShutsTheNamedVersionDown(t *testing.T) {
 
 func TestLogsPrintADeployedAgentsLines(t *testing.T) {
 	server, listed := fakeControlPlane(t)
-	listed["weather"] = &agentsclient.AgentDetailResponse{AgentID: "ag-1", AgentName: "weather", DeploymentName: "weather",
-		Source: "workspace", Managed: true}
+	listed.add(&agentsclient.AgentDetailResponse{AgentID: "ag-1", AgentName: "weather", DeploymentName: "weather",
+		Source: "workspace", Managed: true})
 	logs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"results":[{"body":"hello","log_attributes":{"stream":"stdout"}}]}`))
 	}))
