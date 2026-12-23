@@ -5,6 +5,7 @@ mag_go_test(
     srcs = [
         "channels_test.go",
         "inbound_ledger_test.go",
+        "listen_mailbox_test.go",
         "revival_test.go",
         "session_limits_test.go",
         "start_input_test.go",
