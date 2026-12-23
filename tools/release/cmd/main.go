@@ -1,7 +1,8 @@
 // Command release checks and prepares Go module releases that mirror PyPI mistralai-agents versions.
 //
 //	release current            print the mirrored PyPI version (agents.Version)
-//	release pypi-latest        print the latest PyPI version
+//	release pypi-latest        print the newest PyPI version Go can mirror (pre-releases included, PEP 440 order)
+//	release pypi-newer         print it only when it is strictly newer than agents.Version
 //	release check <tag>        fail unless <tag> matches agents.Version
 //	release notes <tag>        print the CHANGELOG.md section of <tag>
 //	release tag                create and push the git tag of agents.Version
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
@@ -32,7 +34,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: release current|pypi-latest|check <tag>|notes <tag>|tag")
+		return fmt.Errorf("usage: release current|pypi-latest|pypi-newer|check <tag>|notes <tag>|tag")
 	}
 	switch args[0] {
 	case "current":
@@ -44,6 +46,19 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Println(v)
+		return nil
+	case "pypi-newer":
+		v, err := pypiLatest()
+		if err != nil {
+			return err
+		}
+		newer, err := release.IsNewer(v, agents.Version)
+		if err != nil {
+			return err
+		}
+		if newer {
+			fmt.Println(v)
+		}
 		return nil
 	case "check":
 		return check(arg(args))
@@ -65,6 +80,9 @@ func run(args []string) error {
 	case "tag":
 		tag, err := release.GoTag(agents.Version)
 		if err != nil {
+			return err
+		}
+		if err := release.CheckTagIsNew(tag, git); err != nil {
 			return err
 		}
 		for _, c := range [][]string{{"tag", "-a", tag, "-m", "mistralai-agents " + agents.Version}, {"push", "origin", tag}} {
@@ -108,12 +126,33 @@ func pypiLatest() (string, error) {
 		return "", fmt.Errorf("PyPI returned %s", resp.Status)
 	}
 	var body struct {
-		Info struct {
-			Version string `json:"version"`
-		} `json:"info"`
+		Releases map[string][]struct {
+			Yanked bool `json:"yanked"`
+		} `json:"releases"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		return "", err
 	}
-	return body.Info.Version, nil
+	var versions []string
+	for v, files := range body.Releases {
+		for _, f := range files {
+			if !f.Yanked {
+				versions = append(versions, v)
+				break
+			}
+		}
+	}
+	latest := release.Newest(versions)
+	if latest == "" {
+		return "", fmt.Errorf("PyPI lists no release Go can mirror")
+	}
+	return latest, nil
+}
+
+func git(args ...string) (string, error) {
+	var out strings.Builder
+	cmd := exec.Command("git", args...)
+	cmd.Stdout, cmd.Stderr = &out, os.Stderr
+	err := cmd.Run()
+	return out.String(), err
 }
