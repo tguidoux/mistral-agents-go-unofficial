@@ -1,0 +1,316 @@
+[
+ {
+  "blocked": [],
+  "name": "value_and_stdout",
+  "outcome": "Completed",
+  "tool_message": "\"Sunny in Paris\"\nstdout:\nstart"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": null,
+     "input": {
+      "city": "A"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    }
+   ]
+  ],
+  "name": "approval_pauses_and_replays_durable_values",
+  "outcome": "Completed",
+  "tool_message": "{\"w\":{\"forecast\":\"Sunny in A\"},\"time\":false,\"perf\":true,\"date\":true,\"dateString\":\"string\",\"random\":\"number\",\"uuid\":36}\nstdout:\nbefore\nafter"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": null,
+     "input": {
+      "city": "A"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    },
+    {
+     "call": null,
+     "input": {
+      "city": "B"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    }
+   ],
+   [
+    {
+     "call": null,
+     "input": {
+      "city": "B"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    }
+   ]
+  ],
+  "name": "parallel_approvals",
+  "outcome": "Completed",
+  "tool_message": "[{\"forecast\":\"Sunny in A\"},{\"forecast\":\"Sunny in B\"}]"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": null,
+     "input": {
+      "city": "A"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    }
+   ],
+   [
+    {
+     "call": null,
+     "input": {
+      "city": "B"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    }
+   ]
+  ],
+  "name": "sequential_approvals",
+  "outcome": "Completed",
+  "tool_message": "[{\"forecast\":\"Sunny in A\"},{\"forecast\":\"Sunny in B\"}]"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": null,
+     "input": {
+      "city": "P"
+     },
+     "kind": "approval",
+     "title": "Allow tools.client.get_weather?"
+    }
+   ]
+  ],
+  "name": "denied_approval_is_a_catchable_tool_error",
+  "outcome": "Completed",
+  "tool_message": "{\"name\":\"ToolError\",\"code\":\"permission_denied\",\"tool\":\"tools.client.get_weather\",\"message\":\"Tool call was rejected during approval.\"}"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": null,
+     "input": {},
+     "kind": "approval",
+     "title": "Allow tools.client.ping?"
+    }
+   ]
+  ],
+  "name": "denied_approval_uncaught",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ToolError\",\"message\":\"Tool call was rejected during approval.\",\"stack\":\"ToolError: Tool call was rejected during approval.\\n    at __toolError (<anonymous>:214:12)\\n    at __callTool (<anonymous>:366:40)\\n    at tools.<computed>.<computed> [as ping] (<anonymous>:490:48)\\n    at main (eval at <anonymous> (unknown source), <anonymous>:7:29)\\n    at eval (eval at <anonymous> (unknown source), <anonymous>:11:14)\\n    at <anonymous>:739:7\\n    at <anonymous>:768:3\",\"code\":\"permission_denied\",\"tool\":\"tools.client.ping\"}\nCalls, in order:\nconsole.log 1\ntools.client.ping 1: never started\nstdout:\nbefore\nstderr:\nerr"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": {
+      "arguments": {
+       "key": "a"
+      },
+      "name": "client.lookup"
+     },
+     "input": null,
+     "kind": "client_tool",
+     "title": null
+    }
+   ]
+  ],
+  "name": "client_tool_callback",
+  "outcome": "Completed",
+  "tool_message": "{\"v\":1}\nstdout:\nx {\"v\":1}"
+ },
+ {
+  "blocked": [],
+  "name": "string_result_of_a_tool",
+  "outcome": "Completed",
+  "tool_message": "{\"p\":\"pong\",\"t\":\"string\"}"
+ },
+ {
+  "blocked": [],
+  "name": "undefined_return",
+  "outcome": "Completed",
+  "tool_message": "null"
+ },
+ {
+  "blocked": [],
+  "name": "thrown_error_after_calls",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ToolError\",\"message\":\"The tool failed with an unexpected error.\",\"stack\":\"ToolError: The tool failed with an unexpected error.\\n    at __toolError (<anonymous>:214:12)\\n    at __callTool (<anonymous>:366:40)\\n    at tools.<computed>.<computed> [as fail] (<anonymous>:490:48)\\n    at main (eval at <anonymous> (unknown source), <anonymous>:11:22)\\n    at async eval (eval at <anonymous> (unknown source), <anonymous>:17:8)\\n    at async <anonymous>:738:21\",\"code\":\"tool_returned_error\",\"tool\":\"tools.client.fail\"}\nCalls, in order:\nconsole.log 1-2\ntools.client.ping 1-2: done\ntools.client.fail 3: failed, check effects\nDo not repeat done calls; continue with the rest.\nstdout:\na\nb"
+ },
+ {
+  "blocked": [],
+  "name": "trailing_logs",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"Error\",\"message\":\"e\",\"stack\":\"Error: e\\n    at main (eval at <anonymous> (unknown source), <anonymous>:9:9)\\n    at async eval (eval at <anonymous> (unknown source), <anonymous>:13:8)\\n    at async <anonymous>:738:21\"}\nCalls, in order:\nconsole.log 1\ntools.client.ping 1: done\nconsole.log 2-3\nDo not repeat done calls; continue with the rest.\nstdout:\na\nx\ny"
+ },
+ {
+  "blocked": [],
+  "name": "log_between_parallel_calls",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"Error\",\"message\":\"e\",\"stack\":\"Error: e\\n    at main (eval at <anonymous> (unknown source), <anonymous>:14:9)\\n    at async eval (eval at <anonymous> (unknown source), <anonymous>:18:8)\\n    at async <anonymous>:738:21\"}\nCalls, in order:\ntools.client.ping 1: done\nconsole.log 1\ntools.client.get_weather 2: done\nDo not repeat done calls; continue with the rest.\nstdout:\nmid"
+ },
+ {
+  "blocked": [],
+  "name": "returned_tool_error",
+  "outcome": "Completed",
+  "tool_message": "{\"message\":\"The tool failed with an unexpected error.\",\"name\":\"ToolError\",\"code\":\"tool_returned_error\",\"tool\":\"tools.client.fail\"}"
+ },
+ {
+  "blocked": [],
+  "name": "invalid_arguments_caught",
+  "outcome": "Completed",
+  "tool_message": "{\"name\":\"ToolError\",\"code\":\"invalid_arguments\",\"message\":\"Invalid arguments for tools.client.get_weather: \\\"city\\\" is a required property\",\"details\":{\"type\":\"jsonSchemaArgumentValidationError\",\"functionName\":\"provided_tool::client::get_weather\",\"argumentsValidationErrors\":[{\"instancePath\":\"\",\"schemaPath\":\"#/required\",\"keyword\":\"required\",\"params\":{\"missingProperty\":\"city\"},\"message\":\"must have required property 'city'\"}]},\"tool\":\"tools.client.get_weather\"}"
+ },
+ {
+  "blocked": [],
+  "name": "invalid_arguments_uncaught",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ToolError\",\"message\":\"Invalid arguments for tools.client.get_weather: at /city: 3 is not of type \\\"string\\\"\",\"stack\":\"ToolError: Invalid arguments for tools.client.get_weather: at /city: 3 is not of type \\\"string\\\"\\n    at __toolError (<anonymous>:214:12)\\n    at __callTool (<anonymous>:366:40)\\n    at tools.<computed>.<computed> [as get_weather] (<anonymous>:490:48)\\n    at main (eval at <anonymous> (unknown source), <anonymous>:5:29)\\n    at eval (eval at <anonymous> (unknown source), <anonymous>:11:14)\\n    at <anonymous>:739:7\\n    at <anonymous>:768:3\",\"code\":\"invalid_arguments\",\"tool\":\"tools.client.get_weather\",\"details\":{\"type\":\"jsonSchemaArgumentValidationError\",\"functionName\":\"provided_tool::client::get_weather\",\"argumentsValidationErrors\":[{\"instancePath\":\"/city\",\"schemaPath\":\"#/properties/city/type\",\"keyword\":\"type\",\"params\":{\"type\":\"string\"},\"message\":\"must be string\"}]}}\nCalls, in order:\ntools.client.get_weather 1: never started"
+ },
+ {
+  "blocked": [],
+  "name": "throw_string",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: \"plain\""
+ },
+ {
+  "blocked": [],
+  "name": "throw_object",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"a\":1}"
+ },
+ {
+  "blocked": [],
+  "name": "no_main",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"Error\",\"message\":\"run_typescript code must define async function main().\",\"stack\":\"Error: run_typescript code must define async function main().\\n    at eval (eval at <anonymous> (unknown source), <anonymous>:6:39)\\n    at <anonymous>:739:7\\n    at <anonymous>:768:3\"}"
+ },
+ {
+  "blocked": [],
+  "name": "unsettled",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ExecutionError\",\"message\":\"TypeScript execution did not settle; unresolved promises are not supported\"}"
+ },
+ {
+  "blocked": [],
+  "name": "promise_race_is_recorded",
+  "outcome": "Completed",
+  "tool_message": "{\"forecast\":\"Sunny in A\"}"
+ },
+ {
+  "blocked": [],
+  "name": "promise_any",
+  "outcome": "Completed",
+  "tool_message": "{\"forecast\":\"Sunny in B\"}"
+ },
+ {
+  "blocked": [],
+  "name": "step",
+  "outcome": "Completed",
+  "tool_message": "{\"a\":true,\"b\":{\"forecast\":\"Sunny in A\"},\"c\":42}"
+ },
+ {
+  "blocked": [],
+  "name": "tool_call_inside_step",
+  "outcome": "Completed",
+  "tool_message": "\"Tool calls are not allowed inside step(). Call tools before or after step().\""
+ },
+ {
+  "blocked": [],
+  "name": "each_round_is_a_fresh_program",
+  "outcome": "Completed",
+  "tool_message": "1"
+ },
+ {
+  "blocked": [],
+  "name": "max_effects",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"Error\",\"message\":\"run_typescript exceeded maxProgramEffects (128).\",\"stack\":\"Error: run_typescript exceeded maxProgramEffects (128).\\n    at __throwEffectBudgetExceeded (<anonymous>:298:11)\\n    at __consumeExternalEffectBudget (<anonymous>:282:55)\\n    at __consumeNewExternalEffectBudget (<anonymous>:294:5)\\n    at __callTool (<anonymous>:380:5)\\n    at tools.<computed>.<computed> [as ping] (<anonymous>:490:48)\\n    at main (eval at <anonymous> (unknown source), <anonymous>:6:53)\\n    at eval (eval at <anonymous> (unknown source), <anonymous>:19:14)\\n    at <anonymous>:739:7\\n    at <anonymous>:768:3\"}\nCalls, in order:\ntools.client.ping 1-128: done\nDo not repeat done calls; continue with the rest."
+ },
+ {
+  "blocked": [],
+  "name": "forbidden_apis",
+  "outcome": "Completed",
+  "tool_message": "[\"Error: fetch() is not supported in the sandbox. Use a tool to make HTTP requests instead.\",\"Error: Only zero-delay setTimeout() is supported in this sandbox.\",\"Error: setInterval() is not supported in the sandbox. It introduces non-deterministic timing.\",\"Error: eval() is not supported in the sandbox. Write your logic directly in the main function instead.\"]"
+ },
+ {
+  "blocked": [],
+  "name": "typescript_types",
+  "outcome": "Completed",
+  "tool_message": "\"Sunny in Lyon\""
+ },
+ {
+  "blocked": [],
+  "name": "sleep",
+  "outcome": "Completed",
+  "tool_message": "{\"seconds\":0.1}"
+ },
+ {
+  "blocked": [],
+  "name": "sleep_over_the_limit",
+  "outcome": "Completed",
+  "tool_message": "{\"name\":\"ToolError\",\"code\":\"invalid_arguments\",\"message\":\"Invalid arguments for tools.self.sleep: at /seconds: 100 is greater than the maximum of 30.0\",\"details\":{\"type\":\"jsonSchemaArgumentValidationError\",\"functionName\":\"sleep\",\"argumentsValidationErrors\":[{\"instancePath\":\"/seconds\",\"schemaPath\":\"#/properties/seconds/maximum\",\"keyword\":\"maximum\",\"params\":{\"comparison\":\"<=\",\"limit\":30},\"message\":\"must be <= 30.0\"}]}}"
+ },
+ {
+  "blocked": [],
+  "name": "sleep_without_an_object",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ToolError\",\"message\":\"Invalid arguments for tools.self.sleep: 2 is not of type \\\"object\\\"\",\"stack\":\"ToolError: Invalid arguments for tools.self.sleep: 2 is not of type \\\"object\\\"\\n    at __toolError (<anonymous>:214:12)\\n    at __callTool (<anonymous>:366:40)\\n    at tools.<computed>.<computed> [as sleep] (<anonymous>:490:48)\\n    at main (eval at <anonymous> (unknown source), <anonymous>:5:20)\\n    at eval (eval at <anonymous> (unknown source), <anonymous>:9:14)\\n    at <anonymous>:739:7\\n    at <anonymous>:768:3\",\"code\":\"invalid_arguments\",\"tool\":\"tools.self.sleep\",\"details\":{\"type\":\"jsonSchemaArgumentValidationError\",\"functionName\":\"sleep\",\"argumentsValidationErrors\":[{\"instancePath\":\"\",\"schemaPath\":\"#/type\",\"keyword\":\"type\",\"params\":{\"type\":\"object\"},\"message\":\"must be object\"}]}}\nCalls, in order:\ntools.self.sleep 1: never started"
+ },
+ {
+  "blocked": [],
+  "name": "sleep_ends_at_the_budget",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ToolError\",\"message\":\"This sleep ended early because run_typescript used its 1.0 s time budget. The program stops before its next tool call.\",\"stack\":\"ToolError: This sleep ended early because run_typescript used its 1.0 s time budget. The program stops before its next tool call.\\n    at __toolError (<anonymous>:214:12)\\n    at __callTool (<anonymous>:366:40)\\n    at tools.<computed>.<computed> [as sleep] (<anonymous>:490:48)\\n    at main (eval at <anonymous> (unknown source), <anonymous>:5:20)\\n    at eval (eval at <anonymous> (unknown source), <anonymous>:12:14)\\n    at <anonymous>:739:7\\n    at <anonymous>:768:3\",\"code\":\"ProgramBudgetExceeded\",\"tool\":\"tools.self.sleep\",\"details\":{\"budget_ms\":1000,\"used_ms\":1005}}\nCalls, in order:\ntools.self.sleep 1: never started"
+ },
+ {
+  "blocked": [],
+  "name": "budget_stops_before_the_next_call",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ProgramBudgetExceeded\",\"message\":\"run_typescript used its 1.0 s time budget and stopped before its next tool call.\",\"details\":{\"budget_ms\":1000,\"used_ms\":1215}}\nCalls, in order:\ntools.client.aslow 1-2: done\ntools.client.ping 3: never started\nDo not repeat done calls; continue with the rest."
+ },
+ {
+  "blocked": [],
+  "name": "call_outliving_the_budget",
+  "outcome": "Completed",
+  "tool_message": "run_typescript failed: {\"name\":\"ProgramBudgetExceeded\",\"message\":\"run_typescript used its 1.0 s time budget and stopped before its next tool call.\",\"details\":{\"budget_ms\":1000,\"used_ms\":1008}}\nCalls, in order:\ntools.client.aslow 1: failed, check effects\ntools.client.ping 2: never started"
+ },
+ {
+  "blocked": [
+   [
+    {
+     "call": null,
+     "input": {},
+     "kind": "approval",
+     "title": "Allow tools.client.ping?"
+    }
+   ]
+  ],
+  "name": "approval_wait_is_not_counted",
+  "outcome": "Completed",
+  "tool_message": "\"pong\""
+ },
+ {
+  "blocked": [],
+  "name": "hook_skips_a_call",
+  "outcome": "Completed",
+  "tool_message": "{\"name\":\"ToolError\",\"code\":\"tool_skipped\",\"message\":\"not today\"}"
+ }
+]
