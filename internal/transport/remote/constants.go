@@ -1,7 +1,9 @@
 package remote
 
 import (
+	"context"
 	"errors"
+	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
@@ -16,12 +18,12 @@ const (
 	// DefaultStartupTimeoutSeconds is how long a session start waits for the session to be ready.
 	DefaultStartupTimeoutSeconds = 120.0
 
-	retryInitialSeconds           = 0.05
-	retryMaxSeconds               = 0.5
-	streamReconnectInitialSeconds = 0.5
-	streamReconnectMaxSeconds     = 5.0
-	startPollMinSeconds           = 0.25
-	startPollMaxSeconds           = 1.0
+	retryInitialSeconds    = 0.05
+	retryMaxSeconds        = 0.5
+	streamReconnectInitial = 500 * time.Millisecond
+	streamReconnectMax     = 5 * time.Second
+	startPollMinSeconds    = 0.25
+	startPollMaxSeconds    = 1.0
 )
 
 // retryableBusyCodes are the detail codes of a 429 that applied nothing and clears on its own.
@@ -52,5 +54,10 @@ func publicError(err error) error {
 	if errors.As(err, &transport) {
 		return agents.NewAPIConnectionError(err.Error(), err)
 	}
-	return err
+	// The SDK's own errors and the caller's context pass as they are; anything else, such as an answer that
+	// does not read, is wrapped so errors.Is(err, agents.ErrAgents) holds (Python as_agents_error).
+	if errors.Is(err, agents.ErrAgents) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &agents.AgentsError{Message: err.Error(), Err: err}
 }

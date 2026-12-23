@@ -62,19 +62,21 @@ func (t *Transport) SendMessage(ctx context.Context, sessionID string, content a
 		ContextMessages: contexts, Source: sessionsclient.AgentsSDKCommandSource}
 	if t.deployment.ContentKey != nil {
 		for i, context := range contexts {
+			sealed, err := sealContextBlocks(t.deployment.ContentKey, context)
+			if err != nil {
+				return "", false, err
+			}
 			contexts[i], _ = json.Marshal(map[string]any{"type": "message", "role": "context", "kind": "input",
-				"content": mustSealBlocks(t, context)})
+				"content": sealed})
 		}
 		body.ContextMessages = contexts
 	}
-	var receipt messageReceipt
+	var raw json.RawMessage
 	err = retryWithinBudget(ctx, func(ctx context.Context) error {
-		raw, err := t.postProcedure(ctx, sessionID, sessionsclient.RouteMessageSend, body)
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal(raw, &receipt)
-	}, refusing(func(err error) error {
+		var err error
+		raw, err = t.postProcedure(ctx, sessionID, sessionsclient.RouteMessageSend, body)
+		return err
+	}, refusing(withCommandRefusal(sessionsclient.RouteMessageSend, func(err error) error {
 		refused := sendMessageRefusal(err, idempotencyKey)
 		// A terminated session may have published the message, naming the Turn, before refusing it.
 		var terminated *agents.SessionTerminatedError
@@ -84,16 +86,14 @@ func (t *Transport) SendMessage(ctx context.Context, sessionID string, content a
 			t.mu.Unlock()
 		}
 		return refused
-	}), func() error { return unconfirmed(fmt.Sprintf("message %s", idempotencyKey), idempotencyKey) },
+	})), func() error { return unconfirmed(fmt.Sprintf("message %s", idempotencyKey), idempotencyKey) },
 		true, time.Duration(sendMessageBusyWaitSeconds*float64(time.Second)), outcomeDeadline())
 	if err != nil {
-		if isUnsupported(err) {
-			// The control plane refuses send_message on a legacy Session with a 501: name that cause.
-			if v1Err := t.requireSessionV1(ctx); v1Err == nil {
-				return "", false, err
-			}
-		}
-		return "", false, err
+		return "", false, t.commandError(ctx, err)
+	}
+	var receipt messageReceipt
+	if err := json.Unmarshal(raw, &receipt); err != nil {
+		return "", false, unreadableReceipt(fmt.Sprintf("message %s", idempotencyKey), idempotencyKey, err)
 	}
 	if receipt.TurnID == nil {
 		return "", false, agents.NewOutcomeUnknownError(
@@ -130,27 +130,21 @@ func (t *Transport) StartTurn(ctx context.Context, sessionID string, content age
 	var busy *agents.Busy
 	var turnID string
 	routed := false
+	var raw json.RawMessage
 	err = retryWithinBudget(ctx, func(ctx context.Context) error {
-		raw, err := t.postProcedure(ctx, sessionID, sessionsclient.RouteTurnStart, body)
-		if err != nil {
+		var err error
+		if raw, err = t.postProcedure(ctx, sessionID, sessionsclient.RouteTurnStart, body); err != nil {
 			return err
 		}
-		var receipt struct {
-			Turn struct {
-				ID string `json:"id"`
-			} `json:"turn"`
-		}
-		if err := json.Unmarshal(raw, &receipt); err != nil {
-			return err
-		}
-		turnID = receipt.Turn.ID
 		routed = true
 		return nil
 	}, func(err error) (retryKind, error) {
 		if isRetryableBusy(err) {
 			return retryBusy, nil
 		}
-		typed := turnStartRefusal(err, anchor)
+		typed := withCommandRefusal(sessionsclient.RouteTurnStart, func(err error) error {
+			return turnStartRefusal(err, anchor)
+		})(err)
 		if active, ok := typed.(*turnActiveError); ok {
 			busy = &agents.Busy{SessionID: sessionID, ActiveTurnID: active.activeTurnID}
 			return retryStop, nil
@@ -165,15 +159,26 @@ func (t *Transport) StartTurn(ctx context.Context, sessionID string, content age
 	}, func() error { return unconfirmed(fmt.Sprintf("the start of Turn %s", commandID), anchor) },
 		true, 0, deadline)
 	if err != nil {
-		if isUnsupported(err) || routeMissing(err) || statusOf(err) == http.StatusNotImplemented {
+		if routeMissing(err) || statusOf(err) == http.StatusNotImplemented {
 			// The route is unserved: fall back to /commands.
 			t.rememberUnserved(sessionID, sessionsclient.RouteTurnStart)
 		} else {
-			return "", nil, err
+			return "", nil, t.commandError(ctx, err)
 		}
 	}
 	if busy != nil {
 		return "", busy, nil
+	}
+	if routed {
+		var receipt struct {
+			Turn struct {
+				ID string `json:"id"`
+			} `json:"turn"`
+		}
+		if err := json.Unmarshal(raw, &receipt); err != nil {
+			return "", nil, unreadableReceipt(fmt.Sprintf("the start of Turn %s", commandID), anchor, err)
+		}
+		turnID = receipt.Turn.ID
 	}
 	if !routed {
 		if err := t.requireSessionV1(ctx); err != nil {
@@ -203,7 +208,8 @@ func (t *Transport) submitTurnStart(ctx context.Context, sessionID, commandID st
 	return retryWithinBudget(ctx, func(ctx context.Context) error {
 		_, err := t.sessions.SubmitMessage(ctx, sessionID, request)
 		return err
-	}, refusing(func(err error) error { return turnStartRefusal(err, commandID) }),
+	}, refusing(withCommandRefusal(sessionsclient.RouteTurnStart,
+		func(err error) error { return turnStartRefusal(err, commandID) })),
 		func() error { return unconfirmed(fmt.Sprintf("the start of Turn %s", commandID), commandID) },
 		true, 0, deadline)
 }
@@ -299,7 +305,7 @@ func (t *Transport) turnCommand(ctx context.Context, sessionID string, route ses
 		if isRetryableBusy(err) {
 			return retryBusy, nil
 		}
-		typed := refusal(err)
+		typed := withCommandRefusal(route, refusal)(err)
 		if _, ok := typed.(*turnConflictError); ok {
 			stale = true
 			return retryStop, nil
@@ -317,7 +323,7 @@ func (t *Transport) turnCommand(ctx context.Context, sessionID string, route ses
 			t.rememberUnserved(sessionID, route)
 			return false, false, nil
 		}
-		return false, true, err
+		return false, true, t.commandError(ctx, err)
 	}
 	return stale, true, nil
 }
@@ -387,7 +393,7 @@ func (t *Transport) cancelOnRoute(ctx context.Context, sessionID string, body an
 	err := retryWithinBudget(ctx, func(ctx context.Context) error {
 		_, err := t.postProcedure(ctx, sessionID, sessionsclient.RouteCancel, body)
 		return err
-	}, refusing(func(error) error { return nil }),
+	}, refusing(withCommandRefusal(sessionsclient.RouteCancel, func(error) error { return nil })),
 		func() error { return unconfirmed(fmt.Sprintf("cancel %s", commandID), idempotencyKey) },
 		true, 0, outcomeDeadline())
 	return err
@@ -434,17 +440,62 @@ func (t *Transport) writeInstructions(ctx context.Context, sessionID, key string
 	err := retryWithinBudget(ctx, func(ctx context.Context) error {
 		_, err := t.postProcedure(ctx, sessionID, route, body)
 		return err
-	}, refusing(func(err error) error {
+	}, refusing(withCommandRefusal(route, func(err error) error {
 		return instructionsRefusal(err, "app_server/session/"+string(route), idempotencyKey)
-	}), func() error {
+	})), func() error {
 		return unconfirmed(fmt.Sprintf("the instructions under %s", pyRepr(key)), idempotencyKey)
 	}, true, 0, outcomeDeadline())
-	if err != nil && isUnsupported(err) {
-		if v1Err := t.requireSessionV1(ctx); v1Err == nil {
-			return err
+	if err != nil {
+		return t.commandError(ctx, err)
+	}
+	return nil
+}
+
+// withCommandRefusal tries refusal, then the refusals every command shares (Python request's command_refusal).
+func withCommandRefusal(route sessionsclient.ProcedureRoute, refusal func(error) error) func(error) error {
+	return func(err error) error {
+		if typed := refusal(err); typed != nil {
+			return typed
 		}
+		return commandRefusal(err, "app_server/session/"+string(route))
+	}
+}
+
+// commandError is the error of a command the control plane refused (Python request): LegacySessionError for a
+// route refused on a legacy Session, SessionNotFoundError for a 404 on a Session the control plane does not
+// know, else err.
+func (t *Transport) commandError(ctx context.Context, err error) error {
+	if statusOf(err) == http.StatusNotFound && !routeMissing(err) {
+		var notFound *agents.SessionNotFoundError
+		if _, readErr := t.readBoundSession(ctx); errors.As(readErr, &notFound) {
+			return readErr
+		}
+		return err
+	}
+	return t.legacyOr(ctx, err)
+}
+
+// legacyOr is LegacySessionError when the control plane refused a route as unsupported because the bound
+// Session uses the legacy protocol, else err (Python lets _require_session_v1 raise). A failed read of the
+// Session keeps the refusal.
+func (t *Transport) legacyOr(ctx context.Context, err error) error {
+	if !isUnsupported(err) {
+		return err
+	}
+	var legacy *agents.LegacySessionError
+	if v1Err := t.requireSessionV1(ctx); errors.As(v1Err, &legacy) {
+		return v1Err
 	}
 	return err
+}
+
+// unreadableReceipt is the OutcomeUnknownError of a command the control plane took but answered with a body
+// that does not read: the command may have applied.
+func unreadableReceipt(what, idempotencyKey string, err error) error {
+	unknown := agents.NewOutcomeUnknownError(fmt.Sprintf("The Agents API answered %s with a receipt that does "+
+		"not read: %v", what, err), idempotencyKey)
+	unknown.Err = err
+	return unknown
 }
 
 // requireSessionV1 raises LegacySessionError unless the bound session uses Session v1, read once and remembered.
@@ -557,34 +608,36 @@ func (t *Transport) sealedMessage(content agents.ContentBlocks) (json.RawMessage
 	return json.Marshal(blocks)
 }
 
-// mustSealBlocks seals the blocks of a context message's wire form; a context message that does not read is
-// sent as it is.
-func mustSealBlocks(t *Transport, context json.RawMessage) any {
-	var object map[string]any
-	if json.Unmarshal(context, &object) != nil {
-		return json.RawMessage(context)
+// sealContextBlocks seals the blocks of a context message's wire form. It fails rather than send any of them
+// in clear.
+func sealContextBlocks(key *ContentKey, context json.RawMessage) (json.RawMessage, error) {
+	var object struct {
+		Content []json.RawMessage `json:"content"`
 	}
-	blocks, _ := object["content"].([]any)
-	var out []json.RawMessage
-	for _, block := range blocks {
-		encoded, _ := json.Marshal(block)
-		out = append(out, encoded)
+	if err := json.Unmarshal(context, &object); err != nil {
+		return nil, agents.NewSdkError("the context message does not read: " + err.Error())
 	}
-	sealed, err := SealedBlocks(t.deployment.ContentKey, agents.ContentBlocks(decodeBlocks(out)))
+	blocks, err := decodeBlocks(object.Content)
 	if err != nil {
-		return json.RawMessage(context)
+		return nil, err
 	}
-	encoded, _ := json.Marshal(sealed)
-	return json.RawMessage(encoded)
+	sealed, err := SealedBlocks(key, blocks)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(sealed)
 }
 
-// decodeBlocks reads wire blocks as the SDK's content blocks.
-func decodeBlocks(raw []json.RawMessage) []agents.ContentBlock {
-	var out []agents.ContentBlock
+// decodeBlocks reads wire blocks as the SDK's content blocks; a block that does not read is an error, never
+// dropped.
+func decodeBlocks(raw []json.RawMessage) (agents.ContentBlocks, error) {
+	out := make(agents.ContentBlocks, 0, len(raw))
 	for _, block := range raw {
-		if decoded, err := agents.DecodeContentBlock(block); err == nil {
-			out = append(out, decoded)
+		decoded, err := agents.DecodeContentBlock(block)
+		if err != nil {
+			return nil, agents.NewSdkError("a content block does not read: " + err.Error())
 		}
+		out = append(out, decoded)
 	}
-	return out
+	return out, nil
 }

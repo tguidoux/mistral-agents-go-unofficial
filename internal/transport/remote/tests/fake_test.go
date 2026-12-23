@@ -296,7 +296,11 @@ func (f *fakeControlPlane) history(w http.ResponseWriter, r *http.Request, sessi
 	for _, fr := range retainedFrames[start:end] {
 		out = append(out, map[string]any{"sequence": fr.sequence, "event": fr.event})
 	}
-	answer(w, 200, map[string]any{"events": out, "nextCursor": nil})
+	var next any
+	if end < len(retainedFrames) && end > start {
+		next = retainedFrames[end-1].sequence
+	}
+	answer(w, 200, map[string]any{"events": out, "nextCursor": next})
 }
 
 func (f *fakeControlPlane) streamEvents(w http.ResponseWriter, r *http.Request, sessionID string) {

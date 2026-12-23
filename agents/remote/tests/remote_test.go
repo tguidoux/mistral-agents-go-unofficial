@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,10 +26,14 @@ type controlPlane struct {
 	sessions map[string]map[string]any
 	events   map[string][]map[string]any
 	requests []string
+	// streamOpened and streamClosed receive once per event stream the client opened and went away from.
+	streamOpened chan struct{}
+	streamClosed chan struct{}
 }
 
 func newControlPlane(t *testing.T) *controlPlane {
-	c := &controlPlane{sessions: map[string]map[string]any{}, events: map[string][]map[string]any{}}
+	c := &controlPlane{sessions: map[string]map[string]any{}, events: map[string][]map[string]any{},
+		streamOpened: make(chan struct{}, 16), streamClosed: make(chan struct{}, 16)}
 	c.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The control plane is served under the Mistral API root's /v2/agents, where a client with only a
 		// server_url finds it.
@@ -64,6 +69,14 @@ func newControlPlane(t *testing.T) *controlPlane {
 			events := c.events[sessionID]
 			c.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"events": events, "nextCursor": nil})
+		case r.Method == "GET" && r.URL.Path == "/sessions/"+sessionID+"/events":
+			// A live stream that stays open and quiet until the client goes away.
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(200)
+			w.(http.Flusher).Flush()
+			c.streamOpened <- struct{}{}
+			<-r.Context().Done()
+			c.streamClosed <- struct{}{}
 		case r.Method == "GET" && r.URL.Path == "/sessions/"+sessionID:
 			c.mu.Lock()
 			row := c.sessions[sessionID]
@@ -212,4 +225,28 @@ func TestSessionProtocolClientOfALocalSessionRefusesTheCatalog(t *testing.T) {
 	_, err = client.Rename(context.Background(), nil)
 	var unsupported *agents.UnsupportedSessionProcedureError
 	require.ErrorAs(t, err, &unsupported)
+}
+
+func TestSessionEventsClosesItsStreamWhenTheReaderStops(t *testing.T) {
+	c := newControlPlane(t)
+	agent, err := agents.LoadFrom(agents.LoadFromOptions{AgentName: "deployed-agent", ServerURL: c.URL, APIKey: "k"})
+	require.NoError(t, err)
+	session, err := agent.StartSession(context.Background())
+	require.NoError(t, err)
+	for event, err := range session.Events(context.Background()) {
+		require.NoError(t, err)
+		require.NotNil(t, event)
+		// The pass's watch is following the stream when the reader stops.
+		select {
+		case <-c.streamOpened:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the watch opened no stream")
+		}
+		break
+	}
+	select {
+	case <-c.streamClosed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event stream outlived the reader that stopped")
+	}
 }

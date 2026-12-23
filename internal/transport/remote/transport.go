@@ -202,3 +202,6 @@ func (t *Transport) requireBound(sessionID string) error {
 	}
 	return nil
 }
+
+// SetStreamIdleTimeout bounds how long an open event stream may send nothing, heartbeats included.
+func (t *Transport) SetStreamIdleTimeout(idle time.Duration) { t.sessions.SetStreamIdleTimeout(idle) }

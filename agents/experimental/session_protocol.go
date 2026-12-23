@@ -241,12 +241,24 @@ func (c *SessionClient) UploadFile(ctx context.Context, source any, options agen
 func (c *SessionClient) Events(ctx context.Context, after string) iter.Seq2[agents.Event, error] {
 	return func(yield func(agents.Event, error) bool) {
 		cursor := after
+		// Each pass watches on its own context, so the watch of a pass the reader left ends with it.
+		var stopWatch context.CancelFunc
+		defer func() {
+			if stopWatch != nil {
+				stopWatch()
+			}
+		}()
 		for {
 			if err := c.checkOpen(); err != nil {
 				yield(nil, err)
 				return
 			}
-			changed, err := c.transport.Watch(ctx, c.sessionID)
+			if stopWatch != nil {
+				stopWatch()
+			}
+			watchCtx, cancel := context.WithCancel(ctx)
+			stopWatch = cancel
+			changed, err := c.transport.Watch(watchCtx, c.sessionID)
 			if err != nil {
 				yield(nil, err)
 				return

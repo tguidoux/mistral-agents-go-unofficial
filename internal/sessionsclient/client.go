@@ -29,6 +29,9 @@ var RetryableStatuses = []int{http.StatusBadGateway, http.StatusServiceUnavailab
 const (
 	uploadRouteRetries   = 2
 	uploadContentTimeout = 120 * time.Second
+	// defaultStreamIdleTimeout bounds the wait for each next line of an event stream (Python httpx's read
+	// timeout); the server sends a heartbeat every 15 seconds, so only a lost stream reaches it.
+	defaultStreamIdleTimeout = 30 * time.Second
 )
 
 // ControllerInfo is the control plane's build and the features it supports (Python ControllerInfo).
@@ -39,7 +42,8 @@ type ControllerInfo struct {
 
 // Client is the typed client for the sessions HTTP API (Python SessionsClient).
 type Client struct {
-	http *vibehttp.Client
+	http       *vibehttp.Client
+	streamIdle time.Duration
 }
 
 // New returns a sessions client on the control plane at baseURL.
@@ -48,7 +52,7 @@ func New(baseURL, apiKey string, httpClient *http.Client) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{http: client}, nil
+	return &Client{http: client, streamIdle: defaultStreamIdleTimeout}, nil
 }
 
 // NewWithHeaders returns a sessions client with extra headers on every request.
@@ -58,8 +62,12 @@ func NewWithHeaders(baseURL, apiKey string, extra http.Header, httpClient *http.
 	if err != nil {
 		return nil, err
 	}
-	return &Client{http: client}, nil
+	return &Client{http: client, streamIdle: defaultStreamIdleTimeout}, nil
 }
+
+// SetStreamIdleTimeout bounds how long an event or callbacks stream may send nothing, heartbeats included,
+// before it fails with a vibehttp.TimeoutError.
+func (c *Client) SetStreamIdleTimeout(idle time.Duration) { c.streamIdle = idle }
 
 // Close releases the client's connections.
 func (c *Client) Close() { c.http.Close() }
@@ -278,7 +286,8 @@ func (c *Client) StreamSessionEvents(ctx context.Context, agentSessionID, cursor
 	if cursor != "" {
 		path += "?cursor=" + url.QueryEscape(cursor)
 	}
-	resp, err := c.http.MakeRequest(ctx, http.MethodGet, path, vibehttp.WithRetries(0))
+	resp, err := c.http.MakeRequest(ctx, http.MethodGet, path, vibehttp.WithRetries(0),
+		vibehttp.WithIdleTimeout(c.streamIdle))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -318,7 +327,7 @@ func (c *Client) StreamSessionEvents(ctx context.Context, agentSessionID, cursor
 // StreamSessionCallbacks follows /callbacks/stream: the full list of open callbacks, again on each change.
 func (c *Client) StreamSessionCallbacks(ctx context.Context, agentSessionID string, onOpen, onActivity func()) (next func() (*SessionCallbacksResponse, bool, error), closeFunc func() error, err error) {
 	resp, err := c.http.MakeRequest(ctx, http.MethodGet, "/sessions/"+url.PathEscape(agentSessionID)+"/callbacks/stream",
-		vibehttp.WithRetries(0))
+		vibehttp.WithRetries(0), vibehttp.WithIdleTimeout(c.streamIdle))
 	if err != nil {
 		return nil, nil, err
 	}

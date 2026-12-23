@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -412,6 +413,7 @@ const callbackID = "33333333-3333-4333-8333-333333333333"
 func TestAnswerSendsTheHarnessCallbackResultOnTheRoute(t *testing.T) {
 	f := newControlPlane(t)
 	f.addSession(sessionID, nil)
+	openApproval(f, nil)
 	var body map[string]any
 	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
 		body = rec.body
@@ -434,6 +436,7 @@ func TestAnswerSendsTheHarnessCallbackResultOnTheRoute(t *testing.T) {
 func TestAnswerFallsBackToCommandsWhenTheRouteIsUnserved(t *testing.T) {
 	f := newControlPlane(t)
 	f.addSession(sessionID, nil)
+	openApproval(f, nil)
 	routeCalls, commandCalls := 0, 0
 	var fallback map[string]any
 	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
@@ -473,6 +476,7 @@ func TestAnswerFallsBackToCommandsWhenTheRouteIsUnserved(t *testing.T) {
 func TestAnswerOfASettledCallbackIsAlreadySettled(t *testing.T) {
 	f := newControlPlane(t)
 	f.addSession(sessionID, nil)
+	openApproval(f, nil)
 	f.on("POST /sessions/"+sessionID+"/callback/result", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
 		answer(w, 404, map[string]any{"detail": "Callback is no longer open"})
 		return true
@@ -837,4 +841,91 @@ func TestWatchRaisesStreamLostWhenReconnectingFails(t *testing.T) {
 	require.ErrorAs(t, err, &lost)
 	assert.Equal(t, sessionID, lost.SessionID)
 	assert.ErrorIs(t, err, agents.ErrObservationLost)
+}
+
+// A reopened stream that stays quiet, sending only heartbeats, is a working stream: the reconnect budget
+// does not bound it (Python _LostStreamBudget.stream_opened).
+func TestWatchKeepsAQuietReopenedStreamPastTheBudget(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	transport.SetStreamIdleTimeout(150 * time.Millisecond)
+	// Longer than the first reconnect delay (0.5 s), shorter than the reopened stream's quiet time.
+	transport.SetReconnectBudget(700 * time.Millisecond)
+	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
+	require.NoError(t, err)
+	// The first stream open is refused; the reopened one only sends heartbeats for longer than the budget.
+	var refused atomic.Bool
+	f.on("GET /sessions/"+sessionID+"/events", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		if refused.Swap(true) {
+			return false
+		}
+		answer(w, 503, map[string]any{"detail": "unavailable"})
+		return true
+	})
+	live := f.openStream(sessionID)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	changed, err := transport.Watch(ctx, sessionID)
+	require.NoError(t, err)
+	go func() {
+		for range 40 {
+			live <- ": heartbeat\n\n"
+			time.Sleep(40 * time.Millisecond)
+		}
+		f.addEvent(sessionID, turnEvent("turn_started", "t1", "running", nil))
+		live <- "data: {\"sequence\":\"seq-1\",\"event\":{\"type\":\"event\",\"payload\":{\"type\":\"turn_started\"}}}\n\n"
+	}()
+	select {
+	case <-changed:
+	case <-ctx.Done():
+		t.Fatal("Watch did not close on the frame")
+	}
+	_, err = transport.Watch(ctx, sessionID)
+	require.NoError(t, err, "a quiet reopened stream is not a lost stream")
+}
+
+// A stream whose server goes silent, heartbeats included, is dropped after the idle timeout and reconnected.
+func TestWatchReconnectsAStreamSilentForTheIdleTimeout(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	transport := openedTransport(t, f)
+	transport.SetStreamIdleTimeout(100 * time.Millisecond)
+	_, _, err := transport.ReadEvents(context.Background(), sessionID, "")
+	require.NoError(t, err)
+	silent := f.openStream(sessionID)
+	defer close(silent)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	changed, err := transport.Watch(ctx, sessionID)
+	require.NoError(t, err)
+	f.waitOpened(t)
+	// A frame the silent stream never sends: the reopened stream replays it.
+	f.addEvent(sessionID, turnEvent("turn_started", "t1", "running", nil))
+	select {
+	case <-changed:
+	case <-ctx.Done():
+		t.Fatal("Watch did not reconnect the silent stream")
+	}
+}
+
+// A cursor past the first page of history resumes: the reader pages through history to find it.
+func TestReadEventsResumesInsideAFrameBeyondTheFirstHistoryPage(t *testing.T) {
+	f := newControlPlane(t)
+	f.addSession(sessionID, nil)
+	f.addEvent(sessionID, turnEvent("turn_started", "t1", "running", nil))
+	for i := range 250 {
+		f.addEvent(sessionID, messageEntry(fmt.Sprintf("e%d", i), "t1", "user", "hi", i))
+	}
+	f.addEvent(sessionID, map[string]any{"type": "event", "payload": map[string]any{
+		"type": "session_updated", "session": map[string]any{"id": sessionID, "status": "terminated",
+			"termination": map[string]any{"outcome": "cancelled"}}}})
+	transport := openedTransport(t, f)
+	// The first of the two events of the last frame, seq-252: the Turn's termination.
+	resumed, ended, err := transport.ReadEvents(context.Background(), sessionID,
+		remote.EncodeEventID(sessionID, "seq-252", 0))
+	require.NoError(t, err)
+	assert.True(t, ended)
+	require.Len(t, resumed, 1)
+	assert.Equal(t, "session_updated", resumed[0].EventType())
 }

@@ -119,13 +119,17 @@ func (k *ContentKey) SealDocument(document any) (any, error) {
 	if err := json.Unmarshal(encoded, &tree); err != nil {
 		return nil, agents.NewSdkError(err.Error())
 	}
-	sealFields(tree, func(data string) (string, error) {
+	err = sealFields(tree, func(data string) (string, error) {
 		nonce := make([]byte, nonceSize)
 		if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 			return "", agents.NewSdkError("the seal could not draw a nonce")
 		}
 		return base64.StdEncoding.EncodeToString(append(nonce, k.main.Seal(nil, nonce, []byte(data), nil)...)), nil
 	})
+	if err != nil {
+		// Never return the document half sealed: what it holds in clear would be sent as sealed.
+		return nil, err
+	}
 	return tree, nil
 }
 

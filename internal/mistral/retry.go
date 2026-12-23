@@ -58,8 +58,13 @@ func (p RetryPolicy) retriesStatus(status int) bool {
 	return DefaultRetryStatus(status)
 }
 
-// delay returns how long to wait before attempt number attempt+1 (attempt counts from 0), and false when the
-// server asked for a longer delay than the policy accepts.
+// Delay returns how long to wait before attempt number attempt+1 (attempt counts from 0), from the answer's
+// Retry-After when it has one, else the jittered backoff; false when the server asked for a longer delay than
+// the policy accepts, and the failure is returned instead. Other HTTP clients of the SDK share it.
+func (p RetryPolicy) Delay(attempt int, header http.Header) (time.Duration, bool) {
+	return p.delay(attempt, header)
+}
+
 func (p RetryPolicy) delay(attempt int, header http.Header) (time.Duration, bool) {
 	spread := rand.Float64() //nolint:gosec // spreading retries, not a secret
 	if header != nil {
