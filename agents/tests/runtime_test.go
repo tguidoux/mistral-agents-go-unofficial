@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 )
 
 // newRuntime returns a runtime closed at the end of the test.
@@ -48,11 +49,14 @@ type weatherOut struct {
 	Forecast string `json:"forecast"`
 }
 
+// weatherTool is a direct tool: these tests script a direct call to it. A tool with the default access is
+// called from run_typescript (see TestRunTypescript).
 func weatherTool(t *testing.T, opts ...agents.ToolOption) *agents.FuncTool {
 	t.Helper()
 	tool, err := agents.NewTool("get_weather", func(ctx context.Context, in weatherIn) (weatherOut, error) {
 		return weatherOut{Forecast: "Sunny in " + in.City}, nil
-	}, append([]agents.ToolOption{agents.ToolDescription("Get the weather of a city.")}, opts...)...)
+	}, append([]agents.ToolOption{agents.ToolDescription("Get the weather of a city."),
+		agents.ToolAccess(agents.ToolAccessDirect)}, opts...)...)
 	require.NoError(t, err)
 	return tool
 }
@@ -102,7 +106,8 @@ func TestRunToolCallRoundTrip(t *testing.T) {
 	assert.Equal(t, "client.get_weather", done.ToolCalls[0].Name)
 	assert.JSONEq(t, `{"city":"Paris"}`, string(done.ToolCalls[0].Arguments))
 	require.NoError(t, model.AssertConsumed())
-	assert.Equal(t, []string{"get_weather"}, model.ToolNames(0))
+	// run_typescript is offered too: programmatic tool calling is on by default.
+	assert.Equal(t, []string{"get_weather", harness.RunTypescriptID}, model.ToolNames(0))
 	second := model.Transcript(1)
 	assert.Contains(t, second[len(second)-2], `[call get_weather {"city":"Paris"}]`)
 	assert.Contains(t, second[len(second)-1], `Sunny in Paris`)
@@ -124,7 +129,7 @@ func TestScriptedModelErrors(t *testing.T) {
 	failed, ok := state.(agents.Failed)
 	require.True(t, ok, "%T", state)
 	assert.Contains(t, failed.Error.Message, "ScriptedModel step 1 calls 'missing', which the model cannot call "+
-		"directly; its tool list has no tool.")
+		"directly; its tool list has run_typescript.")
 	assert.EqualError(t, model.AssertConsumed(), "ScriptedModel used 0 of 1 step(s); 1 were never used")
 
 	agent, _ = scripted(t, newAgent(t))
@@ -260,7 +265,7 @@ type lookupIn struct {
 
 func TestClientToolAnsweredWithAnswer(t *testing.T) {
 	lookup, err := agents.NewClientTool[lookupIn, map[string]string]("lookup", agents.ToolDescription("Look it up."),
-		agents.ToolOutputSchema(json.RawMessage(`{"type":"object"}`)))
+		agents.ToolOutputSchema(json.RawMessage(`{"type":"object"}`)), agents.ToolAccess(agents.ToolAccessDirect))
 	require.NoError(t, err)
 	agent, model := scripted(t, newAgent(t, agents.WithTools(lookup)),
 		script.Call("lookup", map[string]any{"query": "go"}), script.Reply("Found it."))
@@ -376,7 +381,7 @@ func TestHooks(t *testing.T) {
 func TestToolErrors(t *testing.T) {
 	failing, err := agents.NewTool("flaky", func(ctx context.Context, in weatherIn) (string, error) {
 		return "", errors.New("boom")
-	}, agents.ToolDescription("Fails."))
+	}, agents.ToolDescription("Fails."), agents.ToolAccess(agents.ToolAccessDirect))
 	require.NoError(t, err)
 
 	agent, model := scripted(t, newAgent(t, agents.WithTools(failing)),
@@ -417,7 +422,7 @@ func TestMaxIterations(t *testing.T) {
 func TestIdenticalToolFailures(t *testing.T) {
 	failing, err := agents.NewTool("flaky", func(ctx context.Context, in weatherIn) (string, error) {
 		return "", agents.NewToolError("unavailable")
-	}, agents.ToolDescription("Fails."))
+	}, agents.ToolDescription("Fails."), agents.ToolAccess(agents.ToolAccessDirect))
 	require.NoError(t, err)
 	agent, model := scripted(t, newAgent(t, agents.WithTools(failing), agents.WithMaxIdenticalToolFailures(2)),
 		script.Call("flaky", map[string]any{"city": "x"}),
@@ -494,7 +499,7 @@ func newGate(t *testing.T) (*gate, *agents.FuncTool) {
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
-	}, agents.ToolDescription("Takes time."))
+	}, agents.ToolDescription("Takes time."), agents.ToolAccess(agents.ToolAccessDirect))
 	require.NoError(t, err)
 	return g, tool
 }
@@ -752,4 +757,119 @@ func TestUploadFile(t *testing.T) {
 
 	_, err = agents.EmbedFile([]byte{0x00, 0x01}, agents.UploadOptions{Name: "x.bin"})
 	assert.EqualError(t, err, "File embedding supports UTF-8 text, JSON, XML and common images only")
+}
+
+func TestRunTypescript(t *testing.T) {
+	// A tool with the default access is called from run_typescript, as tools.client.<name>.
+	tool, err := agents.NewTool("get_weather", func(_ context.Context, in weatherIn) (weatherOut, error) {
+		return weatherOut{Forecast: "Sunny in " + in.City}, nil
+	}, agents.ToolDescription("Get the weather of a city."))
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithTools(tool)),
+		script.RunTypescript("async function main() {\n  const r = await tools.client.get_weather({city: 'Paris'});\n  return r.forecast;\n}"),
+		script.Reply("Sunny."))
+	state, err := agent.Run(ctx, agents.UserText("Weather in Paris?"))
+	require.NoError(t, err)
+	done := completed(t, state)
+	assert.Equal(t, "Sunny.", text(done))
+	require.Len(t, done.ToolCalls, 1)
+	assert.Equal(t, "run_typescript", done.ToolCalls[0].Name)
+	require.NoError(t, model.AssertConsumed())
+	// The programmatic tool is not offered directly; run_typescript and search_tool_functions are.
+	assert.Equal(t, []string{"run_typescript", "search_tool_functions"}, model.ToolNames(0))
+	transcript := model.Transcript(1)
+	assert.Contains(t, transcript[len(transcript)-1], `"value":"Sunny in Paris"`)
+
+	// Programmatic tool calling off: the tool is a direct call again, and run_typescript is gone.
+	agent, model = scripted(t, newAgent(t, agents.WithTools(tool), agents.WithBuiltins(agents.Builtins{
+		Subagents: agents.Bool(false), ProgrammaticToolCalling: agents.ProgrammaticToolCallingOff()})),
+		script.Call("get_weather", map[string]any{"city": "Paris"}), script.Reply("Sunny."))
+	state, err = agent.Run(ctx, agents.UserText("Weather in Paris?"))
+	require.NoError(t, err)
+	done = completed(t, state)
+	require.Len(t, done.ToolCalls, 1)
+	assert.Equal(t, "client.get_weather", done.ToolCalls[0].Name)
+	assert.Equal(t, []string{"get_weather"}, model.ToolNames(0))
+	require.NoError(t, model.AssertConsumed())
+}
+
+func TestRunTypescriptProgramTimeout(t *testing.T) {
+	tool, err := agents.NewTool("get_weather", func(_ context.Context, in weatherIn) (weatherOut, error) {
+		return weatherOut{Forecast: "Sunny in " + in.City}, nil
+	}, agents.ToolDescription("Get the weather of a city."))
+	require.NoError(t, err)
+	busy := "async function main() { while (true) {} }"
+
+	// The agent's program_timeout_seconds bounds each program.
+	agent, model := scripted(t, newAgent(t, agents.WithTools(tool), agents.WithProgramTimeout(0.2)),
+		script.RunTypescript(busy), script.Reply("done"))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	completed(t, state)
+	require.NoError(t, model.AssertConsumed())
+	transcript := model.Transcript(1)
+	require.NotEmpty(t, transcript)
+	assert.Contains(t, transcript[len(transcript)-1], "ProgramBudgetExceeded")
+
+	// The runtime's budget applies to an agent that sets none.
+	agent, err = agents.New("mistral-medium-latest", agents.WithTools(tool))
+	require.NoError(t, err)
+	model = script.NewScriptedModel(script.RunTypescript(busy), script.Reply("done"))
+	overridden, err := agent.Override(model)
+	require.NoError(t, err)
+	runtime := newRuntime(t, agents.LocalRuntimeOptions{ProgramTimeoutSeconds: 0.2})
+	assert.Equal(t, 0.2, runtime.ProgramTimeoutSeconds())
+	state, err = overridden.OnRuntime(runtime).Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	completed(t, state)
+	require.NoError(t, model.AssertConsumed())
+	transcript = model.Transcript(1)
+	assert.Contains(t, transcript[len(transcript)-1], "ProgramBudgetExceeded")
+
+	// A program that ends in time is not cut.
+	agent, model = scripted(t, newAgent(t, agents.WithTools(tool), agents.WithProgramTimeout(5)),
+		script.RunTypescript("async function main() { return 1 + 1; }"), script.Reply("done"))
+	state, err = agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	completed(t, state)
+	require.NoError(t, model.AssertConsumed())
+	transcript = model.Transcript(1)
+	assert.Contains(t, transcript[len(transcript)-1], `"value":2`)
+}
+
+func TestRunTypescriptToolFailureIsAToolError(t *testing.T) {
+	failing, err := agents.NewTool("flaky", func(_ context.Context, in weatherIn) (string, error) {
+		return "", agents.NewToolError("unavailable")
+	}, agents.ToolDescription("Fails."))
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithTools(failing)),
+		script.RunTypescript("async function main() {\n  try {\n    await tools.client.flaky({city: 'x'});\n  } catch (e) {\n"+
+			"    return {name: e.name, code: e.code, tool: e.tool, message: e.message};\n  }\n}"),
+		script.Reply("done"))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	completed(t, state)
+	require.NoError(t, model.AssertConsumed())
+	transcript := model.Transcript(1)
+	assert.Contains(t, transcript[len(transcript)-1], `"name":"ToolError"`)
+	assert.Contains(t, transcript[len(transcript)-1], `"message":"unavailable"`)
+	assert.Contains(t, transcript[len(transcript)-1], `"tool":"tools.client.flaky"`)
+}
+
+func TestRunTypescriptScriptedStepNamesTheTool(t *testing.T) {
+	// A direct call to a programmatic tool is refused, and the error says how to script it.
+	tool, err := agents.NewTool("get_weather", func(_ context.Context, in weatherIn) (weatherOut, error) {
+		return weatherOut{}, nil
+	}, agents.ToolDescription("Get the weather of a city."))
+	require.NoError(t, err)
+	agent, model := scripted(t, newAgent(t, agents.WithTools(tool)), script.Call("get_weather", map[string]any{"city": "Paris"}))
+	state, err := agent.Run(ctx, agents.UserText("Go"))
+	require.NoError(t, err)
+	failed, ok := state.(agents.Failed)
+	require.True(t, ok, "%T", state)
+	assert.Contains(t, failed.Error.Message, "ScriptedModel step 1 calls 'get_weather', which the model cannot call "+
+		"directly; its tool list has run_typescript, search_tool_functions.")
+	assert.Contains(t, failed.Error.Message, "script the step as:\nagents.testing.run_typescript(")
+	assert.Contains(t, failed.Error.Message, "return await tools.client.get_weather(")
+	assert.EqualError(t, model.AssertConsumed(), "ScriptedModel used 0 of 1 step(s); 1 were never used")
 }

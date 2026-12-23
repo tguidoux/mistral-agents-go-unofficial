@@ -16,9 +16,10 @@ import (
 	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
 )
 
-// Assembly mirrors vibe_agents.sdk.assembly: it turns an authored Agent into what the harness runs. The Go runtime
-// has no TypeScript sandbox, so every tool is offered to the model directly (as a tool call), whatever its
-// ToolModelAccess; run_typescript is not offered.
+// Assembly mirrors vibe_agents.sdk.assembly: it turns an authored Agent into what the harness runs. With
+// programmatic tool calling on (the default), a tool whose ToolModelAccess is "programmatic" is reached inside
+// run_typescript, as tools.<namespace>.<name>, and a "direct" or "both" one is offered to the model as a tool call;
+// off, every tool is a direct call.
 
 // assemble builds the harness configuration of a.
 func (a *Agent) assemble() (*harness.AgentConfig, error) {
@@ -189,6 +190,15 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 		cfg.Subagents = append(cfg.Subagents, &harness.SubagentSpec{Name: sub.name, Description: sub.description,
 			Config: child})
 	}
+	resolved = a.builtins.resolve()
+	cfg.Programmatic = resolved.programmatic
+	if resolved.programmatic && a.builtins != nil && a.builtins.ProgrammaticToolCalling != nil &&
+		a.builtins.ProgrammaticToolCalling.Config != nil {
+		cfg.ProgramSleep = a.builtins.ProgrammaticToolCalling.Config.Sleep
+	}
+	if a.programTimeoutSeconds != nil {
+		cfg.ProgramTimeout = seconds(*a.programTimeoutSeconds)
+	}
 	cfg.Fingerprint = fingerprint(cfg, a.sandbox)
 	return cfg, nil
 }
@@ -338,7 +348,8 @@ func assembleTools(tools []Tool, hooks []*Hook, toolErrors ToolErrors) ([]*harne
 		annotations, _ := json.Marshal(definition.Annotations)
 		spec := &harness.ToolSpec{ID: tool.ToolID(), ModelName: names[tool.ToolID()], Description: definition.Description,
 			Title: definition.DisplayTitle(), Kind: string(ApprovalToolClient), InputSchema: definition.InputSchema,
-			OutputSchema: definition.OutputSchema, Annotations: annotations}
+			OutputSchema: definition.OutputSchema, Annotations: annotations,
+			ProgrammaticOnly: tool.ModelAccess() == ToolAccessProgrammatic}
 		switch t := tool.(type) {
 		case *FuncTool:
 			spec.Run = funcToolRunner(t, toolErrors)
@@ -469,6 +480,7 @@ func assembleHooks(hooks []*Hook) []*harness.HookSpec {
 func hookPoint(hook *Hook, point HookPoint) func(context.Context, harness.HookCall) (harness.HookOutcome, error) {
 	return func(ctx context.Context, call harness.HookCall) (harness.HookOutcome, error) {
 		hc := NewHookCallbackContext(CallbackSession{ID: call.SessionID, TurnID: call.TurnID}, nil, call.HookCallID)
+		hc.WithMaxIterations(call.MaxIterations)
 		var result HookResult
 		var err error
 		switch point {

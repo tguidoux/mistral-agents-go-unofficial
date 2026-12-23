@@ -14,6 +14,7 @@ mag_go_test(
     deps = [
         "//agents:go_default_library",
         "//agents/testing:go_default_library",
+        "//internal/harness:go_default_library",
         "@com_github_stretchr_testify//assert:go_default_library",
         "@com_github_stretchr_testify//require:go_default_library",
     ],

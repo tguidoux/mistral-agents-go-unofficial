@@ -52,7 +52,8 @@ func (ErrorStep) step()    {}
 const runTypescript = "run_typescript"
 
 // Call scripts a model call that asks for the tool name, the name the model sees, with arguments. The model must be
-// able to call name directly: in Go every tool is called directly (see the package agents docs).
+// able to call name directly: a tool with the default model access is called from run_typescript, so script it
+// with RunTypescript.
 func Call(name string, arguments map[string]any) ToolCallStep {
 	if arguments == nil {
 		arguments = map[string]any{}
@@ -60,8 +61,8 @@ func Call(name string, arguments map[string]any) ToolCallStep {
 	return ToolCallStep{Name: name, Arguments: arguments}
 }
 
-// RunTypescript scripts a model call that runs code in run_typescript. The Go runtime has no run_typescript tool,
-// so such a step fails its model call; it exists so that scripts read as in Python.
+// RunTypescript scripts a model call that runs code in run_typescript. The program calls a tool as
+// tools.<namespace>.<name>(...), as a real model would.
 func RunTypescript(code string) ToolCallStep {
 	return ToolCallStep{Name: runTypescript, Arguments: map[string]any{"code": code}}
 }
@@ -198,10 +199,39 @@ func requireOffered(step ToolCallStep, index int, request *harness.CompletionReq
 	}
 	message := fmt.Sprintf("ScriptedModel step %d calls '%s', which the model cannot call directly; its tool list "+
 		"has %s.", index+1, step.Name, list)
-	if dot := strings.LastIndex(step.Name, "."); dot >= 0 && slices.Contains(offered, step.Name[dot+1:]) {
+	namespace, name, namespaced := strings.Cut(step.Name, ".")
+	if !namespaced {
+		namespace, name = "", step.Name
+	}
+	if namespaced && slices.Contains(offered, name) {
+		message += fmt.Sprintf(" Script the step with the name in that list:\n%s", callLine(name, step.Arguments))
+	} else if slices.Contains(offered, runTypescript) {
 		arguments, _ := json.Marshal(step.Arguments)
-		message += fmt.Sprintf(" Script the step with the name in that list:\ntesting.Call(%q, %s)",
-			step.Name[dot+1:], arguments)
+		code := fmt.Sprintf("return await tools.%s.%s(%s);", namespaceOrClient(namespace), name, arguments)
+		message += fmt.Sprintf(" If '%s' is a tool with the default model_access, the model calls it from "+
+			"run_typescript; script the step as:\nagents.testing.run_typescript(%s)", step.Name, pyRepr(code))
+		if !namespaced {
+			message += "\nIf the tool has a namespace, write it in place of client."
+		}
 	}
 	return &harness.CompletionError{Kind: harness.FailureProvider, Message: message}
+}
+
+// namespaceOrClient is the group a tool with no namespace lives in.
+func namespaceOrClient(namespace string) string {
+	if namespace == "" {
+		return "client"
+	}
+	return namespace
+}
+
+// callLine is the testing.Call(...) line that scripts the tool name with arguments (Python _call_line).
+func callLine(name string, arguments map[string]any) string {
+	encoded, _ := json.Marshal(arguments)
+	return fmt.Sprintf("testing.Call(%q, json.RawMessage(%s))", name, pyRepr(string(encoded)))
+}
+
+// pyRepr is the Python repr of a string, for messages that quote one.
+func pyRepr(value string) string {
+	return "'" + strings.ReplaceAll(strings.ReplaceAll(value, "\\", "\\\\"), "'", "\\'") + "'"
 }
