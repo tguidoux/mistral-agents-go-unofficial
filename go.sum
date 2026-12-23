@@ -14,8 +14,6 @@ github.com/dlclark/regexp2/v2 v2.11.0 h1:z5uRPHav+eTVpoffDSuUP2KPS4f1ONZaPDK73S8
 github.com/dlclark/regexp2/v2 v2.11.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/dop251/goja v0.0.0-20261220122146-9812e7653544 h1:Y8GveTOlIk1pFEnqOmX1ENC0QPS8jjMC5xe99djYMl4=
 github.com/dop251/goja v0.0.0-20261220122146-9812e7653544/go.mod h1:L1yoLBco9M3b2Gdh1UZHg+BIePeAdV1bwknaLLxAgoc=
-github.com/dop251/goja_nodejs v0.0.0-20261204204235-85041cb04762 h1:Jre5PLR21xhF27MIEfHE2m3+9ZnTMqPgZUEATwc0Eq0=
-github.com/dop251/goja_nodejs v0.0.0-20261204204235-85041cb04762/go.mod h1:Tb7Xxye4LX7cT3i8YLvmPMGCV92IOi4CDZvm/V8ylc0=
 github.com/evanw/esbuild v0.28.2 h1:A2uETn4jrQTcXaT/shwTDTYBxDjl7fV7nXmUrJxfA2w=
 github.com/evanw/esbuild v0.28.2/go.mod h1:D2vIQZqV/vIf/VRHtViaUtViZmG7o+kKmlBfVQuRi48=
 github.com/facebookgo/clock v0.0.0-20150410010913-600d898af40a h1:yDWHCSQ40h88yih2JAcL6Ls/kVkSE8GFACTGVnMPruw=

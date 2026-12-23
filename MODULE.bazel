@@ -33,7 +33,6 @@ use_repo(
     go_deps,
     "cc_mvdan_sh_v3",
     "com_github_dop251_goja",
-    "com_github_dop251_goja_nodejs",
     "com_github_evanw_esbuild",
     "com_github_jmespath_go_jmespath",
     "com_github_spf13_cobra",
