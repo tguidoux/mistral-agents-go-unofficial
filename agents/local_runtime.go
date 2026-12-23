@@ -17,6 +17,7 @@ type LocalRuntime struct {
 	options   LocalRuntimeOptions
 	runtime   *harness.Runtime
 	transport *localTransport
+	telemetry sessionTelemetry
 }
 
 // LocalRuntimeOptions are the arguments of NewLocalRuntime.
@@ -156,6 +157,7 @@ func (r *LocalRuntime) Close() {
 	if runtime != nil {
 		runtime.Close()
 	}
+	r.telemetry.drain()
 }
 
 func checkListParams(params ListSessionsParams) error {

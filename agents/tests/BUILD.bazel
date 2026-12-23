@@ -11,6 +11,7 @@ mag_go_test(
         "runtime_test.go",
         "sandbox_runtime_test.go",
         "sandbox_test.go",
+        "session_telemetry_test.go",
         "settings_strict_test.go",
         "tool_test.go",
         "unions_test.go",

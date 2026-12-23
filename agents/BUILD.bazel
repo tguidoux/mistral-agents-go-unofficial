@@ -40,6 +40,7 @@ mag_go_library(
         "schema.go",
         "serve.go",
         "session_input.go",
+        "session_telemetry.go",
         "settings.go",
         "settings_patch.go",
         "skills.go",
@@ -71,5 +72,6 @@ mag_go_library(
         "//internal/sandbox/localhost:go_default_library",
         "//internal/sandbox/mistral:go_default_library",
         "//internal/sandbox/socket:go_default_library",
+        "//internal/vibehttp:go_default_library",
     ],
 )
