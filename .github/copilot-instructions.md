@@ -27,11 +27,11 @@ cmd/agents/             # `agents` CLI
 internal/mistral/       # typed HTTP client for the Mistral APIs
 internal/harness/       # agent loop (Go re-implementation of mistralai-vibe-harness)
 internal/...            # assembly, transport, sessions/agents clients, sandboxes, app, worker
-tools/                  # Bazel macros (mag_go_*), release tool, CI helpers
+tools/                  # Bazel macros (mag_go_*), release tool
 ```
 
 ## Conventions
 
-- Bazel macros `mag_go_library`, `mag_go_binary`, `mag_go_test`, `mag_go_image` from `//tools/rules/golang:defs.bzl`.
+- Bazel macros `mag_go_library`, `mag_go_binary`, `mag_go_test` from `//tools/rules/golang:defs.bzl`.
 - Import prefix `github.com/tguidoux/mistralai-agents-go`.
 - Public types are documented with the Python name they mirror when it differs.

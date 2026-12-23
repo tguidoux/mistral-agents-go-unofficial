@@ -1,9 +1,5 @@
 load("@bazel_gazelle//:def.bzl", "gazelle", "gazelle_binary")
-load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_go//go:def.bzl", "TOOLS_NOGO", "nogo")
-load("//tools/multirun:defs.bzl", "multi_run")
-
-exports_files(["WORKSPACE"])
 
 gazelle_binary(
     name = "gazelle_multilang",
@@ -40,24 +36,10 @@ gazelle_binary(
 ## VSCode
 # gazelle:exclude **/.vscode
 # gazelle:exclude *__debug_bin
-## terraform
-# gazelle:exclude **/.history/*
-# gazelle:exclude **/.terraform
-# gazelle:exclude **/.terraform.lock.hcl
 
 gazelle(
     name = "gazelle",
     gazelle = ":gazelle_multilang",
-)
-
-gazelle(
-    name = "gazelle-update-repos",
-    args = [
-        "-from_file=go.mod",
-        "-to_macro=deps.bzl%go_dependencies",
-        "-prune",
-    ],
-    command = "update-repos",
 )
 
 nogo(
@@ -65,46 +47,6 @@ nogo(
     config = ":nogo_config.json",
     visibility = ["//visibility:public"],
     deps = TOOLS_NOGO,
-)
-
-bzl_library(
-    name = "deps",
-    srcs = ["deps.bzl"],
-    visibility = ["//visibility:public"],
-    deps = ["@bazel_gazelle//:deps"],
-)
-
-multi_run(
-    name = "clean",
-    targets = [
-        "//:gazelle",
-        "//:go.clean",
-        "//:bazel.clean",
-        "//:gazelle",  # re-run gazelle to pick up any changes
-    ],
-)
-
-multi_run(
-    name = "bazel.clean",
-    targets = [
-        "//:buildifier -r $BUILD_WORKING_DIRECTORY",
-    ],
-)
-
-multi_run(
-    name = "go.fmt",
-    targets = [
-        "//:go fmt $BUILD_WORKING_DIRECTORY/...",
-    ],
-)
-
-multi_run(
-    name = "go.clean",
-    targets = [
-        "//:go.fmt",
-        "//:gazelle",
-        "//:gazelle-update-repos",
-    ],
 )
 
 # Go
@@ -123,10 +65,4 @@ alias(
 alias(
     name = "buildozer",
     actual = "@buildifier_prebuilt//:buildozer",
-)
-
-# CI tools
-alias(
-    name = "get_affected_targets",
-    actual = "//tools/ci/get_affected_targets:get_affected_targets",
 )
