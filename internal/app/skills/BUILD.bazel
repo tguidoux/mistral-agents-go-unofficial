@@ -1,0 +1,9 @@
+load("//tools/rules/golang:defs.bzl", "mag_go_library")
+
+mag_go_library(
+    name = "go_default_library",
+    srcs = ["skills.go"],
+    embedsrcs = ["bundled/migrate-1-1/SKILL.md"],
+    importpath = "github.com/tguidoux/mistralai-agents-go/internal/app/skills",
+    visibility = ["//:__subpackages__"],
+)
