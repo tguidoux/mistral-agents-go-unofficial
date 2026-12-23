@@ -307,32 +307,54 @@ func orEmpty[V any](m map[string]V) map[string]V {
 	return m
 }
 
-// logEvent appends the event to the session's event log; the caller holds the lock.
+// logEvent appends the event to the session's event log; the caller holds the lock. The session's log file is
+// opened at its first event and stays open until the runtime closes or forgets the session, so an event costs
+// one write.
 func (rt *Runtime) logEvent(s *session, event Event) {
-	if rt.eventLogDir == "" {
+	if rt.eventLogDir == "" || s.logOff {
 		return
 	}
-	if err := CheckSessionDirName(s.id, "an event log directory"); err != nil {
+	if s.logFile == nil && !rt.openEventLog(s) {
+		s.logOff = true
 		return
-	}
-	path := filepath.Join(rt.eventLogDir, s.id, "events.jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		slog.Warn("event log unavailable", "path", path, "error", err)
-		return
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		slog.Warn("event log unavailable", "path", path, "error", err)
-		return
-	}
-	defer file.Close()
-	if info, err := file.Stat(); err == nil && info.Size() == 0 {
-		start, _ := json.Marshal(map[string]any{"type": "session_start", "state": s.info()})
-		_, _ = file.Write(append(start, '\n'))
 	}
 	line, err := json.Marshal(event)
 	if err != nil {
 		return
 	}
-	_, _ = file.Write(append(line, '\n'))
+	if _, err := s.logFile.Write(append(line, '\n')); err != nil {
+		slog.Warn("event log not written", "path", s.logFile.Name(), "error", err)
+	}
+}
+
+// openEventLog opens the session's event log, and starts it with a session_start line when it is new.
+func (rt *Runtime) openEventLog(s *session) bool {
+	if err := CheckSessionDirName(s.id, "an event log directory"); err != nil {
+		return false
+	}
+	path := filepath.Join(rt.eventLogDir, s.id, "events.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		slog.Warn("event log unavailable", "path", path, "error", err)
+		return false
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		slog.Warn("event log unavailable", "path", path, "error", err)
+		return false
+	}
+	if info, err := file.Stat(); err == nil && info.Size() == 0 {
+		start, _ := json.Marshal(map[string]any{"type": "session_start", "state": s.info()})
+		_, _ = file.Write(append(start, '\n'))
+	}
+	s.logFile = file
+	return true
+}
+
+// closeEventLog closes the session's event log, which takes no more events; the caller holds the lock.
+func (s *session) closeEventLog() {
+	s.logOff = true
+	if s.logFile != nil {
+		_ = s.logFile.Close()
+		s.logFile = nil
+	}
 }

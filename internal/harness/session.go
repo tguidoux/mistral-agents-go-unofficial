@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"slices"
 	"time"
 )
@@ -62,6 +63,10 @@ type session struct {
 	configName string
 	// sandboxReleased records that the session's sandbox was stopped.
 	sandboxReleased bool
+
+	// logFile is the session's open event log, once it logged an event; logOff says it logs no more.
+	logFile *os.File
+	logOff  bool
 }
 
 // notification is a child's result the parent's model reads at its next call.

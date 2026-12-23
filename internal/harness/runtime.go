@@ -567,6 +567,7 @@ func (rt *Runtime) Forget(sessionID string) error {
 		return &Error{Code: ErrBusy, SessionID: s.id, Message: fmt.Sprintf("Session %s has a running turn", s.id)}
 	}
 	for id := range forgotten {
+		rt.sessions[id].closeEventLog()
 		delete(rt.sessions, id)
 	}
 	rt.order = slices.DeleteFunc(rt.order, func(id string) bool { return forgotten[id] })
@@ -936,6 +937,11 @@ func (rt *Runtime) Close() {
 	rt.broadcast()
 	rt.mu.Unlock()
 	rt.wg.Wait()
+	rt.mu.Lock()
+	for _, node := range rt.sessions {
+		node.closeEventLog()
+	}
+	rt.mu.Unlock()
 	for _, host := range hosts {
 		ctx, cancel := context.WithTimeout(context.Background(), sandboxStopTimeout)
 		if err := host.Stop(ctx); err != nil {

@@ -219,6 +219,31 @@ func TestJournalsAndEventLog(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dir, "s1", "session.json"))
 }
 
+// TestEventLogKeepsItsFileOpen checks that the event log opens each session's file once: once the file is
+// read-only, a writer that reopened it for each event could not log the second turn.
+func TestEventLogKeepsItsFileOpen(t *testing.T) {
+	provider := &funcProvider{fn: func(ctx context.Context, _ int, _ *harness.CompletionRequest, yield func(harness.StreamItem, error) bool) {
+		reply(yield, "logged", 0)
+	}}
+	logDir := t.TempDir()
+	rt := harness.NewRuntime(harness.RuntimeOptions{EventLogDir: logDir})
+	cfg := config(provider)
+	sessionID, turnID, err := rt.StartSession(harness.StartParams{Config: cfg, Message: harness.TextContent("Hi")})
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, turnID)
+	path := filepath.Join(logDir, sessionID, "events.jsonl")
+	require.NoError(t, os.Chmod(path, 0o400))
+	second, err := rt.StartTurn(sessionID, cfg, harness.TextContent("Again"), "", nil)
+	require.NoError(t, err)
+	waitTurn(t, rt, sessionID, second)
+	rt.Close()
+
+	log, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(log), `"type":"session_start"`))
+	assert.Contains(t, string(log), `"turn_id":"`+second+`"`, "the second turn's events are logged")
+}
+
 func TestParallelToolCalls(t *testing.T) {
 	var mu sync.Mutex
 	running, peak := 0, 0
