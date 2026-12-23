@@ -55,6 +55,7 @@ mag_go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//agents/testing:go_default_library",
+        "//internal/agentsinternal:go_default_library",
         "//internal/harness:go_default_library",
         "//internal/mistral:go_default_library",
         "//internal/orderedjson:go_default_library",

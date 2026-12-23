@@ -22,6 +22,7 @@ mag_go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//agents:go_default_library",
+        "//internal/agentsinternal:go_default_library",
         "//internal/harness:go_default_library",
         "//internal/sessionsclient:go_default_library",
         "//internal/sessionworkflow:go_default_library",

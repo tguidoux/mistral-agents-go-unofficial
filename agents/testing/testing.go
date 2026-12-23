@@ -23,8 +23,39 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 )
+
+func init() {
+	agentsinternal.ScriptedProvider = func(model any) harness.CompletionProvider {
+		return scriptedProvider{model.(*ScriptedModel)}
+	}
+}
+
+// scriptedProvider is the completion provider the runtime calls for a ScriptedModel.
+type scriptedProvider struct{ model *ScriptedModel }
+
+func (p scriptedProvider) Complete(ctx context.Context, request *harness.CompletionRequest) iter.Seq2[harness.StreamItem, error] {
+	return p.model.complete(ctx, request)
+}
+
+// Usage is the token usage a scripted model call reports (Python's usage of a completion).
+type Usage struct {
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	ReasoningTokens  int64
+}
+
+func (u *Usage) harness() *harness.Usage {
+	if u == nil {
+		return &harness.Usage{}
+	}
+	return &harness.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ReasoningTokens: u.ReasoningTokens}
+}
 
 // Step is one scripted model call: a ToolCallStep, a ReplyStep or an ErrorStep.
 type Step interface{ step() }
@@ -39,7 +70,7 @@ type ToolCallStep struct {
 type ReplyStep struct {
 	Text string
 	// Usage is the token usage the call reports; nil reports none, as a provider that sends no usage does.
-	Usage *harness.Usage
+	Usage *Usage
 }
 
 // ErrorStep is one model call that fails as a provider error. Go only: Python scripts no failure.
@@ -76,7 +107,7 @@ func Reply(text string) ReplyStep { return ReplyStep{Text: text} }
 
 // ReplyWithUsage scripts a model call that answers with text and reports a token usage, for a test that reads
 // what the runtime measured.
-func ReplyWithUsage(text string, usage harness.Usage) ReplyStep {
+func ReplyWithUsage(text string, usage Usage) ReplyStep {
 	return ReplyStep{Text: text, Usage: &usage}
 }
 
@@ -98,8 +129,8 @@ func NewScriptedModel(steps ...Step) *ScriptedModel {
 	return &ScriptedModel{steps: slices.Clone(steps)}
 }
 
-// Complete streams the next step of the script.
-func (m *ScriptedModel) Complete(_ context.Context, request *harness.CompletionRequest) iter.Seq2[harness.StreamItem, error] {
+// complete streams the next step of the script.
+func (m *ScriptedModel) complete(_ context.Context, request *harness.CompletionRequest) iter.Seq2[harness.StreamItem, error] {
 	return func(yield func(harness.StreamItem, error) bool) {
 		m.mu.Lock()
 		index := m.used
@@ -136,11 +167,7 @@ func (m *ScriptedModel) Complete(_ context.Context, request *harness.CompletionR
 			if !yield(harness.ContentDelta{Content: harness.TextContent(s.Text)}, nil) {
 				return
 			}
-			usage := s.Usage
-			if usage == nil {
-				usage = &harness.Usage{}
-			}
-			yield(harness.Finished{FinishReason: harness.FinishStop, Usage: usage}, nil)
+			yield(harness.Finished{FinishReason: harness.FinishStop, Usage: s.Usage.harness()}, nil)
 		case ErrorStep:
 			yield(nil, &harness.CompletionError{Kind: harness.FailureProvider, Message: s.Message, Retryable: s.Retryable})
 		}

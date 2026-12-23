@@ -446,7 +446,7 @@ func derefReason(value *string) string {
 // worker reports one agents.completion.done with those tokens and one agents.turn.done for the Turn.
 func TestSessionWorkflowReportsUsageAndTurnsToTheDatalake(t *testing.T) {
 	t.Setenv("AGENTS_SDK_TELEMETRY_ENABLED", "1")
-	agent, model := scriptedAgent(t, agentstesting.ReplyWithUsage("Hello!", harness.Usage{InputTokens: 12, OutputTokens: 3}))
+	agent, model := scriptedAgent(t, agentstesting.ReplyWithUsage("Hello!", agentstesting.Usage{InputTokens: 12, OutputTokens: 3}))
 	recorder := &testLogRecorder{}
 	usage := worker.NewUsageTelemetry(nil, nil, nil)
 	usage.SetLoggerForTest(recorder.logger())

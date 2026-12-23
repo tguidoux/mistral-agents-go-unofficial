@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 )
 
 func TestNewFromSettingsBuildsTheAgentTheSettingsDescribe(t *testing.T) {
@@ -41,7 +42,7 @@ func TestNewFromSettingsBuildsTheAgentTheSettingsDescribe(t *testing.T) {
 	assert.Len(t, agent.Connectors(), 1)
 	assert.Len(t, agent.MCPs(), 1)
 	assert.Len(t, agent.Skills(), 1)
-	_, err = agent.CompileHarness()
+	_, err = agentsinternal.CompileHarness(agent)
 	require.NoError(t, err)
 }
 

@@ -112,3 +112,47 @@ func TestSubagentGettersReturnCopies(t *testing.T) {
 	assert.Equal(t, 4, *sub.MaxIterations())
 	assert.False(t, *sub.Builtins().Skills)
 }
+
+// memoryJournal is a journal a user writes: it names only package agents.
+type memoryJournal struct {
+	saved map[string][]byte
+	id    string
+}
+
+func (j memoryJournal) Load() ([]byte, error) { return j.saved[j.id], nil }
+func (j memoryJournal) Save(state []byte) error {
+	j.saved[j.id] = append([]byte(nil), state...)
+	return nil
+}
+
+func TestLocalRuntimeTakesAUserJournal(t *testing.T) {
+	saved := map[string][]byte{}
+	journals := agents.JournalFactory(func(sessionID string) (agents.Journal, error) {
+		return memoryJournal{saved: saved, id: sessionID}, nil
+	})
+	model := script.NewScriptedModel(script.Reply("First."), script.Reply("Second."))
+	base, err := newAgent(t).Override(model)
+	require.NoError(t, err)
+
+	first, err := agents.NewLocalRuntime(agents.LocalRuntimeOptions{Journals: journals})
+	require.NoError(t, err)
+	state, err := base.OnRuntime(first).Run(context.Background(), agents.UserText("Hi"))
+	require.NoError(t, err)
+	first.Close()
+	sessionID := state.Record().SessionID
+	assert.NotEmpty(t, saved[sessionID])
+
+	second := newRuntime(t, agents.LocalRuntimeOptions{Journals: journals})
+	session, err := base.OnRuntime(second).GetSession(context.Background(), sessionID)
+	require.NoError(t, err)
+	next, _, err := session.Run(context.Background(), agents.UserText("Again"))
+	require.NoError(t, err)
+	assert.Equal(t, "Second.", text(completed(t, next)))
+}
+
+func TestReplyWithUsageTakesAPublicUsage(t *testing.T) {
+	agent, _ := scripted(t, newAgent(t), script.ReplyWithUsage("Hi.", script.Usage{InputTokens: 12, OutputTokens: 3}))
+	state, err := agent.Run(context.Background(), agents.UserText("Hi"))
+	require.NoError(t, err)
+	assert.Equal(t, "Hi.", text(completed(t, state)))
+}

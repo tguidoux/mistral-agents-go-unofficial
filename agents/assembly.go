@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
 )
@@ -58,7 +59,7 @@ func (a *Agent) checkRunnable() error {
 
 func (a *Agent) completionProvider() (harness.CompletionProvider, error) {
 	if a.override != nil {
-		return a.override, nil
+		return agentsinternal.ScriptedProvider(a.override), nil
 	}
 	return providerFor(string(a.provider), a.completion, a.model)
 }
@@ -663,8 +664,14 @@ func unexpectedHookResult(hook *Hook, point HookPoint, result HookResult) error 
 		returned, point, decisions)
 }
 
-// CompileHarness is the agent's harness configuration, for a host that runs the agent outside the local runtime
-// (the worker's activities). It is the additive seam internal/app/worker compiles an agent with.
-func (a *Agent) CompileHarness() (*harness.AgentConfig, error) {
-	return a.assemble()
+// The agent's harness configuration, for a host that runs the agent outside the local runtime (the worker's
+// activities), reached through internal/agentsinternal so that no exported name returns an internal type.
+func init() {
+	agentsinternal.CompileHarness = func(agent any) (*harness.AgentConfig, error) {
+		a, ok := agent.(*Agent)
+		if !ok || a == nil {
+			return nil, sdkErrorf("CompileHarness takes an *agents.Agent, not %T", agent)
+		}
+		return a.assemble()
+	}
 }
