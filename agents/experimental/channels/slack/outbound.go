@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // defaultClient bounds a call when the caller's context has no deadline, so a provider that stops answering cannot

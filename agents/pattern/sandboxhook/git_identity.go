@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // gitIdentityAttempts is how many times a `git config` that exits non-zero is run, in all.

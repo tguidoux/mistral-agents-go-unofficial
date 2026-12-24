@@ -3,8 +3,8 @@ package tests
 import (
 	"context"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
 )
 
 // The chat tests reach the app package's socket transport through its test seams.

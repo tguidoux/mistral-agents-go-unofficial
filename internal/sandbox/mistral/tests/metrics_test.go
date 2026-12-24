@@ -14,8 +14,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/mistral"
 )
 
 // pythonKoyebMetric is one metric Python 1.2.1's WorkerKoyebSandboxMetrics recorded on an in-memory OTel reader:

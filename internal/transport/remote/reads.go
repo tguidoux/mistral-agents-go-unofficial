@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/vibehttp"
 )
 
 // The Transport seam's reads. Each advances a projection of the Session v1 stream from the retained history,

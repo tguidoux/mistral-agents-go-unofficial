@@ -4,7 +4,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The checks every transport makes before it sends an answer to a callback (Python sdk/client/approvals.py

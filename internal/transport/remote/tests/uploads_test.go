@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/remote"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/remote"
 )
 
 func uploadRoutes(f *fakeControlPlane, scan string) {

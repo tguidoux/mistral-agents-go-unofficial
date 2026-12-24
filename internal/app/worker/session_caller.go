@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
 )
 
 // This file mirrors Python mistralai.vibe_agents.sdk.app.worker.shared_worker_caller's SessionCaller: Albe's records

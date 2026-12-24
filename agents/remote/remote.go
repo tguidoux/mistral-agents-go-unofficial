@@ -2,15 +2,15 @@
 // internal/transport/remote as the backend of agents.LoadFrom, agents.Client and agents.ListSessions, so a
 // program that never imports it keeps no dependency on the remote transport.
 //
-// import _ "github.com/tguidoux/mistralai-agents-go/agents/remote"
+// import _ "github.com/tguidoux/mistral-agents-go-unofficial/agents/remote"
 package remote
 
 import (
 	"context"
 	"encoding/json"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/remote"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/remote"
 )
 
 func init() {

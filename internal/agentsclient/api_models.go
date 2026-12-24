@@ -5,7 +5,7 @@ package agentsclient
 import (
 	"encoding/json"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/orderedjson"
 )
 
 // SessionInputSchemas maps a session input ID to the JSON Schema of the value a caller must supply.

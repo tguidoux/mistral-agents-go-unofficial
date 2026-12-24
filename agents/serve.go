@@ -235,7 +235,7 @@ func Serve(ctx context.Context, agent *Agent) error {
 	s := server
 	serverMu.Unlock()
 	if s == nil {
-		return NewSdkError("the app server is not registered: import github.com/tguidoux/mistralai-agents-go/agents/serve")
+		return NewSdkError("the app server is not registered: import github.com/tguidoux/mistral-agents-go-unofficial/agents/serve")
 	}
 	socket := os.Getenv(SessionSocketEnv)
 	if socket == "" {
@@ -262,14 +262,14 @@ func RegisterWorkerHandler(handler func(ctx context.Context, agent *Agent) error
 
 func serveChat(ctx context.Context, agent *Agent) error {
 	if chatHandler == nil {
-		return NewSdkError("the chat is not registered: import github.com/tguidoux/mistralai-agents-go/agents/serve")
+		return NewSdkError("the chat is not registered: import github.com/tguidoux/mistral-agents-go-unofficial/agents/serve")
 	}
 	return chatHandler(ctx, agent)
 }
 
 func serveWorker(ctx context.Context, agent *Agent) error {
 	if workerHandler == nil {
-		return NewSdkError("the worker is not registered: import github.com/tguidoux/mistralai-agents-go/agents/serve")
+		return NewSdkError("the worker is not registered: import github.com/tguidoux/mistral-agents-go-unofficial/agents/serve")
 	}
 	return workerHandler(ctx, agent)
 }

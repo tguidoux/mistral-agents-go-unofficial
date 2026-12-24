@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // Config are the capability sources of one agent configuration.

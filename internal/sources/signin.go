@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // The sign-in tools (Python REQUEST_SIGN_IN_TOOL and LIST_UNAUTHENTICATED_SOURCES_TOOL).

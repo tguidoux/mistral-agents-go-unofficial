@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // The default prompts of the built-in GitHub inbounds (Python github._prompts). A prompt is the line the session's

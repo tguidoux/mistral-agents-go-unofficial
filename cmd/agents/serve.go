@@ -8,10 +8,10 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	worker "github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
+	worker "github.com/tguidoux/mistral-agents-go-unofficial/internal/app/workerrunner"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // noDefaultHelp is shared by `agents serve` and `agents deploy`, so their public option cannot drift apart.

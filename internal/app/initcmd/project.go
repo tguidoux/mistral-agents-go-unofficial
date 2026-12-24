@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Distribution is the Go module a new project depends on.
-const Distribution = "github.com/tguidoux/mistralai-agents-go"
+const Distribution = "github.com/tguidoux/mistral-agents-go-unofficial"
 
 // DocsURL is where the new project's README points.
 const DocsURL = "https://docs.mistral.ai/studio/agents/overview"
@@ -95,8 +95,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	_ "github.com/tguidoux/mistralai-agents-go/agents/serve" // serves the agent to the agents CLI
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve" // serves the agent to the agents CLI
 )
 
 type weatherIn struct {

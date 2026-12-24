@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
-	"github.com/tguidoux/mistralai-agents-go/internal/channels/workerchannels"
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/workerrunner"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/channels/workerchannels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // Options configure the bridge; the zero value reads the process environment.

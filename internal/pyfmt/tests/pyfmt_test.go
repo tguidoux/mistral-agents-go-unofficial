@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The expected values are the output of `python3 -c "print(repr(value))"`.

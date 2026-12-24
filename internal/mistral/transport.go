@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // RequestOption customizes one request sent by [Client.Do] or [Client.Send].

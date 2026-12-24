@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
 )
 
 // The loader (Python loader.py): resolve a project directory into the agent the CLI runs. A Go project is a

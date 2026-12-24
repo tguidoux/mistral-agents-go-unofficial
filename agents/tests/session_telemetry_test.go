@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 // A local root session posts agents.session_started to the datalake route, as Python does.

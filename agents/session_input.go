@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Session inputs mirror vibe_agents.sdk.authoring.session_input: values a session's starter gives, such as the

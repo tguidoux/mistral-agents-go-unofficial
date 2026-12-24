@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	patternHook "github.com/tguidoux/mistralai-agents-go/agents/pattern/hook"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	patternHook "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/hook"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 type City struct {

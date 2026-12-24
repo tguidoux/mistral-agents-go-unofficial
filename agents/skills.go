@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Skills mirror vibe_agents.sdk.authoring.skills and contracts (LocalSkillBundle, LocalSkillFile).

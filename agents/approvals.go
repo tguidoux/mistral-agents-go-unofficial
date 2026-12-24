@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // UnknownValue is a value of an open set, such as a status or a level, that this SDK version does not know. Go

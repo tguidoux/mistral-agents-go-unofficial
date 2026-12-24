@@ -3,7 +3,7 @@ package slack
 import (
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // The default prompts of the Slack built-ins (Python slack._prompts): a line of facts the platform vouches for,

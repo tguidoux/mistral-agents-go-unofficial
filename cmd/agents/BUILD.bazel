@@ -17,7 +17,7 @@ mag_go_library(
         "skills.go",
         "worker.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/cmd/agents",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/cmd/agents",
     visibility = ["//visibility:private"],
     deps = [
         "//agents:go_default_library",

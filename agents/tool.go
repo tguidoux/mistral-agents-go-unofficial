@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Tools mirror vibe_agents.sdk.authoring.tool. Python's @agents.tool reads a function's signature and docstring;

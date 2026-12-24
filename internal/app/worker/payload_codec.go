@@ -8,7 +8,7 @@ import (
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/converter"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/remote"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/remote"
 )
 
 // This file mirrors the Workflows payload codec in mode "partial" (Python mistralai.workflows MistralWorkflowsPayloadCodec

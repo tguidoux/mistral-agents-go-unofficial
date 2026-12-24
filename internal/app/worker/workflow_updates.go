@@ -9,8 +9,8 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
 )
 
 // The Updates and the submit_command signal: commands, their verdicts and callback answers.

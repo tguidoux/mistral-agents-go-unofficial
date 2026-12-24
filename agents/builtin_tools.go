@@ -8,15 +8,15 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/bashkit"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/blokhus"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/localdocker"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/localhost"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/mistral"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/socket"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/bashkit"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/blokhus"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/localdocker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/localhost"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/socket"
 )
 
 // The built-in file and shell tools of a sandbox (Python harness file_system.* tools and assembly/sandbox.py).

@@ -14,8 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/blokhus"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/blokhus"
 )
 
 type fakeBlokhus struct {

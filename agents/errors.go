@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // The SDK's errors mirror the Python exception hierarchy of vibe_agents.sdk.authoring.errors.

@@ -13,8 +13,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/sources"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sources"
 )
 
 var ctx = context.Background()

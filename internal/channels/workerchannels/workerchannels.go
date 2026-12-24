@@ -17,10 +17,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
-	internalchannels "github.com/tguidoux/mistralai-agents-go/internal/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
+	internalchannels "github.com/tguidoux/mistral-agents-go-unofficial/internal/channels"
 )
 
 // Inbounds runs the handlers of one agent's inbounds (Python the inbound registry of one Workflow).

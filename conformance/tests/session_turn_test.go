@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 // scripted returns an agent whose model answers with steps, in order.

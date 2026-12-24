@@ -2,7 +2,7 @@
 package connector
 
 import (
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // WebSearch gives the agent web search and page fetching through Mistral's "web_search" connector (Python

@@ -9,7 +9,7 @@ import (
 	"iter"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // The raw Session protocol client (Python experimental/session_protocol.py): attach(session) gives a

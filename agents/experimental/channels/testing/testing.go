@@ -11,9 +11,9 @@ package testing
 import (
 	"context"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
-	hub "github.com/tguidoux/mistralai-agents-go/internal/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
+	hub "github.com/tguidoux/mistral-agents-go-unofficial/internal/channels"
 )
 
 // Delivery is what became of one event, for one inbound it reached (Python channels.testing.Delivery).

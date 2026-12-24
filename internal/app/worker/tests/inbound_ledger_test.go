@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
 )
 
 // ledgerOracle is what Python 1.2.1's inbound_ledger printed for the same sequence, with

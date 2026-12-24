@@ -23,9 +23,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsinternal"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 func init() {

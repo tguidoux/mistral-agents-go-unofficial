@@ -17,7 +17,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // SlackEvent is what every Slack event a built-in receives has (Python SlackEvent). Slack names people and

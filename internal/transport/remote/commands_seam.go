@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionsclient"
 )
 
 // The Transport seam's commands (Python remote.py _send_message, _start_turn, _steer_turn, _interrupt_turn,

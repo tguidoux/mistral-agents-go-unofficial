@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
 )
 
 // storedHistory is a stored conversation: the user asked, the agent answered.

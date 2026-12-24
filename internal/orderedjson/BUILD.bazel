@@ -3,6 +3,6 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["orderedjson.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/orderedjson",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/orderedjson",
     visibility = ["//:__subpackages__"],
 )

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // Waiting for a deployment to come up (Python deploy_wait.py).

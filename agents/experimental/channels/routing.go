@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	jmespath "github.com/jmespath/go-jmespath"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Where an inbound event goes: which of an agent's inbounds it reaches, and which session it reaches there

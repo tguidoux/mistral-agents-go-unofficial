@@ -4,7 +4,7 @@ package outcome
 import (
 	"fmt"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // Check returns nil for a Completed turn that answered normally, and otherwise an error that says why the turn

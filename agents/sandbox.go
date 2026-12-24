@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
 )
 
 // Sandboxes mirror the declarations of vibe_agents.sdk.authoring.contracts (Sandbox, NoSandbox, MistralSandbox,

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
 )
 
 type recordingNotices struct {

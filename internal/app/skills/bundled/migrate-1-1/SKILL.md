@@ -5,7 +5,7 @@ description: Upgrade a Go program that uses the Mistral Agents SDK for Go from a
 
 # Migrate a Go program to Agents SDK 1.2.1 or later
 
-You upgrade the user's Go program to `github.com/tguidoux/mistralai-agents-go` 1.2.1 or later. Keep its
+You upgrade the user's Go program to `github.com/tguidoux/mistral-agents-go-unofficial` 1.2.1 or later. Keep its
 behaviour. Change only what the SDK change needs.
 
 Rules:
@@ -21,7 +21,7 @@ Rules:
 ## 1. Update the dependency
 
 ```bash
-go get github.com/tguidoux/mistralai-agents-go@v1.2.1
+go get github.com/tguidoux/mistral-agents-go-unofficial@v1.2.1
 go mod tidy
 ```
 
@@ -33,8 +33,8 @@ A project's `main.go` builds its agent and hands it to `agents.Serve`, which the
 import (
     "context"
 
-    "github.com/tguidoux/mistralai-agents-go/agents"
-    _ "github.com/tguidoux/mistralai-agents-go/agents/serve"
+    "github.com/tguidoux/mistral-agents-go-unofficial/agents"
+    _ "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve"
 )
 
 func main() {

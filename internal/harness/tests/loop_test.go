@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // funcProvider answers each model call with fn.

@@ -15,7 +15,7 @@ gazelle_binary(
 # gazelle:map_kind go_library mag_go_library //tools/rules/golang:defs.bzl
 # gazelle:map_kind go_test mag_go_test //tools/rules/golang:defs.bzl
 # gazelle:build_file_name BUILD.bazel
-# gazelle:prefix github.com/tguidoux/mistralai-agents-go
+# gazelle:prefix github.com/tguidoux/mistral-agents-go-unofficial
 # gazelle:go_naming_convention go_default_library
 # -- Excluded packages --
 ## Go

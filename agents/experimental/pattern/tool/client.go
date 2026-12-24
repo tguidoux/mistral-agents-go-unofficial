@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // ClientOptions is Go only: how the image and file analysis tools reach Mistral. Fields left at their zero value

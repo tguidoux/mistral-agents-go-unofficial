@@ -11,7 +11,7 @@ import (
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/temporal"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
 )
 
 // sealed_activity.json is written by testdata/sealed_activity.py with the Python oracle.

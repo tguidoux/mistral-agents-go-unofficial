@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/unixjsonrpc"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/unixjsonrpc"
 )
 
 func socketPath(t *testing.T) string {

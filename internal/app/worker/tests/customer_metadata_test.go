@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
 )
 
 // What Python 1.2.1's customer_metadata printed for the same inputs (oracle virtualenv).

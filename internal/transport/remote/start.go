@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/vibehttp"
 )
 
 // StartSession creates the deployment-bound product Session and waits until it is ready (Python

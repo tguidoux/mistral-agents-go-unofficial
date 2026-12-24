@@ -13,7 +13,7 @@ package channels
 import (
 	"fmt"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // ChannelErrorCode is why a ChannelError was raised: the value of its Code (Python ChannelErrorCode). Code is a

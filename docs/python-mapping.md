@@ -1,7 +1,7 @@
 # Python → Go name mapping
 
 Every public name of `mistralai.agents` (`mistralai/agents/__init__.py`, `__all__`, mistralai-agents 1.2.1) and its
-Go counterpart in package `agents` (`github.com/tguidoux/mistralai-agents-go/agents`), unless another package is
+Go counterpart in package `agents` (`github.com/tguidoux/mistral-agents-go-unofficial/agents`), unless another package is
 named. The **runtime** section lists the execution layer (sessions, turns, the client, the local runtime): local
 sessions run in-process on `internal/harness`; deployed agents run on the Agents control plane through
 `internal/transport/remote`, registered as the backend of package `agents` by `agents/remote`.

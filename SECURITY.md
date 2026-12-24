@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through GitHub's
-[private vulnerability reporting](https://github.com/tguidoux/mistralai-agents-go/security/advisories/new)
+[private vulnerability reporting](https://github.com/tguidoux/mistral-agents-go-unofficial/security/advisories/new)
 (**Security** tab → **Report a vulnerability**). Do not open a public issue, and never include a real API key or
 other secret in a report.
 

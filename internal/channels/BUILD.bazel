@@ -10,7 +10,7 @@ mag_go_library(
         "sender_scope.go",
         "webhook.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/channels",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/channels",
     visibility = ["//visibility:public"],
     deps = [
         "//agents:go_default_library",

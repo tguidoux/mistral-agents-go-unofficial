@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
 )
 
 // The agents a workspace has, for `agents list` (Python catalog.py).

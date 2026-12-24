@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/orderedjson"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Agent mirrors vibe_agents.sdk.authoring.agent.Agent: the declaration of an agent, which the runtime phase runs.

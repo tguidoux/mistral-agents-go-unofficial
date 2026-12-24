@@ -15,12 +15,8 @@ in your process, chat with it from the `agents` CLI, serve it on your machine, o
 
 You need Go 1.26 or later, and a Mistral API key from [Studio](https://console.mistral.ai/api-keys).
 
-The repository is private, so tell Go not to use the public proxy or checksum database for it, and sign in to
-GitHub with `gh` (`gh auth login`, then `gh auth setup-git`):
-
 ```bash
-go env -w GOPRIVATE=github.com/tguidoux/mistralai-agents-go
-go get github.com/tguidoux/mistralai-agents-go@v1.2.1
+go get github.com/tguidoux/mistral-agents-go-unofficial@v1.2.1
 go mod tidy
 export MISTRAL_API_KEY="<your-key>"
 ```
@@ -37,7 +33,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 func main() {
@@ -89,7 +85,7 @@ weather, _ := agents.NewTool("get_weather", func(ctx context.Context, in weather
 `agents/testing` scripts the model's answers, so a test runs without network:
 
 ```go
-import script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+import script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 
 model := script.NewScriptedModel(
 	script.RunTypescript(`async function main() {
@@ -112,8 +108,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	_ "github.com/tguidoux/mistralai-agents-go/agents/serve" // serves the agent to the agents CLI
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve" // serves the agent to the agents CLI
 )
 
 func main() {
@@ -130,7 +126,7 @@ func main() {
 Install the CLI and create a project that already follows this layout:
 
 ```bash
-go install github.com/tguidoux/mistralai-agents-go/cmd/agents@latest
+go install github.com/tguidoux/mistral-agents-go-unofficial/cmd/agents@latest
 agents init weather      # a Go module, main.go, Dockerfile, .env and a first commit
 cd weather
 ```
@@ -160,7 +156,7 @@ project. The settings are the `AGENTS_SDK_*` and `MISTRAL_*` environment variabl
 ## Feedback
 
 This is an unofficial Go port: ask questions and report bugs in this repository's
-[issues](https://github.com/tguidoux/mistralai-agents-go/issues), not to Mistral. Report security problems
+[issues](https://github.com/tguidoux/mistral-agents-go-unofficial/issues), not to Mistral. Report security problems
 privately as described in [SECURITY.md](SECURITY.md). Never paste an API key in a report.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to build, test and send a change.

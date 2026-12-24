@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/socket"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/socket"
 )
 
 // The transport of a chat with a project's own process: the project's binary runs as an app server, and the

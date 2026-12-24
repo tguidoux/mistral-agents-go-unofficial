@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Event ids of the transport (Python event_ids). An id names its session, "vibe-agents:<session id>:<position>",

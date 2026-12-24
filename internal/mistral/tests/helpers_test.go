@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // newTestClient starts handler and returns a client pointed at it with fast retries.

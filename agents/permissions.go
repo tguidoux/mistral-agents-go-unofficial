@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Permissions mirror vibe_agents.sdk.authoring.permissions and the PermissionRule checks of settings_rules.

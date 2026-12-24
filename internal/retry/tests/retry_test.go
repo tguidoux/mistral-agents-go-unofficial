@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 func TestSleepStopsWithTheContext(t *testing.T) {

@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The sandbox file roots (Python HARNESS_FILES_ROOT, SANDBOX_FILES_ROOT and the previous root).

@@ -9,10 +9,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/socket"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/socket"
 )
 
 // subagentAgent is a scripted agent whose turn spawns the researcher subagent r1 and waits for its answer: a hook

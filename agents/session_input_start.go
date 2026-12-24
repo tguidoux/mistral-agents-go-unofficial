@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The start of a session with inputs mirrors vibe_agents.sdk.assembly.session_inputs and the checks of

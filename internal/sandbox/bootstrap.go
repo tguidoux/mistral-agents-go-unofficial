@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // BootstrapDefaultURL is the Mistral API the bootstrap client calls by default (Python MISTRAL_API_BASE_URL).

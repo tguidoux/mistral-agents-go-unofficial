@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // Mock GitHub events, for testing inbounds without GitHub (Python github.fixtures): PullRequestFixture,

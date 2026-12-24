@@ -3,8 +3,8 @@ package worker
 import (
 	"encoding/json"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
 )
 
 // This file mirrors Python mistralai.vibe_agents.sdk.app.worker.callbacks: the Workflow's store of the callbacks

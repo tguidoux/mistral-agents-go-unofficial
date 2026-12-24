@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Callback contexts mirror vibe_agents.sdk.authoring.contracts (CallbackSession, CallbackContext,

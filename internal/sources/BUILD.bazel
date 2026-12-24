@@ -13,7 +13,7 @@ mag_go_library(
         "skills.go",
         "strict.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sources",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/sources",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/harness:go_default_library",

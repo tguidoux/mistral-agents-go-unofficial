@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 const model = "mistral-large-latest"

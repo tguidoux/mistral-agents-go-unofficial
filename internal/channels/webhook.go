@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // The webhook endpoint of agents serve: receives what a provider posts, decodes it as Triggers does

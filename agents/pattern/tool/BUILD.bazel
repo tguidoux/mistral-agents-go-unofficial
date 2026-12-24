@@ -7,7 +7,7 @@ mag_go_library(
         "web_fetch.go",
         "web_search.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/agents/pattern/tool",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/tool",
     visibility = ["//visibility:public"],
     deps = [
         "//agents:go_default_library",

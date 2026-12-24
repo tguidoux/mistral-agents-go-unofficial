@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/tests/gotool"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/tests/gotool"
 )
 
 // goTool is the go command the tests that build a project use: `go` on the PATH, or under Bazel the hermetic
@@ -62,7 +62,7 @@ func runfile(t *testing.T, rootpath string) string {
 func writeProject(t *testing.T, name, body string) string {
 	t.Helper()
 	folder := t.TempDir()
-	goMod := "module " + name + "\n\ngo 1.26\n\nrequire github.com/tguidoux/mistralai-agents-go v1.2.1\n\nreplace github.com/tguidoux/mistralai-agents-go => " +
+	goMod := "module " + name + "\n\ngo 1.26\n\nrequire github.com/tguidoux/mistral-agents-go-unofficial v1.2.1\n\nreplace github.com/tguidoux/mistral-agents-go-unofficial => " +
 		moduleRoot(t) + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "go.mod"), []byte(goMod), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "main.go"), []byte(body), 0o644))
@@ -81,8 +81,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	_ "github.com/tguidoux/mistralai-agents-go/agents/serve"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve"
 )
 
 func main() {
@@ -138,8 +138,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	_ "github.com/tguidoux/mistralai-agents-go/agents/serve"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve"
 )
 
 func main() {

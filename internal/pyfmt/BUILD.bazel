@@ -3,6 +3,6 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["pyfmt.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/pyfmt",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt",
     visibility = ["//:__subpackages__"],
 )

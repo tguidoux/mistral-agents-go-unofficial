@@ -9,7 +9,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // ErrNotAvailable says no worker entry point is registered in this build.

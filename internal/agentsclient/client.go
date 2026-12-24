@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mustunderstand"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mustunderstand"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/vibehttp"
 )
 
 // APIName names the API in errors.

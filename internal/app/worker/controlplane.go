@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
-	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/vibehttp"
 )
 
 // This file mirrors Python mistralai.vibe_agents.sdk.app.worker.control_plane: the calls a Session's worker makes

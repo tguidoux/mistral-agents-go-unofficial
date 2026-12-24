@@ -13,8 +13,8 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/telemetry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/telemetry"
 )
 
 // This file mirrors Python mistralai.vibe_agents.sdk.app.worker.listen_mailbox: the mailbox workflow of a listened

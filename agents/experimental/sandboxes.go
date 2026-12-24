@@ -2,7 +2,7 @@
 // minor release may change or remove a name here, and its changelog entry starts with "Experimental:".
 package experimental
 
-import "github.com/tguidoux/mistralai-agents-go/agents"
+import "github.com/tguidoux/mistral-agents-go-unofficial/agents"
 
 // BlokhusSandbox is a sandbox Mistral runs for each session as a Blokhus microVM (Python
 // mistralai.agents.experimental.BlokhusSandbox, the class of vibe_agents.sdk.sandbox.blokhus).

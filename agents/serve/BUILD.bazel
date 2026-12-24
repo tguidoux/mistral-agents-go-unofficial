@@ -3,7 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["serve.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/agents/serve",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve",
     visibility = ["//visibility:public"],
     deps = [
         "//agents:go_default_library",

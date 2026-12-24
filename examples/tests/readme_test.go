@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	"github.com/tguidoux/mistralai-agents-go/examples/internal/outcome"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/examples/internal/outcome"
 )
 
 type weatherIn struct {

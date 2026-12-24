@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The remote API (Python Agent.load_from, agents.Client, agents.list_sessions and Agent.load_session): a
@@ -68,7 +68,7 @@ func backend() (RemoteBackend, error) {
 	defer remoteBackendMu.Unlock()
 	if remoteBackend == nil {
 		return nil, NewSdkError("the remote transport is not registered: import github.com/tguidoux/" +
-			"mistralai-agents-go/agents/remote")
+			"mistral-agents-go-unofficial/agents/remote")
 	}
 	return remoteBackend, nil
 }

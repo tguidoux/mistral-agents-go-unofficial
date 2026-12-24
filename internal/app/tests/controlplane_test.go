@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
 )
 
 // controlPlane is a fake Agents API: it answers the routes the CLI uses from the JSON the test registered.

@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/mustunderstand"
-	"github.com/tguidoux/mistralai-agents-go/internal/orderedjson"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mustunderstand"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/orderedjson"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // `agents deploy` (Python deploy.py): check the environment and the project, resolve what a deploy sends, then

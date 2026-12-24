@@ -4,7 +4,7 @@ import (
 	"regexp"
 
 	jmespath "github.com/jmespath/go-jmespath"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Session rules (Python rules.py): which session each event of an inbound reaches. The control plane applies the

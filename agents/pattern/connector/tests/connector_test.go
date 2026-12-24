@@ -5,9 +5,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	experimentalConnector "github.com/tguidoux/mistralai-agents-go/agents/experimental/pattern/connector"
-	patternConnector "github.com/tguidoux/mistralai-agents-go/agents/pattern/connector"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	experimentalConnector "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/pattern/connector"
+	patternConnector "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/connector"
 )
 
 func TestWebSearchConnector(t *testing.T) {

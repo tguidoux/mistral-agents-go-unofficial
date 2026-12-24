@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // imageGenerationConnector is the connector the image tools call.

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/bashkit"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/bashkit"
 )
 
 func run(t *testing.T, command string) bashkit.Result {

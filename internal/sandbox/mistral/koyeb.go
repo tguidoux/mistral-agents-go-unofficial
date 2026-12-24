@@ -24,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	mistralapi "github.com/tguidoux/mistralai-agents-go/internal/mistral"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
+	mistralapi "github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
 )
 
 // The Koyeb API and sandbox constants (Python koyeb.py and koyeb-sdk).

@@ -12,8 +12,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionsclient"
 )
 
 // The key of encrypted Sessions (Python sdk/content_encryption.py). A value is sealed as an EncryptedValue,

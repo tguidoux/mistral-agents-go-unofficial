@@ -10,7 +10,7 @@ mag_go_library(
         "fs.go",
         "interp.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sandbox/bashkit",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/bashkit",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/sandbox:go_default_library",

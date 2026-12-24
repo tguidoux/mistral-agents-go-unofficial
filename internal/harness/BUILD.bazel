@@ -36,7 +36,7 @@ mag_go_library(
         "program_runtime.js",
         "subagent_schemas.json",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/harness",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/harness",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/mistral:go_default_library",

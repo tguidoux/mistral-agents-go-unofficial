@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsinternal"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // localTransport runs sessions in this process on a harness.Runtime (Python transport.local).

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // RetryPolicy says which failed attempts are sent again and how long to wait in between. It mirrors the

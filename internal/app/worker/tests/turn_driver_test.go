@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsinternal"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // countingSandbox is a sandbox host that counts its stops.

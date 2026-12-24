@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 // memoryProvider is a CustomSandboxProvider over an in-memory filesystem; its commands only echo.

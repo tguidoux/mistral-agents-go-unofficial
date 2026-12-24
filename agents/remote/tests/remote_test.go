@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental"
-	_ "github.com/tguidoux/mistralai-agents-go/agents/remote"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/agents/remote"
 )
 
 const sessionID = "0199c5e1-8a3b-7d42-9f20-3c5e7a2b1d84"

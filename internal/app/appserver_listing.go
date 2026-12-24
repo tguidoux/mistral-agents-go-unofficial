@@ -7,12 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsinternal"
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/unixjsonrpc"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/unixjsonrpc"
 )
 
 // The listing procedures of the app server, with the payloads of the harness's app_server procedures

@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
 )
 
 // DefaultImage is the image a sandbox without one runs.

@@ -1,7 +1,7 @@
 // Package serve lets a Go project's binary serve its agent: import it for its side effect, and agents.Serve
 // serves the agent's Sessions on a Unix socket as `agents app-server` does. A project's main.go ends with:
 //
-//	import _ "github.com/tguidoux/mistralai-agents-go/agents/serve"
+//	import _ "github.com/tguidoux/mistral-agents-go-unofficial/agents/serve"
 //
 //	func main() { ...; agents.Serve(ctx, agent) }
 package serve
@@ -9,8 +9,8 @@ package serve
 import (
 	"context"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
 )
 
 func init() {

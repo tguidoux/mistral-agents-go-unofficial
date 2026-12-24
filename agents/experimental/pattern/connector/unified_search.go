@@ -2,7 +2,7 @@
 package connector
 
 import (
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // UnifiedSearch gives the agent Mistral's unified search through the "unified_search" connector (Python

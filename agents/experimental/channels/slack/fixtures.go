@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // Mock Slack events, as Triggers delivers them (Python slack.fixtures): for tests that deliver events to an

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // LLMProvider is a built-in model provider (Python authoring.types.LLMProvider).

@@ -7,7 +7,7 @@ mag_go_library(
         "client.go",
         "registration.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/agentsclient",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient",
     visibility = ["//visibility:public"],
     deps = [
         "//internal/mustunderstand:go_default_library",

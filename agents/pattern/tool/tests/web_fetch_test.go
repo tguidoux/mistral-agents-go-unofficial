@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	patternTool "github.com/tguidoux/mistralai-agents-go/agents/pattern/tool"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	patternTool "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/tool"
 )
 
 // proxyServer is an egress proxy that forwards to origin and counts the requests it saw.

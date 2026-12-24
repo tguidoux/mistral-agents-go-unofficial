@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
 )
 
 // AgentProjectError is returned for a file-defined agent project that is invalid (Python AgentProjectError).

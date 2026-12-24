@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Connectors mirror mistralai.workflows.plugins.mistralai.connectors (ConnectorSlot, connector) and

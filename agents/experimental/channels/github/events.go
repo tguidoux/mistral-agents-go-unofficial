@@ -11,7 +11,7 @@ package github
 import (
 	"fmt"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // PullRequestCommentKind is which kind of comment: one in the conversation, one on a line of the diff, or a

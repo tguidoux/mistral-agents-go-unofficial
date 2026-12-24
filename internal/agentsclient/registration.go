@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mustunderstand"
-	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mustunderstand"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/vibehttp"
 )
 
 // registerAgent is the Agent registration operation shared by authenticated clients (Python _registration).

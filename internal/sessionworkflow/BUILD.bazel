@@ -13,6 +13,6 @@ mag_go_library(
         "task_protocol.go",
         "update_inputs.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow",
     visibility = ["//:__subpackages__"],
 )

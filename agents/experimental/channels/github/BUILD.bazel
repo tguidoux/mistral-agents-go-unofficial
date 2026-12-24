@@ -18,7 +18,7 @@ mag_go_library(
         "payloads/pull_request_review_comment_created.json",
         "payloads/pull_request_review_submitted.json",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/github",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels/github",
     visibility = ["//visibility:public"],
     deps = [
         "//agents:go_default_library",

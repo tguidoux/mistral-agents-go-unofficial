@@ -16,8 +16,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/localdocker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/localdocker"
 )
 
 // fakeEngine answers the Docker Engine API the driver uses.

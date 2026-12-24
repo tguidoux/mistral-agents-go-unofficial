@@ -3,7 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["blokhus.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sandbox/blokhus",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/blokhus",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/mistral:go_default_library",

@@ -3,7 +3,7 @@ package sources
 import (
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // Notice is a source the session cannot use, or uses only in part (Python CapabilitySourceNotice).

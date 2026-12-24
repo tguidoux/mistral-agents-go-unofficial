@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
 )
 
 // `agents shutdown` (Python shutdown.py): shut an agent down permanently, by name or by the ID of one version.

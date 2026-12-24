@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/unixjsonrpc"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/unixjsonrpc"
 )
 
 // The procedures of the app server.

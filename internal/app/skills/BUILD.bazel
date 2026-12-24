@@ -4,6 +4,6 @@ mag_go_library(
     name = "go_default_library",
     srcs = ["skills.go"],
     embedsrcs = ["bundled/migrate-1-1/SKILL.md"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/app/skills",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/app/skills",
     visibility = ["//:__subpackages__"],
 )

@@ -10,7 +10,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
 )
 
 // KoyebMetrics observes the Koyeb sandbox provider calls, once per attempt (Python

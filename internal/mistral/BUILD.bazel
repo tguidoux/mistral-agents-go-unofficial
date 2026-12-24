@@ -16,7 +16,7 @@ mag_go_library(
         "stream.go",
         "transport.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/mistral",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/retry:go_default_library"],
 )

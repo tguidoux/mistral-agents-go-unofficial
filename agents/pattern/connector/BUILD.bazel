@@ -3,7 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["web_search.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/agents/pattern/connector",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/connector",
     visibility = ["//visibility:public"],
     deps = ["//agents:go_default_library"],
 )

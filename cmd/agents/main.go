@@ -9,12 +9,12 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	_ "github.com/tguidoux/mistralai-agents-go/agents/remote"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/skills"
-	_ "github.com/tguidoux/mistralai-agents-go/internal/app/workerbridge"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/agents/remote"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/initcmd"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/skills"
+	_ "github.com/tguidoux/mistral-agents-go-unofficial/internal/app/workerbridge"
 	"golang.org/x/term"
 )
 

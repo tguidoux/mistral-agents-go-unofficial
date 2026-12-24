@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The class registry (Python _class_registry.py): every concrete Inbound and Outbound class a worker can rebuild a

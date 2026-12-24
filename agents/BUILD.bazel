@@ -60,7 +60,7 @@ mag_go_library(
         "version.go",
         "waits.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/agents",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/agents",
     visibility = ["//visibility:public"],
     deps = [
         "//agents/testing:go_default_library",

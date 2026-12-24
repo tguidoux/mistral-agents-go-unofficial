@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	experimentalTool "github.com/tguidoux/mistralai-agents-go/agents/experimental/pattern/tool"
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	experimentalTool "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/pattern/tool"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // imageService fakes the connectors API: it records the call and answers as told.

@@ -1,6 +1,13 @@
-mistralai-agents-go
+mistral-agents-go-unofficial
 Copyright 2026 Theo Guidoux
 
-This product is a Go port of the Mistral Managed Agents Python SDK
-(https://pypi.org/project/mistralai-agents/), Copyright Mistral AI,
-licensed under the Apache License, Version 2.0.
+This product is an unofficial Go port of the Mistral Managed Agents Python SDK
+(https://pypi.org/project/mistralai-agents/), Copyright Mistral AI, licensed under the
+Apache License, Version 2.0. It is not made, endorsed or supported by Mistral AI.
+"Mistral" and "Mistral AI" are trademarks of Mistral AI.
+
+This product includes software from mistralai-vibe-harness 0.1.35
+(https://pypi.org/project/mistralai-vibe-harness/), Copyright Mistral AI, licensed under the
+Apache License, Version 2.0:
+- internal/harness/program_runtime.js: the replayable TypeScript workflow runtime of
+  run_typescript, copied verbatim from the package, with only a header comment added.

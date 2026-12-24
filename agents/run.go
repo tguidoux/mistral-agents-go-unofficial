@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 
-	agentstesting "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	agentstesting "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // The runtime entry points of Agent (Python Agent.run, start_session, session, override).

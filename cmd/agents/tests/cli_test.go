@@ -13,10 +13,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/initcmd"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/tests/gotool"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/initcmd"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/tests/gotool"
 )
 
 // agentsBinary is the built CLI, shared by the tests. Under Bazel it is a runfile of the test, at the
@@ -27,7 +27,7 @@ func agentsBinary(t *testing.T) string {
 		return runfile(t, location)
 	}
 	binary := filepath.Join(t.TempDir(), "agents")
-	cmd := exec.Command(goTool(t), "build", "-o", binary, "github.com/tguidoux/mistralai-agents-go/cmd/agents")
+	cmd := exec.Command(goTool(t), "build", "-o", binary, "github.com/tguidoux/mistral-agents-go-unofficial/cmd/agents")
 	cmd.Dir = moduleRoot(t)
 	output, err := cmd.CombinedOutput()
 	require.NoError(t, err, "go build the CLI: %s", output)
@@ -180,7 +180,7 @@ func TestInitCreatesAProjectThatBuilds(t *testing.T) {
 	// The project pins this SDK and builds.
 	goMod, err := os.ReadFile(filepath.Join(dir, "weather", "go.mod"))
 	require.NoError(t, err)
-	assert.Contains(t, string(goMod), "github.com/tguidoux/mistralai-agents-go v"+agents.Version)
+	assert.Contains(t, string(goMod), "github.com/tguidoux/mistral-agents-go-unofficial v"+agents.Version)
 	cmd := exec.Command(goTool(t), "build", "-o", filepath.Join(t.TempDir(), "weather"), ".")
 	cmd.Dir = filepath.Join(dir, "weather")
 	cmd.Env = append(os.Environ(), devEnv(t)...)

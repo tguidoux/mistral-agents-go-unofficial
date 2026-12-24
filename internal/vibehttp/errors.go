@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // APIResponseError is an answer of an error status (Python _http.APIResponseError). The message ends with the

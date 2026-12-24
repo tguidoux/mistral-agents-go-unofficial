@@ -5,8 +5,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // LocalRuntime is the in-process host of local sessions (Python agents.local_runtime / LocalRuntime). Agents that

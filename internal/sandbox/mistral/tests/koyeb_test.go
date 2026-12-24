@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	mistralapi "github.com/tguidoux/mistralai-agents-go/internal/mistral"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/mistral"
+	mistralapi "github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/mistral"
 )
 
 // fakeKoyeb answers the Koyeb API and the sandbox executor.

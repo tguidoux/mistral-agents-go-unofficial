@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/vibehttp"
 )
 
 // sessionTelemetry delivers the agents.session_started event of a local root session (Python transport.telemetry

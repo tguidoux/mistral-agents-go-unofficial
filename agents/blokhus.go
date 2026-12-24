@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // BlokhusSandbox is a sandbox Mistral runs for each session as a Blokhus microVM. Experimental. It works as

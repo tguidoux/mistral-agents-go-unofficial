@@ -7,7 +7,7 @@ mag_go_library(
         "sandboxes.go",
         "session_protocol.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/agents/experimental",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental",
     visibility = ["//visibility:public"],
     deps = ["//agents:go_default_library"],
 )

@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox"
 )
 
 // AllowEnv must be "1" for the host sandbox to run commands (Python ALLOW_DANGEROUS_LOCAL_HOST).

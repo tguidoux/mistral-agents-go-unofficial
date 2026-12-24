@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/examples/internal/outcome"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/examples/internal/outcome"
 )
 
 type weatherIn struct {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // The name an inbound marks with before an Agent declares it: only Channels checks such an inbound.

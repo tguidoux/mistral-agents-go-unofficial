@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // readUserMessage reads a Workflow user message's blocks and context messages as Harness content (Python

@@ -22,7 +22,7 @@ const (
 	// DefaultServerURL is the public Mistral API root (Python `SERVERS[SERVER_GLOBAL]`).
 	DefaultServerURL = "https://api.mistral.ai"
 	// DefaultUserAgent is sent when no [WithUserAgent] option is given.
-	DefaultUserAgent = "mistralai-agents-go"
+	DefaultUserAgent = "mistral-agents-go-unofficial"
 
 	// EnvAPIKey names the variable the default API key is read from.
 	EnvAPIKey = "MISTRAL_API_KEY"

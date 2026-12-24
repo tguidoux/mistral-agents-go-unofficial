@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	patternSandboxHook "github.com/tguidoux/mistralai-agents-go/agents/pattern/sandboxhook"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	patternSandboxHook "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/sandboxhook"
 )
 
 // fakeSandbox records the commands it runs and answers as told.

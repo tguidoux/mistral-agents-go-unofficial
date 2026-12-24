@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // maxErrorBody bounds how much of an error response is kept.

@@ -17,8 +17,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	experimentalTool "github.com/tguidoux/mistralai-agents-go/agents/experimental/pattern/tool"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	experimentalTool "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/pattern/tool"
 )
 
 // pngBytes is a small PNG: enough of a signature for the media type sniff.

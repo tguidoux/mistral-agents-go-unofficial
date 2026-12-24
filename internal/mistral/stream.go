@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // CompletionChunk is one event of a streaming chat completion (Python `CompletionChunk`).

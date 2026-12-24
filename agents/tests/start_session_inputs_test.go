@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 // The cases below start the agents of testdata/start_session_inputs.py, whose run of Python 1.2.1 is recorded in

@@ -3,7 +3,7 @@ package remote
 import (
 	"encoding/json"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // turnStateOf is the SDK's record of a Turn as the projection lists it (Python client.turn_reads._turn_record).

@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // PublicMistralAPI is the root of the public Mistral API (Python SERVERS[SERVER_GLOBAL]).

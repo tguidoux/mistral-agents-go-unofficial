@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	jmespath "github.com/jmespath/go-jmespath"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // Route a session's events to its outbounds (Python session_outbounds.py and the worker's outbound activities):

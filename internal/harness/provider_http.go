@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
-	"github.com/tguidoux/mistralai-agents-go/internal/retry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/retry"
 )
 
 // httpStream is the minimal SSE transport of the OpenAI-compatible and Anthropic providers: one POST, retried up to

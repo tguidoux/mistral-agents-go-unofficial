@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for AI agents and contributors working on **mistralai-agents-go**, the Go port of the Python
+Guide for AI agents and contributors working on **mistral-agents-go-unofficial**, the Go port of the Python
 [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) SDK (Mistral Managed Agents).
 
 ## Golden rules
@@ -33,5 +33,5 @@ tools/                  # Bazel macros (mag_go_*), release tool
 ## Conventions
 
 - Bazel macros `mag_go_library`, `mag_go_binary`, `mag_go_test` from `//tools/rules/golang:defs.bzl`.
-- Import prefix `github.com/tguidoux/mistralai-agents-go`.
+- Import prefix `github.com/tguidoux/mistral-agents-go-unofficial`.
 - Public types are documented with the Python name they mirror when it differs.

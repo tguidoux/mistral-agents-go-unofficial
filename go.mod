@@ -1,4 +1,4 @@
-module github.com/tguidoux/mistralai-agents-go
+module github.com/tguidoux/mistral-agents-go-unofficial
 
 go 1.26.0
 

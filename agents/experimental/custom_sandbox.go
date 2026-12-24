@@ -3,7 +3,7 @@ package experimental
 import (
 	"context"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // CustomSandbox is a sandbox you implement, for a provider the SDK does not ship (Python

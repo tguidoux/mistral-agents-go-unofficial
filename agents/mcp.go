@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // RemoteMCP mirrors vibe_agents.sdk.authoring.contracts.RemoteMCP and the MCP source checks of mcp_sources.

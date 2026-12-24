@@ -1,9 +1,9 @@
 package worker
 
 import (
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/sandbox/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/mistral"
 )
 
 // observeKoyebSandboxes records the Koyeb calls this worker process makes on the runtime metrics' provider, gated

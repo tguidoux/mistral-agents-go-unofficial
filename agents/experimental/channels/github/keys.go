@@ -1,6 +1,6 @@
 package github
 
-import "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+import "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 
 // Named session keys for GitHub events (Python github.keys): channels.Per(github.PRKey) and
 // channels.Per(github.IssueKey). The routing table of an agent is shared by all its inbounds, so the keys of two

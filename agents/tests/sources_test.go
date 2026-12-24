@@ -15,8 +15,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 // mcpWeatherServer serves an MCP server over streamable HTTP with the tools the Python oracle was recorded against.

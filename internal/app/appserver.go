@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/socket"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/unixjsonrpc"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/socket"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/unixjsonrpc"
 )
 
 // `agents app-server` (Python app_server.py): serve a project's agent as in-process Sessions on a Unix socket,

@@ -9,7 +9,7 @@ mag_go_library(
         "patch.go",
         "rendered_session_v1.go",
     ],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sessionsclient",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionsclient",
     visibility = ["//visibility:public"],
     deps = [
         "//internal/mustunderstand:go_default_library",

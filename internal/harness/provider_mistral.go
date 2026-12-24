@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // MistralProvider calls Mistral chat completions through internal/mistral (Python MistralCompletionProvider).

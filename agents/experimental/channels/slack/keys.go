@@ -1,6 +1,6 @@
 package slack
 
-import "github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+import "github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 
 // Session keys for the Slack built-ins (Python slack.keys): channels.Per(slack.ThreadKey) and the others. Each is
 // a channels.Key: a jmespath expression on the body Triggers delivers, with event_type at its top level. Each

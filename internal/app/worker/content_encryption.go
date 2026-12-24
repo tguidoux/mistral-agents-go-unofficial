@@ -10,9 +10,9 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/remote"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/remote"
 )
 
 // This file mirrors Python mistralai.vibe_agents.sdk.app.worker.content_encryption: how the worker runs encrypted

@@ -6,7 +6,7 @@ package agentsinternal
 import (
 	"encoding/json"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
 )
 
 // CompileHarness compiles an *agents.Agent into the configuration the harness runs (Python assemble), for a host

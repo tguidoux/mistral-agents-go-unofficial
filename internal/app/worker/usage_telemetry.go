@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/harness"
-	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
-	"github.com/tguidoux/mistralai-agents-go/internal/transport/telemetry"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/harness"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/sessionworkflow"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/transport/telemetry"
 )
 
 // This file mirrors Python mistralai.vibe_agents.sdk.app.worker.usage_telemetry: the per-Session model token

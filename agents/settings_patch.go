@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Patches mirror the *Patch models of vibe_agents.session_workflow.agent_settings and SessionAgentCustomization of

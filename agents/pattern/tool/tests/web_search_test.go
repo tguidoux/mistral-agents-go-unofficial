@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	patternTool "github.com/tguidoux/mistralai-agents-go/agents/pattern/tool"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	patternTool "github.com/tguidoux/mistral-agents-go-unofficial/agents/pattern/tool"
 )
 
 func callWebSearch(t *testing.T, baseURL, arguments string) agents.ToolResult {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // The testing hub (Python vibe_agents.sdk.channels_testing): delivers mock events to an in-process agent's

@@ -7,11 +7,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/github"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/slack"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels/github"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels/slack"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 var channelsWebhook = channels.Webhook{ID: "11111111-1111-1111-1111-111111111111"}

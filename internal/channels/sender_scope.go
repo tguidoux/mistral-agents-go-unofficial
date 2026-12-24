@@ -3,7 +3,7 @@ package channels
 import (
 	"context"
 
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
 )
 
 // The sender a host sets around one tool or hook call, so the call reaches only the session it runs in (Python

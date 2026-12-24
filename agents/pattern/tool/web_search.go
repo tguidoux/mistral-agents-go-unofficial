@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
 )
 
 // WebSearchAPIKeyEnv names the variable that holds the search service's API key.

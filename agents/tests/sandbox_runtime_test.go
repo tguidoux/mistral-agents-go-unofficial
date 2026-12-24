@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
 )
 
 // toolResultText returns the text of the tool result entry at index of the session's history.

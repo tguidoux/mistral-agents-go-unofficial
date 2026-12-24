@@ -13,10 +13,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/slack"
-	script "github.com/tguidoux/mistralai-agents-go/agents/testing"
-	hubchannels "github.com/tguidoux/mistralai-agents-go/internal/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels/slack"
+	script "github.com/tguidoux/mistral-agents-go-unofficial/agents/testing"
+	hubchannels "github.com/tguidoux/mistral-agents-go-unofficial/internal/channels"
 )
 
 func slackSignature(secret, timestamp string, body []byte) string {

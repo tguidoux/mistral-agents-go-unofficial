@@ -9,13 +9,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels"
-	"github.com/tguidoux/mistralai-agents-go/agents/experimental/channels/slack"
-	"github.com/tguidoux/mistralai-agents-go/internal/app"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/workerbridge"
-	"github.com/tguidoux/mistralai-agents-go/internal/app/workerrunner"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents/experimental/channels/slack"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/workerbridge"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/workerrunner"
 )
 
 // TestServeRegistersTheAgentBeforeRunningItsWorker checks the registration `agents serve` sends: the agent's

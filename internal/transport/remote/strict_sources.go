@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/agents"
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/agents"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // AGENTS_SDK_STRICT_SOURCES: raise at session start when an MCP server or a connector cannot be used (Python

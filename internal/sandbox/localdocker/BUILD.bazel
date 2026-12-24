@@ -3,7 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["localdocker.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/internal/sandbox/localdocker",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/internal/sandbox/localdocker",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/sandbox:go_default_library"],
 )

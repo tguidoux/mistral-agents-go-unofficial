@@ -1,8 +1,8 @@
 """
-mistralai-agents-go: Go port of the Mistral Managed Agents SDK (PyPI mistralai-agents).
+mistral-agents-go-unofficial: Go port of the Mistral Managed Agents SDK (PyPI mistralai-agents).
 """
 
-module(name = "mistralai_agents_go")
+module(name = "mistral_agents_go_unofficial")
 
 ########################################
 # Settings

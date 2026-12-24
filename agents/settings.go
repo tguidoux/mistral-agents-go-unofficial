@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/pyfmt"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/pyfmt"
 )
 
 // Settings mirror vibe_agents.session_workflow.agent_settings: an agent as data, which the control plane stores

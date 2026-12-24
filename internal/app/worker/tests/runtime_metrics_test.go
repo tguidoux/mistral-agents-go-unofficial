@@ -12,7 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/app/worker"
 )
 
 // What Python 1.2.1's runtime_metrics recorded for the same calls on an in-memory reader, worker_id and version

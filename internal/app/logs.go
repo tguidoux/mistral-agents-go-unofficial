@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/agentsclient"
 )
 
 // A deployed agent's runtime logs, for `agents logs` (Python logs.py). The Workflows API serves a managed

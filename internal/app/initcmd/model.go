@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tguidoux/mistralai-agents-go/internal/mistral"
+	"github.com/tguidoux/mistral-agents-go-unofficial/internal/mistral"
 )
 
 // The model a new project's agent runs on: one that the install it calls serves (Python

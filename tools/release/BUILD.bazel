@@ -3,6 +3,6 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = ["version.go"],
-    importpath = "github.com/tguidoux/mistralai-agents-go/tools/release",
+    importpath = "github.com/tguidoux/mistral-agents-go-unofficial/tools/release",
     visibility = ["//visibility:public"],
 )
