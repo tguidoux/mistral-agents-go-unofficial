@@ -1,7 +1,12 @@
-# Mistral Managed Agents for Go
+# Mistral Managed Agents for Go (unofficial)
 
 Build an agent in Go. Try it on your laptop, with the same model as the Python
 [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) SDK (1.2.1), whose API this module mirrors.
+
+> [!IMPORTANT]
+> This is an **unofficial, community port**. It is not made, endorsed or supported by Mistral AI. For the official
+> SDK, use the Python [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) package. Report issues with this
+> module here, not to Mistral AI. "Mistral" and "Mistral AI" are trademarks of Mistral AI.
 
 An agent is a model and its instructions, plus the tools, sandboxes, connectors, skills and subagents it can use. Run it
 in your process, chat with it from the `agents` CLI, serve it on your machine, or deploy it.
