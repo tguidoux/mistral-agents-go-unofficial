@@ -26,6 +26,7 @@ mag_go_library(
         "sandbox_binding.go",
         "sandbox_lifecycle.go",
         "sandbox_progress.go",
+        "session_caller.go",
         "session_limits.go",
         "start_input.go",
         "testing.go",

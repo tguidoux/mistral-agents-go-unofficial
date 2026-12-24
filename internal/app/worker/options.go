@@ -16,6 +16,7 @@ import (
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
 )
 
 // Options configure a worker (Python run_worker / serve's arguments and the AGENTS_SDK_* settings).
@@ -65,6 +66,13 @@ type Options struct {
 	EventPublisher EventPublisher
 	// Telemetry observes the worker's turns; nil for none.
 	Telemetry Telemetry
+	// SendsUserTrainingChoice makes each model call of a Session with a user carry that user's training-data
+	// consent, read before the call, and a root Session read its user's own band from the Agents API (Python
+	// sends_user_training_choice). Off, the worker reads neither. It applies with AGENTS_SDK_USE_IDENTITY_HEADERS.
+	SendsUserTrainingChoice bool
+	// ComplianceHeaders are the headers a Session's completions start with beside its caller's identity (Python
+	// compliance_headers); nil for none, or, on a shared worker, the ones Albe records for the caller.
+	ComplianceHeaders func(ctx context.Context, principal sessionworkflow.Principal) (map[string]string, error)
 	// SandboxLifecycleFactory builds a root Session's sandbox durability (Python sandbox_lifecycle_factory); nil for
 	// the default, checkpoints for a Blokhus sandbox and none for any other.
 	SandboxLifecycleFactory SandboxLifecycleFactory

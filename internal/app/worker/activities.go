@@ -92,7 +92,7 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		}
 		return openSessionResult{}, nonRetryable(err)
 	}
-	if config, err = withCompletionIdentity(config, in.Params, a.options.getenv, a.options.completionHeaders); err != nil {
+	if config, err = a.withCompletionIdentity(ctx, config, in.Params); err != nil {
 		return openSessionResult{}, nonRetryable(err)
 	}
 	sandboxes, err := a.bindSessionSandbox(in.Params, config, in.SandboxLifecycle)

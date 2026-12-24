@@ -9,6 +9,7 @@ mag_go_test(
         "content_encryption_oracle_test.go",
         "content_encryption_test.go",
         "customer_metadata_test.go",
+        "identity_headers_test.go",
         "inbound_ledger_test.go",
         "listen_mailbox_test.go",
         "model_clients_test.go",
@@ -29,7 +30,10 @@ mag_go_test(
         "workflow_test.go",
     ],
     data = glob(["testdata/**"]),
-    embedsrcs = ["testdata/compact_sealed.json"],
+    embedsrcs = [
+        "testdata/compact_sealed.json",
+        "testdata/identity_headers.json",
+    ],
     deps = [
         "//agents:go_default_library",
         "//agents/testing:go_default_library",
