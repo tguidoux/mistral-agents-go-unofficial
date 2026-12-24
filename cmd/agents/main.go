@@ -108,7 +108,7 @@ func newRoot() *cobra.Command {
 		Use:     "agents",
 		Short:   "Run agents defined in Go.",
 		Long:    "Run agents defined in Go.",
-		Version: agents.Version,
+		Version: agents.ModuleVersion,
 		// A command that fails prints its own message: cobra's would repeat it.
 		SilenceUsage:  true,
 		SilenceErrors: true,

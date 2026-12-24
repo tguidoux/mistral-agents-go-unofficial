@@ -16,12 +16,14 @@ in your process, chat with it from the `agents` CLI, serve it on your machine, o
 You need Go 1.26 or later, and a Mistral API key from [Studio](https://console.mistral.ai/api-keys).
 
 ```bash
-go get github.com/tguidoux/mistral-agents-go-unofficial@v1.2.1
+go get github.com/tguidoux/mistral-agents-go-unofficial@latest
 go mod tidy
 export MISTRAL_API_KEY="<your-key>"
 ```
 
-Versions follow the Python SDK's: `v1.2.1` of this module mirrors `mistralai-agents` 1.2.1.
+Versions follow the Python SDK's: `v1.2.1` of this module mirrors `mistralai-agents` 1.2.1. A fix of the Go port
+itself is released as the next patch (`v1.2.2` is the 1.2.1 port with Go-only fixes); `agents.Version` names the
+mirrored Python version and `agents.ModuleVersion` this module's.
 
 ## Hello world
 

@@ -72,7 +72,7 @@ func CheckFolder(folder string) error {
 }
 
 // SDKVersion is the released SDK version the project pins: the one running init.
-func SDKVersion() string { return agents.Version }
+func SDKVersion() string { return agents.ModuleVersion }
 
 // LocalPathEnv names a checkout of the SDK a new project builds against instead of the released module: a
 // development aid, as `uv`'s sources are for a Python project.

@@ -3,9 +3,9 @@
 //	release current            print the mirrored PyPI version (agents.Version)
 //	release pypi-latest        print the newest PyPI version Go can mirror (pre-releases included, PEP 440 order)
 //	release pypi-newer         print it only when it is strictly newer than agents.Version
-//	release check <tag>        fail unless <tag> matches agents.Version
+//	release check <tag>        fail unless <tag> matches agents.ModuleVersion
 //	release notes <tag>        print the CHANGELOG.md section of <tag>
-//	release tag                create and push the git tag of agents.Version
+//	release tag                create and push the git tag of agents.ModuleVersion
 package main
 
 import (
@@ -78,14 +78,14 @@ func run(args []string) error {
 		fmt.Print(notes)
 		return nil
 	case "tag":
-		tag, err := release.GoTag(agents.Version)
+		tag, err := release.GoTag(agents.ModuleVersion)
 		if err != nil {
 			return err
 		}
 		if err := release.CheckTagIsNew(tag, git); err != nil {
 			return err
 		}
-		for _, c := range [][]string{{"tag", "-a", tag, "-m", "mistralai-agents " + agents.Version}, {"push", "origin", tag}} {
+		for _, c := range [][]string{{"tag", "-a", tag, "-m", "mistralai-agents " + agents.Version + " port " + tag}, {"push", "origin", tag}} {
 			cmd := exec.Command("git", c...)
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			if err := cmd.Run(); err != nil {
@@ -105,12 +105,12 @@ func arg(args []string) string {
 }
 
 func check(tag string) error {
-	want, err := release.GoTag(agents.Version)
+	want, err := release.GoTag(agents.ModuleVersion)
 	if err != nil {
 		return err
 	}
 	if tag != want {
-		return fmt.Errorf("tag %s does not match agents.Version %s (expected %s)", tag, agents.Version, want)
+		return fmt.Errorf("tag %s does not match agents.ModuleVersion %s (expected %s)", tag, agents.ModuleVersion, want)
 	}
 	return nil
 }

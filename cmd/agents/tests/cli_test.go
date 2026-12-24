@@ -157,7 +157,7 @@ func (f *fakeAgents) snapshot() map[string]*agentsclient.AgentDetailResponse {
 func TestVersionAndHelp(t *testing.T) {
 	output, code := run(t, t.TempDir(), nil, "--version")
 	require.Equal(t, 0, code)
-	assert.Equal(t, "agents version "+agents.Version+"\n", output)
+	assert.Equal(t, "agents version "+agents.ModuleVersion+"\n", output)
 	output, code = run(t, t.TempDir(), nil, "--help")
 	require.Equal(t, 0, code)
 	assert.Contains(t, output, "Run agents defined in Go.")
@@ -180,7 +180,7 @@ func TestInitCreatesAProjectThatBuilds(t *testing.T) {
 	// The project pins this SDK and builds.
 	goMod, err := os.ReadFile(filepath.Join(dir, "weather", "go.mod"))
 	require.NoError(t, err)
-	assert.Contains(t, string(goMod), "github.com/tguidoux/mistral-agents-go-unofficial v"+agents.Version)
+	assert.Contains(t, string(goMod), "github.com/tguidoux/mistral-agents-go-unofficial v"+agents.ModuleVersion)
 	cmd := exec.Command(goTool(t), "build", "-o", filepath.Join(t.TempDir(), "weather"), ".")
 	cmd.Dir = filepath.Join(dir, "weather")
 	cmd.Env = append(os.Environ(), devEnv(t)...)

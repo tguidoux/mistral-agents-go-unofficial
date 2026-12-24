@@ -1,7 +1,21 @@
 # Changelog
 
-Versions mirror the Python [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) releases.
-The upstream changelog of each version applies; this file lists the Go-specific notes.
+Versions mirror the Python [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) releases; a fix of the
+Go port itself is released as the next patch. The upstream changelog of each version applies; this file lists the
+Go-specific notes.
+
+## [1.2.2] - 2026-12-24
+
+Go-only fixes to the port of `mistralai-agents` 1.2.1 (`agents.Version` stays `1.2.1`).
+
+### Added
+
+- `agents.ModuleVersion`, this module's release; `agents --version` prints it and `agents init` pins it.
+
+### Fixed
+
+- The CLI's `--env-file` is a global flag, so `agents --env-file .env chat` (as `agents init` prints) works,
+  and an error no command printed (an unknown flag, a missing argument) is shown instead of a silent exit 1.
 
 ## [1.2.1] - 2026-12-24
 
@@ -213,8 +227,6 @@ the same fake Mistral server and compares every request, event, record and error
 - A remote start body sends `initial_command`, `app_context` and `session_inputs` as `null`, and
   `initial_subscriptions` and `toolsets` as `[]`, as Python does.
 - Fix: `SessionAdditionalInstructionsMaxLength` is 8000, as in Python.
-- Fix: the CLI's `--env-file` is a global flag, so `agents --env-file .env chat` (as `agents init` prints) works,
-  and an error no command printed (an unknown flag, a missing argument) is shown instead of a silent exit 1.
 - Fix: `ContentKey.Seal`/`Open` read and write the same sealed form as the Python SDK.
 - Fix: a worker Session's later Turns no longer publish the earlier Turns' events again.
 - A worker with `AGENTS_SDK_ENCRYPTION_KEY` refuses an agent that declares channels, as Python does.
