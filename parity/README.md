@@ -49,7 +49,10 @@ To add a scenario: write its script in `scenarios/`, the same agent and calls in
 ## Accepted differences
 
 The test skips a scenario listed in `knownDifferences` (`tests/parity_test.go`) while it differs, and fails once it
-matches, so that the entry is removed. The comparison also masks one field, below.
+matches, so that the entry is removed. The comparison also masks one field, below, and drops the
+`ToolCallArgumentsDelta` events of both traces when the two SDKs gave a different number of them: the Python harness
+drops a call's transient delta once its entry completes before its event reader reached it, so how many reach
+`on_event` depends on timing (the `ToolCall` event that follows carries the full arguments either way).
 
 | Where | Python | Go | Why |
 |-------|--------|----|-----|
@@ -57,7 +60,5 @@ matches, so that the entry is removed. The comparison also masks one field, belo
 
 Behaviour outside the scenarios that is known to differ:
 
-- `search_tool_functions` details for the `agents.*` functions: the Go functions' schemas and descriptions differ
-  from Python's, so their declarations (and the scores best_match gives them) differ.
 - An error's type name comes from the Go error type (`errorString` for `errors.New`), where Python names the
   exception class.
