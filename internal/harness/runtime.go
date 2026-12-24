@@ -82,6 +82,10 @@ type ModelCall struct {
 	TimeToFirstToken *time.Duration
 	// EmptyReply says the attempt completed with neither visible text nor a tool call.
 	EmptyReply bool
+	// Provider is the provider's completion config type, or "" when it names none.
+	Provider string
+	// HistoryMode is the completion history mode the call ran with (Python completion_history_mode).
+	HistoryMode string
 }
 
 // NewRuntime returns an empty runtime.

@@ -234,3 +234,6 @@ func anthropicFinish(reason string) string {
 	}
 	return FinishOther
 }
+
+// ProviderType is "anthropic" (Python completion_config_type).
+func (p *AnthropicProvider) ProviderType() string { return "anthropic" }
