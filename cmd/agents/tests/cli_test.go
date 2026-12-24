@@ -34,23 +34,10 @@ func agentsBinary(t *testing.T) string {
 	return binary
 }
 
-// runfile is the path of a data dependency of the test under Bazel: $(rootpath) is relative to the runfiles
-// root, which the test's own directory ends with.
+// runfile is the path of a data dependency of the test under Bazel.
 func runfile(t *testing.T, rootpath string) string {
 	t.Helper()
-	self, err := os.Executable()
-	require.NoError(t, err)
-	i := strings.Index(self, ".runfiles/")
-	require.True(t, i >= 0, "a data dependency's location is only known under Bazel: %s", rootpath)
-	root := self[:i+len(".runfiles/")]
-	candidate := filepath.Join(root, "_main", rootpath)
-	if _, err := os.Stat(candidate); err != nil {
-		// A data dependency of another repository is under its own name, not the workspace's.
-		candidate = filepath.Join(root, rootpath)
-	}
-	_, err = os.Stat(candidate)
-	require.NoError(t, err, "the data dependency is not a runfile of the test")
-	return candidate
+	return gotool.Runfile(t, rootpath)
 }
 
 // goTool is the go command the tests that build a project use: `go` on the PATH, or under Bazel the hermetic

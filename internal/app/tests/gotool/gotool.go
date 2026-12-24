@@ -135,6 +135,23 @@ func ModuleRoot(t *testing.T, testDir string) string {
 	}
 }
 
+// Runfile is the path of a data dependency of a Bazel test: rootpath is its $(rootpath), relative to the runfiles
+// root, under the workspace's name or, for another repository's file, its own.
+func Runfile(t *testing.T, rootpath string) string {
+	t.Helper()
+	root, err := runfilesRoot()
+	if err != nil {
+		t.Fatalf("find the runfiles of %s: %v", rootpath, err)
+	}
+	for _, candidate := range []string{filepath.Join(root, "_main", rootpath), filepath.Join(root, rootpath)} {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	t.Fatalf("%s is not a runfile of the test (runfiles at %s)", rootpath, root)
+	return ""
+}
+
 // runfilesRoot is the test's runfiles directory.
 func runfilesRoot() (string, error) {
 	for _, name := range []string{"RUNFILES_DIR", "TEST_SRCDIR"} {
