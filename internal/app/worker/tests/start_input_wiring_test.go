@@ -58,11 +58,6 @@ func TestSessionWorkflowOpensItsStartInputFirst(t *testing.T) {
 		assertRefused(t, runStart(t, encryptedStart(t, sealed)),
 			"A sealed value of the start does not open with this worker's encryption key")
 	})
-	t.Run("opened but not sealable by this worker", func(t *testing.T) {
-		t.Setenv(worker.EncryptionKeyEnv, testKey)
-		assertRefused(t, runStart(t, encryptedStart(t, sealed)),
-			"This worker does not seal what an encrypted Session publishes, so it does not run encrypted Sessions")
-	})
 	t.Run("plain Session on a keyed worker", func(t *testing.T) {
 		t.Setenv(worker.EncryptionKeyEnv, testKey)
 		agent, _ := scriptedAgent(t)

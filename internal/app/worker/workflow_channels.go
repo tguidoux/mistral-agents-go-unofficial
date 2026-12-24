@@ -134,7 +134,7 @@ func (serve *sessionServe) callControlPlane(ctx workflow.Context, procedure stri
 	}
 	putCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 3}})
-	_ = workflow.ExecuteActivity(putCtx, activityControlPlane, controlPlaneInput{Procedure: procedure,
+	_ = executeSealable(putCtx, serve.sealed, activityControlPlane, controlPlaneInput{Procedure: procedure,
 		Request: encoded}).Get(putCtx, nil)
 }
 
@@ -245,7 +245,7 @@ func (serve *sessionServe) deliverInboundEvent(ctx workflow.Context, in sessionw
 	handlerCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 3}})
 	var handled handleInboundResult
-	err := workflow.ExecuteActivity(handlerCtx, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
+	err := executeSealable(handlerCtx, serve.sealed, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
 		Command: TurnCommand{Kind: "inbound_event", InboundEvent: in}}).Get(handlerCtx, &handled)
 	if err != nil || handled.Failed {
 		state.failedInboundEvents[key] = true

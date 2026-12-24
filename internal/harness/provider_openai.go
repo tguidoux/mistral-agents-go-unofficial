@@ -220,3 +220,6 @@ func firstNonNil[T any](values ...*T) *T {
 	}
 	return nil
 }
+
+// ProviderType is "openai" (Python completion_config_type).
+func (p *OpenAIProvider) ProviderType() string { return "openai" }

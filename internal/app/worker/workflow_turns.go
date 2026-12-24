@@ -137,7 +137,7 @@ func (serve *sessionServe) steer(ctx workflow.Context, command *sessionworkflow.
 	steerCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
 	var ok bool
-	err := workflow.ExecuteActivity(steerCtx, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
+	err := executeSealable(steerCtx, serve.sealed, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
 		TurnID: turnID, Command: TurnCommand{Kind: "steer", Steer: message, SteerContext: context}}).Get(steerCtx, &ok)
 	if err != nil {
 		return err
@@ -174,9 +174,10 @@ func (serve *sessionServe) driveTurn(ctx workflow.Context, request RunTurnReques
 	binding.turnRunning = true
 	binding.activeTurn = request.TurnID
 	serve.metricsTurnSeen(ctx, request.TurnID)
-	binding.startFuture = workflow.ExecuteActivity(turnCtx, activityStartTurn, request)
+	binding.startFuture = executeSealable(turnCtx, serve.sealed, activityStartTurn, request)
 	binding.turnCommand = command
-	binding.pollAfter = 0
+	// The poll keeps its position across Turns: the Session's events are one log, so a new Turn reads on from the
+	// last one the Workflow published rather than publishing the earlier Turns' events again.
 	binding.turnEvents = nil
 	serve.idleSince = 0
 	return nil
@@ -190,7 +191,7 @@ func (serve *sessionServe) pollTurn(ctx workflow.Context) {
 	}
 	pollCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
-	binding.pollFuture = workflow.ExecuteActivity(pollCtx, activityPollTurn, pollTurnInput{
+	binding.pollFuture = executeSealable(pollCtx, serve.sealed, activityPollTurn, pollTurnInput{
 		SessionID: binding.driverSessionID, TurnID: binding.activeTurn, After: binding.pollAfter, WaitMilliseconds: 1000})
 }
 
@@ -305,9 +306,15 @@ func (e *turnFailedError) Error() string { return "The turn failed." }
 
 // publishHarnessEvent projects one Harness event onto the Task Protocol and publishes it.
 func (serve *sessionServe) publishHarnessEvent(ctx workflow.Context, event harness.Event) {
+	if serve.sealed {
+		if event.Type == harness.EventEntryAdded || event.Type == harness.EventEntryCompleted {
+			serve.publishSealedEntry(ctx, event)
+		}
+		return
+	}
 	switch event.Type {
 	case harness.EventEntryAdded, harness.EventEntryCompleted:
-		if entry, ok := event.Fields["entry"].(harness.Entry); ok {
+		if entry, ok := eventEntry(event); ok {
 			serve.publish(ctx, harnessEntryToHistory(entry))
 		}
 	case harness.EventSessionUpdated:
@@ -315,4 +322,16 @@ func (serve *sessionServe) publishHarnessEvent(ctx workflow.Context, event harne
 			serve.publish(ctx, runningStatusEntry())
 		}
 	}
+}
+
+// eventEntry is an entry event's entry, as the harness emitted it or as it came back from an activity in JSON.
+func eventEntry(event harness.Event) (harness.Entry, bool) {
+	switch value := event.Fields["entry"].(type) {
+	case harness.Entry:
+		return value, true
+	case json.RawMessage:
+		var entry harness.Entry
+		return entry, json.Unmarshal(value, &entry) == nil
+	}
+	return harness.Entry{}, false
 }

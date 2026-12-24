@@ -18,12 +18,14 @@ import (
 // submitCallbackResultInput is the input of the submit_callback_result Update: a callback answer as the Session
 // API sends it (Python harness_session.CallbackResult).
 type submitCallbackResultInput struct {
-	CallbackID string           `json:"callback_id"`
-	Output     json.RawMessage  `json:"output,omitempty"`
-	Error      *string          `json:"error,omitempty"`
-	Content    []map[string]any `json:"content,omitempty"`
-	IsError    bool             `json:"is_error,omitempty"`
-	Meta       map[string]any   `json:"meta,omitempty"`
+	CallbackID string `json:"callback_id"`
+	// Encrypted is the sealed answer of an encrypted Session (Python EncryptedCallbackResult).
+	Encrypted map[string]any   `json:"encrypted,omitempty"`
+	Output    json.RawMessage  `json:"output,omitempty"`
+	Error     *string          `json:"error,omitempty"`
+	Content   []map[string]any `json:"content,omitempty"`
+	IsError   bool             `json:"is_error,omitempty"`
+	Meta      map[string]any   `json:"meta,omitempty"`
 }
 
 // submitCommand handles the submit_command signal (Python _submit / _handle_command).
@@ -88,7 +90,7 @@ func (serve *sessionServe) interruptTurn(ctx workflow.Context, turnID string) {
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
 	// Not awaited: the command reaches the running Turn, whose end the serve loop awaits.
 	state.binding.commands = append(state.binding.commands,
-		workflow.ExecuteActivity(interruptCtx, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
+		executeSealable(interruptCtx, serve.sealed, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
 			TurnID: turnID, Command: TurnCommand{Kind: "interrupt"}}))
 }
 
@@ -115,7 +117,7 @@ func (serve *sessionServe) answerCallback(ctx workflow.Context, callbackID strin
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
 	// Not awaited: the answer reaches the running Turn, whose end the serve loop awaits.
 	state.binding.commands = append(state.binding.commands,
-		workflow.ExecuteActivity(answerCtx, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
+		executeSealable(answerCtx, serve.sealed, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
 			Command: TurnCommand{Kind: "answer", CallbackID: callbackID, Answer: answer}}))
 }
 
@@ -150,7 +152,12 @@ func (serve *sessionServe) takeMessage(ctx workflow.Context, in sessionworkflow.
 	if _, isStart := in.(*sessionworkflow.StartTurnInput); isStart && state.binding.turnRunning {
 		return refuseMessage(sessionworkflow.VerdictTurnActive, state.binding.activeTurnID(), ""), nil
 	}
-	message, context, err := readUserMessage(in.MessageBlocks(), in.ContextMessageBlocks())
+	blocks, contexts, err := serve.openMessage(ctx, in.MessageBlocks(), in.ContextMessageBlocks())
+	if err != nil {
+		// A sealed part that does not open with this worker's key: nothing is applied.
+		return refuseMessage(sessionworkflow.VerdictMessageRejected, "", ""), nil
+	}
+	message, context, err := readUserMessage(blocks, contexts)
 	if err != nil {
 		state.receipts[commandID] = &messageReceipt{Rejected: true}
 		return refuseMessage(sessionworkflow.VerdictMessageRejected, "", ""), nil
@@ -268,6 +275,13 @@ func (serve *sessionServe) submitCallbackResult(ctx workflow.Context, in submitC
 	if state.binding == nil || state.phase == phaseTerminal {
 		return refusedVerdict(sessionworkflow.VerdictSessionNotAcceptingCommands, ""), nil
 	}
+	if in.Encrypted != nil {
+		opened, err := serve.openCallbackResult(ctx, in)
+		if err != nil {
+			return refusedVerdict(sessionworkflow.VerdictMessageRejected, ""), nil
+		}
+		in = opened
+	}
 	answer := harness.CallbackAnswer{}
 	if in.Error != nil {
 		answer.Result = &harness.ToolOutcome{IsError: true, Content: harness.TextContent(*in.Error),
@@ -336,6 +350,15 @@ func (serve *sessionServe) takeInstructions(ctx workflow.Context, in sessionwork
 		content = string(change.Content)
 		if len(change.Content) > 0 && change.Content[0] == '"' {
 			_ = json.Unmarshal(change.Content, &content)
+		} else if len(change.Content) > 0 && change.Content[0] == '{' {
+			// An encrypted Session's instructions: an EncryptedValue holding the JSON of the text.
+			var sealed map[string]any
+			_ = json.Unmarshal(change.Content, &sealed)
+			opened, err := serve.openSealedText(ctx, sealed)
+			if err != nil {
+				return refusedVerdict(sessionworkflow.VerdictMessageRejected, ""), nil
+			}
+			content = opened
 		}
 	case *sessionworkflow.DeleteInstructionsInput:
 		key, idempotencyKey = change.Key, change.IdempotencyKey
@@ -347,7 +370,7 @@ func (serve *sessionServe) takeInstructions(ctx workflow.Context, in sessionwork
 	changeCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
 	var applied bool
-	err := workflow.ExecuteActivity(changeCtx, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
+	err := executeSealable(changeCtx, serve.sealed, activityDeliverCommand, deliverCommandInput{SessionID: state.binding.driverSessionID,
 		Command: TurnCommand{Kind: "instructions", Upsert: upsert, Key: key, Content: content, IdempotencyKey: idempotencyKey}}).
 		Get(changeCtx, &applied)
 	if err != nil {

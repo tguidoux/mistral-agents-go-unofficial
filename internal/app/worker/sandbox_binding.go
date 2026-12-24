@@ -107,16 +107,22 @@ func (a *activities) sandboxLifecycleFactory() SandboxLifecycleFactory {
 // noticePublisher publishes a Session's progress notices through the worker's event publisher, projected onto the
 // Task Protocol as every event of the Session is (Python LegacyTaskSessionEventPublisher).
 func (a *activities) noticePublisher(params sessionworkflow.SessionWorkflowStartInput) NoticePublisher {
-	return &eventNoticePublisher{activities: a, sessionID: params.SessionID}
+	return &eventNoticePublisher{activities: a, sessionID: params.SessionID, sealed: params.ContentEncrypted}
 }
 
 // eventNoticePublisher sends progress notices as Session events.
 type eventNoticePublisher struct {
 	activities *activities
 	sessionID  string
+	// sealed publishes an encrypted Session's notices as sealed Session v1 entries (Python
+	// EncryptedSessionV1HarnessEventPublisher, through seal_v1_entry).
+	sealed bool
 }
 
 func (p *eventNoticePublisher) Publish(ctx context.Context, batch NoticeBatch) error {
+	if p.sealed {
+		return p.publishSealed(ctx, batch)
+	}
 	var events []json.RawMessage
 	for _, event := range batch.Events {
 		if event.Entry == nil {
@@ -276,4 +282,40 @@ func randomID() string {
 	raw[8] = raw[8]&0x3f | 0x80
 	encoded := hex.EncodeToString(raw)
 	return encoded[0:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:]
+}
+
+// publishSealed publishes the notice's added and completed entries as sealed Session v1 states. A patch of an
+// encrypted Session is not sent on its own: the completed entry carries the last step.
+func (p *eventNoticePublisher) publishSealed(ctx context.Context, batch NoticeBatch) error {
+	var events []json.RawMessage
+	for _, event := range batch.Events {
+		if event.Entry == nil {
+			continue
+		}
+		entry := event.Entry
+		plain := map[string]any{"id": entry.ID, "generation_status": entry.GenerationStatus, "created_at": entry.CreatedAt,
+			"updated_at": entry.UpdatedAt, "annotations": entry.Annotations, "type": "notice", "level": entry.Level,
+			"notice_kind": entry.NoticeKind, "message": entry.Message, "details": entry.Details}
+		sealedEntry := map[string]any{"id": entry.ID, "generation_status": entry.GenerationStatus,
+			"created_at": entry.CreatedAt, "updated_at": entry.UpdatedAt, "type": "encrypted", "entry_type": "notice"}
+		if entry.TurnID != nil {
+			plain["turn_id"], sealedEntry["turn_id"] = *entry.TurnID, *entry.TurnID
+		}
+		value, err := SealForCodec(plain)
+		if err != nil {
+			return err
+		}
+		sealedEntry["encrypted"] = value
+		encoded, err := json.Marshal(map[string]any{"session_id": p.sessionID, "root_session_id": p.sessionID,
+			"entry": sealedEntry})
+		if err != nil {
+			return err
+		}
+		events = append(events, encoded)
+	}
+	if len(events) == 0 {
+		return nil
+	}
+	return p.activities.PublishEvents(ctx, PublishEventsRequest{SessionID: p.sessionID,
+		TaskType: sessionworkflow.SessionV1EventTaskType, Events: events})
 }

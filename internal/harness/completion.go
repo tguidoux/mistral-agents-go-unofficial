@@ -150,6 +150,24 @@ type CompletionProvider interface {
 	Complete(ctx context.Context, request *CompletionRequest) iter.Seq2[StreamItem, error]
 }
 
+// ProviderTyped is a provider that names its completion config type: "mistral", "openai", "anthropic", ... (Python
+// completion_config_type), which labels its model attempts.
+type ProviderTyped interface {
+	ProviderType() string
+}
+
+// ProviderTypeOf is the completion config type of provider, or "" when it names none.
+func ProviderTypeOf(provider CompletionProvider) string {
+	if typed, ok := provider.(ProviderTyped); ok {
+		return typed.ProviderType()
+	}
+	return ""
+}
+
+// HistoryModeOff is the completion history mode of every model call this harness makes: it keeps no completion
+// history store, so it sends the whole conversation (Python CompletionHistoryMode.OFF, the mode without a source).
+const HistoryModeOff = "off"
+
 // The completion failure kinds (Python CompletionFailureKind).
 const (
 	FailureProvider              = "provider"

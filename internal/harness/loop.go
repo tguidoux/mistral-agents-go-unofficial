@@ -352,7 +352,7 @@ func (l *loop) attempt(ctx context.Context, firstOutput, idle time.Duration) (Re
 		call := ModelCall{SessionID: l.session.id, TurnID: l.turn.id, ActionID: request.ActionID,
 			Model: request.Model, Purpose: request.Purpose, Status: modelCallStatus(ctx, callCtx, attemptErr),
 			ErrorType: modelCallErrorType(attemptErr), Duration: l.runtime.now().Sub(started), Usage: builder.usage(),
-			TimeToFirstToken: firstToken}
+			TimeToFirstToken: firstToken, Provider: ProviderTypeOf(l.config.Provider), HistoryMode: HistoryModeOff}
 		if attemptErr != nil {
 			call.StopReason = "error"
 			var failed *CompletionError

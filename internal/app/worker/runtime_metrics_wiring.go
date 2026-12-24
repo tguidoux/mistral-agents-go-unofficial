@@ -66,14 +66,15 @@ func (g gatedKoyebMetrics) RecordAPIError(operation, errorKind string) {
 }
 
 // ObserveModelCall records one harness model attempt, and an empty reply, on the runtime metrics (Python
-// _RuntimeMetricsSink, added by observe_model_attempts). The harness calls the Mistral API, so the provider is
-// "mistral"; the harness does not report a completion history mode.
+// _RuntimeMetricsSink, added by observe_model_attempts): the provider is the call's completion config type, and a
+// provider that names none (a test's scripted model) labels its model "other".
 func (r *RuntimeMetrics) ObserveModelCall(call harness.ModelCall) {
 	if r == nil {
 		return
 	}
-	attempt := ModelAttempt{Provider: "mistral", Model: call.Model, Purpose: call.Purpose,
-		StopReason: call.StopReason, StatusCode: call.StatusCode, DurationSeconds: call.Duration.Seconds()}
+	attempt := ModelAttempt{Provider: call.Provider, Model: call.Model, Purpose: call.Purpose,
+		StopReason: call.StopReason, StatusCode: call.StatusCode, DurationSeconds: call.Duration.Seconds(),
+		HistoryMode: call.HistoryMode}
 	switch call.Status {
 	case "success":
 		attempt.Outcome = "completed"

@@ -258,3 +258,6 @@ func mistralFailure(err error) error {
 	}
 	return &CompletionError{Kind: FailureProvider, Message: err.Error(), Retryable: true, Err: err}
 }
+
+// ProviderType is "mistral" (Python completion_config_type).
+func (p *MistralProvider) ProviderType() string { return "mistral" }

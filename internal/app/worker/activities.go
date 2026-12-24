@@ -92,7 +92,7 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		}
 		return openSessionResult{}, nonRetryable(err)
 	}
-	if config, err = withCompletionIdentity(config, in.Params, a.options.getenv, a.options.completionHeaders); err != nil {
+	if config, err = a.withCompletionIdentity(ctx, config, in.Params); err != nil {
 		return openSessionResult{}, nonRetryable(err)
 	}
 	sandboxes, err := a.bindSessionSandbox(in.Params, config, in.SandboxLifecycle)
@@ -238,6 +238,21 @@ func (a *activities) PublishEvents(ctx context.Context, request PublishEventsReq
 	}
 	if a.options.EventPublisher == nil {
 		return nil
+	}
+	if key, err := WorkerContentKey(a.options.getenv); err != nil {
+		return err
+	} else if key != nil {
+		// The event encoder seals each EncryptedValue with the worker's key on its way to the Agents API, as the
+		// payload codec does on its way to Temporal (Python the worker's event_payload_encoder).
+		sealed := make([]json.RawMessage, len(request.Events))
+		for i, event := range request.Events {
+			data, _, err := transformFields(event, key.SealField)
+			if err != nil {
+				return err
+			}
+			sealed[i] = data
+		}
+		request.Events = sealed
 	}
 	return a.options.EventPublisher.PublishEvents(ctx, request)
 }

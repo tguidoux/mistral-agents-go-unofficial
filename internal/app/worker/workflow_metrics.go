@@ -86,7 +86,7 @@ func (serve *sessionServe) metricsToolStarted(ctx workflow.Context, event harnes
 	if !serve.recording(ctx) || event.TurnID == nil || event.Type != harness.EventEntryAdded {
 		return
 	}
-	if entry, ok := event.Fields["entry"].(harness.Entry); ok && entry.Type == harness.EntryToolCall {
+	if entry, ok := eventEntry(event); ok && entry.Type == harness.EntryToolCall {
 		serve.metrics.ToolCalls.ToolStarted(*event.TurnID, entry.ID)
 	}
 }
