@@ -114,6 +114,14 @@ func TestSessionSandboxShowsItsProvisioningAndCheckpointsWhenIdle(t *testing.T) 
 		"outcome": "ready", "stage": "none", "replacement": "false"},
 		names["agents_platform.agent_runtime.sandbox.provisioning.duration_seconds"][0])
 
+	toolCalls := 0.0
+	for _, row := range collect(t, reader) {
+		if row.([]any)[0] == "agents_platform.agent_runtime.agent_turn.tool_calls" {
+			toolCalls += row.([]any)[4].([]any)[0].(float64)
+		}
+	}
+	assert.Equal(t, 1.0, toolCalls, "the Turn's bash call is counted")
+
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	assert.Equal(t, 1, api.snapshots, "the idle Session's sandbox was checkpointed once")
