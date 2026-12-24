@@ -10,6 +10,10 @@ the same fake Mistral server and compares every request, event, record and error
 
 ### Added
 
+- `Agent.StartSession` takes `agents.WithSessionInputs(...)` and `agents.WithSessionAgent(...)` (Python
+  `session_inputs=` and `agent=`), for local and deployed agents, with Python's checks and error messages;
+  `Hook.Depends` declares a hook's inputs. The worker and the app server pass session inputs and
+  `additional_instructions` through.
 - `parity/`: the differential suite against the Python oracle (`parity/run.sh`), with scenarios for replies,
   instructions, tools, structured output, tool errors, permissions, hooks, limits, multi-turn, steering,
   interrupts, compaction, programs and subagents.
@@ -86,6 +90,10 @@ the same fake Mistral server and compares every request, event, record and error
 - The `agents init`/`info` and `LoadApp` tests run under `bazel test` with the hermetic Go SDK (tag
   `requires-network`).
 - Removed the `github.com/dop251/goja_nodejs` dependency.
+- Renamed: the context helper `agents.WithSessionInputs(ctx, ...)` is now `agents.ContextWithSessionInputs`.
+- A remote start body sends `initial_command`, `app_context` and `session_inputs` as `null`, and
+  `initial_subscriptions` and `toolsets` as `[]`, as Python does.
+- Fix: `SessionAdditionalInstructionsMaxLength` is 8000, as in Python.
 - Fix: `ContentKey.Seal`/`Open` read and write the same sealed form as the Python SDK.
 - Fix: a worker Session's later Turns no longer publish the earlier Turns' events again.
 - A worker with `AGENTS_SDK_ENCRYPTION_KEY` refuses an agent that declares channels, as Python does.

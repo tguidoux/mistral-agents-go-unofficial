@@ -66,7 +66,8 @@ Conventions used throughout (see [porting.md](porting.md)):
 | `Agent(channels=)` | `agents.WithChannels(declared)` with `declared` a `*channels.Channels` (`channels.New(inbounds, outbounds)`); `agent.Channels()` |
 | `Agent.run` | `agent.Run(ctx, content, opts...) (agents.TurnState, error)`; `Agent.run(output_type=T)` is `agents.RunAs[T](ctx, agent, content, opts...)` or `agents.WithOutput(schema)` / `agents.WithOutputOf[T]()` |
 | `Agent.run(on_approval=, on_sign_in=, on_client_tool=, on_event=, idempotency_key=, timeout=)` | `agents.OnApproval`, `agents.OnSignIn`, `agents.OnClientTool` / `agents.OnClientToolFunc`, `agents.OnEvent`, `agents.WithIdempotencyKey`, `agents.WithTimeout` |
-| `Agent.start_session` | `agent.StartSession(ctx, opts...)` (+ `agents.WithHistory(...)`); `channels=` is `agents.WithSessionChannels(declared)` (checked; a local session holds them through a testing hub); `session_inputs=` and `agent=` are not ported yet |
+| `Agent.start_session` | `agent.StartSession(ctx, opts...)` (+ `agents.WithHistory(...)`); `channels=` is `agents.WithSessionChannels(declared)` (checked; a local session holds them through a testing hub); `session_inputs=` is `agents.WithSessionInputs(map[string]agents.SessionInput{...})` and `agent=` is `agents.WithSessionAgent(agents.SessionAgentCustomization{...})` |
+| `agents.Depends()` on a hook method | `Hook.Depends` (one declaration for all the hook's points) |
 | `Agent.session` | `agent.Session(id, opts...)` (sends nothing); `agent.GetSession(ctx, id, opts...)` also checks it exists |
 | `Agent.override(model=)` | `agent.Override(*testing.ScriptedModel)` (`SdkError` on a deployment handle) |
 | `Agent.model_copy(update=)` | `agent.With(opts...)` / `agent.WithModel(model, opts...)` (a handle stays a handle to its deployment) |
