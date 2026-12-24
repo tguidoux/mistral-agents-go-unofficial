@@ -23,8 +23,20 @@ const sessionsDocsURL = "https://docs.mistral.ai/studio/agents/learn/sessions"
 
 func main() {
 	if err := newRoot().Execute(); err != nil {
+		reportError(err)
 		os.Exit(exitCode(err))
 	}
+}
+
+// reportError prints an error no command printed: cobra's own (an unknown flag or command, a missing argument),
+// which SilenceErrors keeps cobra from printing. A command's fail has printed its message already.
+func reportError(err error) {
+	var exitErr *exitError
+	if asExit(err, &exitErr) && exitErr.err == nil {
+		return
+	}
+	fmt.Fprintln(os.Stderr, red("Error: "+err.Error()))
+	fmt.Fprintln(os.Stderr, "Run 'agents --help' for usage.")
 }
 
 // exitError carries the exit code of a failed command.
@@ -33,7 +45,12 @@ type exitError struct {
 	err  error
 }
 
-func (e *exitError) Error() string { return e.err.Error() }
+func (e *exitError) Error() string {
+	if e.err == nil {
+		return fmt.Sprintf("exit status %d", e.code)
+	}
+	return e.err.Error()
+}
 func (e *exitError) Unwrap() error { return e.err }
 
 func exit(code int, err error) error { return &exitError{code: code, err: err} }
@@ -107,7 +124,8 @@ func newRoot() *cobra.Command {
 	}
 	root.SetOut(os.Stdout)
 	root.SetErr(os.Stderr)
-	root.Flags().StringSliceP("env-file", "", nil, "Read KEY=VALUE lines of these files into the environment first.")
+	// Persistent, so it goes before any command: agents --env-file .env chat.
+	root.PersistentFlags().StringSliceP("env-file", "", nil, "Read KEY=VALUE lines of these files into the environment first.")
 	root.AddCommand(
 		newInitCommand(),
 		newInfoCommand(),

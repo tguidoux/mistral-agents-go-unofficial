@@ -298,3 +298,22 @@ func TestRunWorkerSaysTheWorkerIsNotAvailable(t *testing.T) {
 	_, code = run(t, dir, nil, "run-shared-worker")
 	assert.Equal(t, 1, code)
 }
+
+// TestEnvFileGoesBeforeTheCommand runs the commands `agents init` tells the user to run, with --env-file before
+// the command: the flag is the root's, so every command reads it.
+func TestEnvFileGoesBeforeTheCommand(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), ".env")
+	require.NoError(t, os.WriteFile(envFile, []byte("MISTRAL_API_KEY=from-the-file\n"), 0o600))
+	cmd := exec.Command(agentsBinary(t), "--env-file", envFile, "skills", "--help")
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+}
+
+// TestAnErrorNoCommandPrintedIsShown runs the CLI with a flag it does not have: cobra's error, which the root
+// silences so that a command's own message is not repeated, is printed instead of an empty failure.
+func TestAnErrorNoCommandPrintedIsShown(t *testing.T) {
+	cmd := exec.Command(agentsBinary(t), "--no-such-flag", "info")
+	output, err := cmd.CombinedOutput()
+	require.Error(t, err)
+	assert.Contains(t, string(output), "unknown flag: --no-such-flag")
+}

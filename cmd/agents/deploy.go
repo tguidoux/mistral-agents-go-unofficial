@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -165,8 +166,8 @@ func planDeploy(cmd *cobra.Command, path string, options deployOptions) (*app.De
 	plan, err := app.PlanDeploy(cmd.Context(), path, app.PlanOptions{Env: nil, Name: options.name, Dockerfile: options.dockerfile,
 		SecretBindings: options.secretBindings, Hardened: options.hardened, Loader: newLoader(),
 		AllowUnsupportedSettings: options.allowUnsupported, NonDefault: options.noDefault,
-		OnStage: func(stage string) { cmd.PrintErrf("\r%s...", stage) }})
-	cmd.PrintErrf("\r")
+		OnStage: func(stage string) { showStage(stage) }})
+	clearStage()
 	var missing *app.BuildFilesMissing
 	if errors.As(err, &missing) {
 		return nil, missing, nil
@@ -324,4 +325,20 @@ func printTryThisVersion(cmd *cobra.Command, agentName, agentID string, debugURL
 		cmd.Println()
 	}
 	cmd.Printf("  Stop it for good with: agents shutdown --agent-id %s\n", agentID)
+}
+
+// showStage shows the stage the deploy is at: on one line it rewrites on a terminal, one line each otherwise.
+func showStage(stage string) {
+	if isTerminal(os.Stderr) {
+		fmt.Fprintf(os.Stderr, "\r\x1b[2K%s", stage)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "%s\n", stage)
+}
+
+// clearStage removes the stage line on a terminal, so the next message starts on a clean line.
+func clearStage() {
+	if isTerminal(os.Stderr) {
+		fmt.Fprint(os.Stderr, "\r\x1b[2K")
+	}
 }
