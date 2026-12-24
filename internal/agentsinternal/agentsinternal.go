@@ -3,7 +3,11 @@
 // runs before any caller can reach the hook.
 package agentsinternal
 
-import "github.com/tguidoux/mistralai-agents-go/internal/harness"
+import (
+	"encoding/json"
+
+	"github.com/tguidoux/mistralai-agents-go/internal/harness"
+)
 
 // CompileHarness compiles an *agents.Agent into the configuration the harness runs (Python assemble), for a host
 // that runs the agent outside the local runtime, such as the worker. Package agents sets it.
@@ -23,3 +27,8 @@ type SubagentLink struct {
 // SubagentLinks returns the links of a session's direct subagents by session id, read from a local transport (an
 // agents.Transport). It reports false for a transport that keeps no such record. Package agents sets it.
 var SubagentLinks func(transport any, sessionID string) (map[string]SubagentLink, bool, error)
+
+// BindSessionInputs checks a Session's inputs, as JSON by ID, against what an *agents.Agent's tools and hooks
+// declare and returns what its runtime delivers: the inputs plus an empty value for each optional one left out
+// (Python bind_session_inputs after with_omitted_optional_inputs). Package agents sets it.
+var BindSessionInputs func(agent any, inputs map[string]json.RawMessage) (map[string]json.RawMessage, error)

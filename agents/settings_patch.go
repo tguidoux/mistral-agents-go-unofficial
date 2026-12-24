@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -22,7 +23,7 @@ const (
 	SessionInstructionsMaxLength           = 64_000
 	SessionSetupScriptMaxLength            = 16_000
 	SessionPermissionPolicyMaxBytes        = 32_000
-	SessionAdditionalInstructionsMaxLength = 64_000
+	SessionAdditionalInstructionsMaxLength = 8_000
 )
 
 // BuiltinsSettingsPatch changes some built-in switches.
@@ -551,4 +552,41 @@ func (c SessionAgentCustomization) ApplyInstructions(base string) string {
 		return c.AdditionalInstructions
 	}
 	return base + "\n\n" + c.AdditionalInstructions
+}
+
+// MarshalJSON writes the customization as Python dumps it: the patch's set fields, then additional_instructions,
+// always, even empty.
+func (c SessionAgentCustomization) MarshalJSON() ([]byte, error) {
+	patch, err := json.Marshal(c.SessionAgentSettingsPatch)
+	if err != nil {
+		return nil, err
+	}
+	additional, err := json.Marshal(c.AdditionalInstructions)
+	if err != nil {
+		return nil, err
+	}
+	head := bytes.TrimSuffix(bytes.TrimSpace(patch), []byte("}"))
+	if len(bytes.TrimSpace(head)) > 1 {
+		head = append(head, ',')
+	}
+	return append(append(append(head, `"additional_instructions":`...), additional...), '}'), nil
+}
+
+// changedSettings are the settings the customization changes beyond the completion's, as sorted paths such as
+// "environment.ttl_seconds": every agent takes model, reasoning_effort and additional_instructions, only a deployed
+// one the others (Python changed_settings).
+func (c SessionAgentCustomization) changedSettings() []string {
+	var paths []string
+	for _, name := range setFields(c.SessionAgentSettingsPatch) {
+		if name != "model" && name != "reasoning_effort" && name != "environment" {
+			paths = append(paths, name)
+		}
+	}
+	if c.Environment != nil {
+		for _, name := range setFields(c.Environment) {
+			paths = append(paths, "environment."+name)
+		}
+	}
+	slices.Sort(paths)
+	return paths
 }

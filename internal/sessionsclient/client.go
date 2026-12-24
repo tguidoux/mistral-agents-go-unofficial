@@ -96,6 +96,13 @@ func (c *Client) CreateSession(ctx context.Context, request StartAgentSessionReq
 	}
 	// The session runs on Session v1, the event protocol the UI traces are built from.
 	request.SessionProtocol = ProtocolSessionV1
+	// Python sends both lists, empty when unset.
+	if request.InitialSubscriptions == nil {
+		request.InitialSubscriptions = []json.RawMessage{}
+	}
+	if request.Toolsets == nil {
+		request.Toolsets = []json.RawMessage{}
+	}
 	payload, headers := mustunderstand.Request(request, nil)
 	resp, err := c.request(ctx, http.MethodPost, "/sessions", vibehttp.WithJSON(payload),
 		vibehttp.WithHeaders(headers))

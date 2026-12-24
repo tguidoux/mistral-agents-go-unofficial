@@ -189,18 +189,19 @@ type ListSessionsResult struct {
 	NextCursor *string                `json:"next"`
 }
 
-// StartAgentSessionRequest is the body of a session start (Python StartAgentSessionRequest).
+// StartAgentSessionRequest is the body of a session start (Python StartAgentSessionRequest). initial_command,
+// app_context and session_inputs go as null when unset, as Python sends them.
 type StartAgentSessionRequest struct {
 	IDempotencyKey                  string            `json:"idempotency_key"`
 	AgentName                       *string           `json:"agent_name,omitempty"`
 	AgentID                         *string           `json:"agent_id,omitempty"`
 	Agent                           json.RawMessage   `json:"agent,omitempty"`
-	InitialCommand                  json.RawMessage   `json:"initial_command,omitempty"`
-	AppContext                      map[string]any    `json:"app_context,omitempty"`
+	InitialCommand                  json.RawMessage   `json:"initial_command"`
+	AppContext                      map[string]any    `json:"app_context"`
 	InitialSubscriptions            []json.RawMessage `json:"initial_subscriptions"`
 	Toolsets                        []json.RawMessage `json:"toolsets"`
 	SessionProtocol                 SessionProtocol   `json:"session_protocol"`
-	SessionInputs                   map[string]any    `json:"session_inputs,omitempty"`
+	SessionInputs                   map[string]any    `json:"session_inputs"`
 	InitialTurn                     map[string]any    `json:"initial_turn,omitempty"`
 	Channels                        json.RawMessage   `json:"channels,omitempty"`
 	ContentEncrypted                bool              `json:"content_encrypted,omitempty"`

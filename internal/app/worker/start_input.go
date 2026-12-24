@@ -1,10 +1,12 @@
 package worker
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
+	"github.com/tguidoux/mistralai-agents-go/internal/agentsinternal"
 	"github.com/tguidoux/mistralai-agents-go/internal/harness"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
 )
@@ -36,6 +38,9 @@ type StartInput struct {
 	SessionV1 bool
 	// SubagentPolicy is the Session tree's policy, or nil when the Session runs no subagents.
 	SubagentPolicy *sessionworkflow.SubagentPolicy
+	// SessionInputs are what the Session's tools and hooks read, by input ID, with an empty value for each
+	// optional input the start left out.
+	SessionInputs map[string]json.RawMessage
 }
 
 // ReadStartInput accepts the start input against the worker's own agent, or returns a *StartInputRefusal
@@ -71,7 +76,31 @@ func ReadStartInput(params sessionworkflow.SessionWorkflowStartInput, agent *age
 		return nil, &StartInputRefusal{Message: "The start input's agent settings do not apply to this agent",
 			Code: sessionworkflow.FailureStartInputInvalid}
 	}
-	return &StartInput{Config: config, Child: child, SessionV1: sessionV1, SubagentPolicy: policy}, nil
+	if params.Agent != nil {
+		config.Instructions = params.Agent.ApplyToInstructions(config.Instructions)
+	}
+	// Checked before the Session opens: a Session missing a declared input can never run (Python
+	// _bind_declared_session_inputs).
+	inputs, err := bindSessionInputs(customized, params.SessionInputs)
+	if err != nil {
+		return nil, &StartInputRefusal{Message: err.Error(), Code: sessionworkflow.FailureSessionInputsUnresolved}
+	}
+	return &StartInput{Config: config, Child: child, SessionV1: sessionV1, SubagentPolicy: policy,
+		SessionInputs: inputs}, nil
+}
+
+// bindSessionInputs checks the start's inputs against the agent's declarations and returns what its tools and
+// hooks read.
+func bindSessionInputs(agent *agents.Agent, values map[string]any) (map[string]json.RawMessage, error) {
+	inputs := make(map[string]json.RawMessage, len(values))
+	for inputID, value := range values {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		inputs[inputID] = encoded
+	}
+	return agentsinternal.BindSessionInputs(agent, inputs)
 }
 
 // IsSessionV1 reports whether the Session speaks the Session v1 protocol (Python is_session_v1). It is fixed at

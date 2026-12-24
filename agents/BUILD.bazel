@@ -41,6 +41,7 @@ mag_go_library(
         "schema.go",
         "serve.go",
         "session_input.go",
+        "session_input_start.go",
         "session_telemetry.go",
         "settings.go",
         "settings_patch.go",

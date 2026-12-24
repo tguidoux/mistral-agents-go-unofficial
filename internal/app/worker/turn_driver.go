@@ -131,6 +131,8 @@ type OpenRequest struct {
 	CallbackTimeout time.Duration
 	// ProgramTimeout bounds each run_typescript program; zero for the harness default.
 	ProgramTimeout time.Duration
+	// SessionInputs are what the Session's tools and hooks read, by input ID.
+	SessionInputs map[string]json.RawMessage
 }
 
 // OpenResult is what Open returns.
@@ -227,10 +229,11 @@ func (d *HarnessTurnDriver) Open(ctx context.Context, open OpenRequest) (OpenRes
 	if carried, ok := decodeDriverState(open.State); ok {
 		// A continued run reopens the Session the earlier run drove, under the same id, with the conversation
 		// the earlier run saved when it closed.
-		sessionID, err = rt.ReopenSession(carried.SessionID, open.Config, carried.History)
+		sessionID, err = rt.ReopenSession(carried.SessionID, open.Config, carried.History, open.SessionInputs)
 		restored = err == nil
 	} else {
-		sessionID, _, err = rt.StartSession(harness.StartParams{Config: open.Config, History: open.History})
+		sessionID, _, err = rt.StartSession(harness.StartParams{Config: open.Config, History: open.History,
+			SessionInputs: open.SessionInputs})
 	}
 	if err != nil {
 		return OpenResult{}, err

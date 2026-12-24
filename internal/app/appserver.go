@@ -123,14 +123,39 @@ func (s *LocalSessionServer) dispatch(ctx context.Context, method string, params
 // createSession starts a Session of the served agent.
 func (s *LocalSessionServer) createSession(ctx context.Context, params json.RawMessage) (any, error) {
 	var request struct {
-		History []json.RawMessage `json:"history"`
+		History       []json.RawMessage                 `json:"history"`
+		Agent         *agents.SessionAgentCustomization `json:"agent"`
+		SessionInputs map[string]json.RawMessage        `json:"sessionInputs"`
 	}
 	if len(params) > 0 && string(params) != "null" {
 		if err := json.Unmarshal(params, &request); err != nil {
 			return nil, &unixjsonrpc.Error{Code: unixjsonrpc.InvalidParams, Message: "invalid agents/session/create params: " + err.Error()}
 		}
 	}
-	start := agents.StartRequest{}
+	start := agents.StartRequest{Agent: request.Agent}
+	if request.Agent != nil {
+		if err := request.Agent.Validate(); err != nil {
+			return nil, err
+		}
+	}
+	if len(request.SessionInputs) > 0 {
+		declared, err := s.agent.DeclaredSessionInputIDs()
+		if err != nil {
+			return nil, err
+		}
+		var unknown []string
+		for inputID := range request.SessionInputs {
+			if !slices.Contains(declared, inputID) {
+				unknown = append(unknown, inputID)
+			}
+		}
+		if len(unknown) > 0 {
+			slices.Sort(unknown)
+			return nil, &unixjsonrpc.Error{Code: unixjsonrpc.InvalidParams,
+				Message: "the served agent declares no Session input " + pyfmt.ListRepr(unknown)}
+		}
+		start.SessionInputs = request.SessionInputs
+	}
 	for _, raw := range request.History {
 		entry, err := agents.DecodeHistoryImportEntry(raw)
 		if err != nil {

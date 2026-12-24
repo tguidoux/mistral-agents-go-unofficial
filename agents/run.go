@@ -137,8 +137,29 @@ func (a *Agent) StartSession(ctx context.Context, opts ...RunOption) (*Session, 
 	if _, err := SessionChannelsOf(config.sessionChannels); err != nil {
 		return nil, err
 	}
+	request := StartRequest{IdempotencyKey: key, History: config.history}
+	if config.sessionAgent != nil {
+		// Checked before anything starts, for a local and a deployed agent alike (Python model_validate).
+		if err := config.sessionAgent.Validate(); err != nil {
+			return nil, err
+		}
+		request.Agent = config.sessionAgent
+	}
+	if len(config.sessionInputs) > 0 {
+		if a.remote != nil {
+			// A deployed agent's declared types are unknown here: its worker checks them.
+			serialized, err := serializeSessionInputs(config.sessionInputKeys, config.sessionInputs, nil)
+			if err != nil {
+				return nil, err
+			}
+			request.SessionInputs = serialized
+		} else {
+			// A local start checks them against the agent's declarations, after its own checks, as Python does.
+			request.inputValues = &sessionInputValues{keys: config.sessionInputKeys, values: config.sessionInputs}
+		}
+	}
 	transport := a.transport(config)
-	sessionID, _, err := transport.StartSession(ctx, a, StartRequest{IdempotencyKey: key, History: config.history})
+	sessionID, _, err := transport.StartSession(ctx, a, request)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,6 +27,8 @@ type controlPlane struct {
 	sessions map[string]map[string]any
 	events   map[string][]map[string]any
 	requests []string
+	// startBodies are the bodies of the session starts, as sent.
+	startBodies [][]byte
 	// streamOpened and streamClosed receive once per event stream the client opened and went away from.
 	streamOpened chan struct{}
 	streamClosed chan struct{}
@@ -44,7 +47,9 @@ func newControlPlane(t *testing.T) *controlPlane {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == "POST" && r.URL.Path == "/sessions":
+			body, _ := io.ReadAll(r.Body)
 			c.mu.Lock()
+			c.startBodies = append(c.startBodies, body)
 			row := map[string]any{"agent_session_id": sessionID, "status": "waiting", "session_protocol": "session_v1",
 				"application_id": "app", "application_name": "app", "agent_id": "agent", "agent_name": "deployed-agent",
 				"workflow_name": "wf", "deployment_name": "dep", "created_at": "2026-12-22T10:00:00Z",
@@ -56,6 +61,8 @@ func newControlPlane(t *testing.T) *controlPlane {
 					"status": "waiting"}}}}}
 			c.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"agent_session": row})
+		case r.Method == "GET" && r.URL.Path == "/controller":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": "test", "features": []string{"encrypted_sessions"}})
 		case r.Method == "GET" && r.URL.Path == "/sessions":
 			c.mu.Lock()
 			items := []map[string]any{}

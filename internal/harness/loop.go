@@ -266,6 +266,7 @@ func (l *loop) replaceReply(reply *Reply, content Content) {
 func (l *loop) runHooks(ctx context.Context, call HookCall, toolID string) (HookOutcome, error) {
 	call.SessionID, call.TurnID = l.session.id, l.turn.id
 	call.MaxIterations = l.config.MaxIterations
+	call.SessionInputs = l.session.sessionInputs
 	var merged HookOutcome
 	for i, hook := range l.config.Hooks {
 		fn := hook.Points[call.Point]
@@ -998,7 +999,7 @@ func (l *loop) runPermitted(ctx context.Context, p *pendingCall) ToolOutcome {
 		outcome = l.clientCall(ctx, p)
 	case p.tool.Run != nil:
 		outcome = p.tool.Run(ctx, ToolInvocation{SessionID: l.session.id, TurnID: l.turn.id, ToolCallID: p.model.ID,
-			Arguments: p.arguments, OpenSignIn: l.signInOpener(p.model.ID)})
+			Arguments: p.arguments, OpenSignIn: l.signInOpener(p.model.ID), SessionInputs: l.session.sessionInputs})
 	default:
 		outcome = ErrorOutcome(CodeToolFailed, fmt.Sprintf("Tool %s cannot run here", p.tool.ID))
 	}

@@ -79,7 +79,7 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 			return s.loop.clientCall(ctx, pending)
 		case tool.Run != nil:
 			return tool.Run(ctx, ToolInvocation{SessionID: s.loop.session.id, TurnID: s.loop.turn.id,
-				ToolCallID: op.ID, Arguments: pending.arguments})
+				ToolCallID: op.ID, Arguments: pending.arguments, SessionInputs: s.loop.session.sessionInputs})
 		}
 		return ErrorOutcome(CodeToolFailed, fmt.Sprintf("Tool %s cannot run here", tool.ID))
 	})

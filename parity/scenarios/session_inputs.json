@@ -1,0 +1,15 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "read_repo_file",
+    "arguments": {
+     "path": "README.md"
+    }
+   }
+  ]
+ },
+ {
+  "text": "The repository is openaws."
+ }
+]

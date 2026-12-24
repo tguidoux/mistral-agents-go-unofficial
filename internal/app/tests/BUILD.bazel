@@ -4,6 +4,7 @@ mag_go_test(
     name = "go_default_test",
     srcs = [
         "appserver_listing_test.go",
+        "appserver_session_inputs_test.go",
         "appserver_test.go",
         "chat_helpers_test.go",
         "chat_socket_test.go",

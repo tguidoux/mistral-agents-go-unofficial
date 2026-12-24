@@ -63,7 +63,24 @@ func (t *localTransport) Open(ctx context.Context, agent *Agent, sessionID strin
 }
 
 func (t *localTransport) StartSession(ctx context.Context, agent *Agent, request StartRequest) (string, string, error) {
+	if request.Agent != nil {
+		if changed := request.Agent.changedSettings(); len(changed) > 0 {
+			return "", "", NewSdkError(fmt.Sprintf("agent= settings %s apply only to a Session of a deployed agent; "+
+				"a local Session takes model, reasoning_effort and additional_instructions", strings.Join(changed, ", ")))
+		}
+	}
 	cfg, err := agent.assemble()
+	if err != nil {
+		return "", "", err
+	}
+	if request.Agent != nil {
+		if err := agent.customizeRoot(cfg, *request.Agent); err != nil {
+			return "", "", err
+		}
+	}
+	// Checked before the sources start: a session missing a declared input can never run, so it fails without
+	// side effects.
+	sessionInputs, err := agent.startInputs(request)
 	if err != nil {
 		return "", "", err
 	}
@@ -72,7 +89,8 @@ func (t *localTransport) StartSession(ctx context.Context, agent *Agent, request
 		return "", "", err
 	}
 	params := harness.StartParams{Config: cfg, IdempotencyKey: request.IdempotencyKey,
-		Message: toHarnessContent(request.Message), OutputType: outputType(request.OutputSchema)}
+		Message: toHarnessContent(request.Message), OutputType: outputType(request.OutputSchema),
+		SessionInputs: sessionInputs}
 	for _, entry := range request.History {
 		imported, err := importEntry(entry)
 		if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -194,6 +195,8 @@ type StartParams struct {
 	// Message starts a first turn when it is not empty.
 	Message    Content
 	OutputType *OutputType
+	// SessionInputs are the session's inputs by input ID, fixed for the session tree's lifetime.
+	SessionInputs map[string]json.RawMessage
 }
 
 // StartSession starts a session, and its first turn when params name a message. It returns the session's ID and the
@@ -215,6 +218,7 @@ func (rt *Runtime) StartSession(params StartParams) (string, string, error) {
 		}
 	}
 	s := rt.newSession(params.Config, nil, "/root", "root", 0)
+	s.sessionInputs = params.SessionInputs
 	for _, entry := range params.History {
 		entry.ID = rt.idFunc()
 		entry.TurnID = nil
@@ -235,8 +239,9 @@ func (rt *Runtime) StartSession(params StartParams) (string, string, error) {
 // ReopenSession restores a Session a host carries across its own runs (the worker's Continue-As-New and a
 // revived run): it opens a Session under sessionID with history as its conversation and no event emitted for
 // it, so the host does not publish the restored entries again. A Session the runtime already holds under
-// sessionID is returned as it is.
-func (rt *Runtime) ReopenSession(sessionID string, cfg *AgentConfig, history []Entry) (string, error) {
+// sessionID is returned as it is. sessionInputs are the Session's, fixed for its lifetime.
+func (rt *Runtime) ReopenSession(sessionID string, cfg *AgentConfig, history []Entry,
+	sessionInputs map[string]json.RawMessage) (string, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.closed {
@@ -250,6 +255,7 @@ func (rt *Runtime) ReopenSession(sessionID string, cfg *AgentConfig, history []E
 	rt.order = rt.order[:len(rt.order)-1]
 	s.id = sessionID
 	s.rootID = sessionID
+	s.sessionInputs = sessionInputs
 	rt.sessions[sessionID] = s
 	rt.order = append(rt.order, sessionID)
 	for _, entry := range history {
@@ -279,6 +285,7 @@ func (rt *Runtime) newSession(cfg *AgentConfig, parent *session, path, name stri
 		parentID := parent.id
 		s.parentID = &parentID
 		s.rootID = parent.rootID
+		s.sessionInputs = parent.sessionInputs
 		parent.children = append(parent.children, s)
 	}
 	rt.sessions[s.id] = s

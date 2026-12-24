@@ -57,6 +57,19 @@ type StartRequest struct {
 	// Message starts a first turn when it is not empty.
 	Message      ContentBlocks
 	OutputSchema json.RawMessage
+	// SessionInputs are the session's inputs as JSON by ID. A local start has already checked them against the
+	// agent; a deployed agent's worker checks them.
+	SessionInputs map[string]json.RawMessage
+	// Agent is what the session changes of the agent, already validated.
+	Agent *SessionAgentCustomization
+	// inputValues are the caller's inputs before serialization, which a local start checks against the types
+	// the agent declares.
+	inputValues *sessionInputValues
+}
+
+type sessionInputValues struct {
+	keys   []string
+	values map[string]SessionInput
 }
 
 // SessionScope selects the sessions of a listing: "roots", "children" or "tree".

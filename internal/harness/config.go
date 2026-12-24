@@ -119,6 +119,8 @@ type ToolInvocation struct {
 	UpdateResult func(ToolOutcome)
 	// OpenSignIn opens a sign-in for the call and waits for its answer; it may be nil.
 	OpenSignIn SignInOpener
+	// SessionInputs are the session tree's inputs by input ID, as the session's starter gave them.
+	SessionInputs map[string]json.RawMessage
 }
 
 // ToolOutcome is the result of a call.
@@ -168,6 +170,8 @@ type HookCall struct {
 	SessionID  string
 	TurnID     string
 	HookCallID string
+	// SessionInputs are the session tree's inputs by input ID, as the session's starter gave them.
+	SessionInputs map[string]json.RawMessage
 	// MaxIterations is the agent's max_iterations, or 0 for no limit.
 	MaxIterations int
 	// UserContent, InputKind and ContextMessages are pre_agent_turn's input.

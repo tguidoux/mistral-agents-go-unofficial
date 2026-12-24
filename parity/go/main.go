@@ -195,6 +195,57 @@ type DirectWeatherArgs struct {
 	City string `json:"city" jsonschema:"title=City"`
 }
 
+type ReadRepoFileArgs struct {
+	Path string `json:"path" jsonschema:"title=Path"`
+}
+
+// Repository is the session input of the session_inputs scenario (Python class Repository).
+type Repository struct {
+	Name   string `json:"name"`
+	Branch string `json:"branch"`
+}
+
+func (Repository) InputID() string { return "repository" }
+
+func readRepoFile() agents.Tool {
+	return must(agents.NewTool("read_repo_file", func(ctx context.Context, in ReadRepoFileArgs) (string, error) {
+		repo, err := agents.SessionInputValue[Repository](ctx, "tool 'read_repo_file'")
+		if err != nil {
+			return "", err
+		}
+		return in.Path + " of " + repo.Name + "@" + repo.Branch, nil
+	}, agents.ToolDescription("Read a file of the repository."), agents.ToolAccess(agents.ToolAccessDirect),
+		agents.ToolDepends(agents.Depends[Repository]())))
+}
+
+func sessionInputs(ctx context.Context, t *trace) {
+	agent := newAgent(agents.WithInstructions("Be brief."), agents.WithTools(readRepoFile()))
+	openaws := Repository{Name: "openaws", Branch: "main"}
+	temperature := 0.5
+	// Each refusal comes before the Session exists.
+	for _, opts := range [][]agents.RunOption{
+		nil,
+		{agents.WithSessionInputs(map[string]agents.SessionInput{"repo": openaws})},
+		{agents.WithSessionInputs(map[string]agents.SessionInput{"repository": openaws}),
+			agents.WithSessionAgent(agents.SessionAgentCustomization{
+				SessionAgentSettingsPatch: agents.SessionAgentSettingsPatch{Temperature: &temperature}})},
+	} {
+		if _, err := agent.StartSession(ctx, opts...); err != nil {
+			t.error(err)
+		}
+	}
+	low := agents.ReasoningEffort("low")
+	session, err := agent.StartSession(ctx, agents.WithSessionInputs(map[string]agents.SessionInput{"repository": openaws}),
+		agents.WithSessionAgent(agents.SessionAgentCustomization{AdditionalInstructions: "Answer in French.",
+			SessionAgentSettingsPatch: agents.SessionAgentSettingsPatch{ReasoningEffort: &low}}))
+	if err != nil {
+		t.error(err)
+		return
+	}
+	state, _, err := session.Run(ctx, agents.UserText("What is in the README?"), agents.OnEvent(t.onEvent))
+	t.result(state, err)
+}
+
 type FlakyArgs struct {
 	City string `json:"city" jsonschema:"title=City"`
 }
@@ -483,6 +534,7 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 	"max_identical_tool_failures": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(agents.WithTools(unavailable()), agents.WithMaxIdenticalToolFailures(2)), "Go")
 	},
+	"session_inputs": sessionInputs,
 	"multi_turn": func(ctx context.Context, t *trace) {
 		runSession(ctx, t, newAgent(agents.WithInstructions("Be brief.")), "My name is Theo.", "What is my name?")
 	},

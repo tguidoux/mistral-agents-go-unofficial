@@ -225,7 +225,7 @@ func TestSessionInputs(t *testing.T) {
 	_, err = tool.Call(context.Background(), nil, nil)
 	assert.Equal(t, "Tool repo declares Session input 'repository' that was not delivered", sdkMessage(t, err))
 
-	ctx := agents.WithSessionInputs(context.Background(), map[string]json.RawMessage{"repository": json.RawMessage(`{"name":"openaws"}`)})
+	ctx := agents.ContextWithSessionInputs(context.Background(), map[string]json.RawMessage{"repository": json.RawMessage(`{"name":"openaws"}`)})
 	result, err := tool.Call(ctx, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "openaws", result)

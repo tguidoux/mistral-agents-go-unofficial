@@ -34,8 +34,9 @@ func Depends[T SessionInput]() SessionInputDeclaration {
 
 type sessionInputsKey struct{}
 
-// WithSessionInputs returns ctx carrying the session's inputs by ID, as raw JSON. For the runtime.
-func WithSessionInputs(ctx context.Context, inputs map[string]json.RawMessage) context.Context {
+// ContextWithSessionInputs returns ctx carrying the session's inputs by ID, as raw JSON. The runtime gives it to
+// each tool and hook call; a test of a tool's function can build one.
+func ContextWithSessionInputs(ctx context.Context, inputs map[string]json.RawMessage) context.Context {
 	return context.WithValue(ctx, sessionInputsKey{}, inputs)
 }
 

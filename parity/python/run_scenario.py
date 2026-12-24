@@ -13,7 +13,7 @@ import enum
 import json
 import sys
 import threading
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel
 
@@ -368,6 +368,39 @@ async def max_iterations(trace: Trace) -> None:
 
 async def max_identical_tool_failures(trace: Trace) -> None:
     await run(trace, agent(tools=[unavailable], max_identical_tool_failures=2), "Go")
+
+
+class Repository(agents.SessionInput):
+    input_id = "repository"
+    name: str
+    branch: str = "main"
+
+
+@agents.tool(description="Read a file of the repository.", model_access="direct")
+def read_repo_file(path: str, repo: Annotated[Repository, agents.Depends()]) -> str:
+    return f"{path} of {repo.name}@{repo.branch}"
+
+
+async def session_inputs(trace: Trace) -> None:
+    an_agent = agent(instructions="Be brief.", tools=[read_repo_file])
+    # Each refusal comes before the Session exists.
+    for arguments in (
+        {},
+        {"session_inputs": {"repo": Repository(name="openaws")}},
+        {"session_inputs": {"repository": Repository(name="openaws")}, "agent": {"temperature": 0.5}},
+    ):
+        try:
+            await an_agent.start_session(**arguments)
+        except Exception as error:  # noqa: BLE001
+            trace.error(error)
+    session = await an_agent.start_session(
+        session_inputs={"repository": Repository(name="openaws")},
+        agent=agents.SessionAgentCustomization(additional_instructions="Answer in French.", reasoning_effort="low"),
+    )
+    try:
+        trace.result(await session.run("What is in the README?", on_event=trace.on_event))
+    except Exception as error:  # noqa: BLE001
+        trace.error(error)
 
 
 async def multi_turn(trace: Trace) -> None:

@@ -36,6 +36,12 @@ type runConfig struct {
 	contextText    *string
 	// sessionChannels is the inbounds the session starts with (agents/channels.go).
 	sessionChannels ChannelsDeclaration
+	// sessionInputs and sessionInputKeys are the inputs a new session starts with, and their keys in the order
+	// the caller gave them (agents/session_input_start.go).
+	sessionInputs    map[string]SessionInput
+	sessionInputKeys []string
+	// sessionAgent is what the new session changes of the agent.
+	sessionAgent *SessionAgentCustomization
 	// err is the error of an option that cannot apply, which the call returns before it sends anything.
 	err error
 }

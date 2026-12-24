@@ -51,6 +51,12 @@ func (t *socketTransport) StartSession(ctx context.Context, _ *agents.Agent, req
 		}
 		params["history"] = history
 	}
+	if len(request.SessionInputs) > 0 {
+		params["sessionInputs"] = request.SessionInputs
+	}
+	if request.Agent != nil {
+		params["agent"] = request.Agent
+	}
 	result, err := t.client.Call(ctx, socket.CreateSessionMethod, params)
 	if err != nil {
 		return "", "", err
