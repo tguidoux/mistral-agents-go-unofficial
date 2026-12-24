@@ -47,6 +47,11 @@ the same fake Mistral server and compares every request, event, record and error
   and restored from its last checkpoint after a loss; sandbox access follows Python's.
 - Worker: the Session Workflow opens sealed start values first and refuses what it cannot run; sealed
   continuation values over 64 KiB are stored zstd-compressed (`zstd:` + base64), interoperable with Python.
+- Worker: encrypted Sessions run. With `AGENTS_SDK_ENCRYPTION_KEY`, the worker seals what it sends to Temporal
+  (activities `<name>_sealed`, sealed failures, the `encrypted-partial` payload codec) and the content of every event
+  it publishes with the Session's key; a keyed worker refuses the plain activities.
+- Worker: `Options.SendsUserTrainingChoice` and `Options.ComplianceHeaders` complete a Session's completion identity,
+  including the root Session's own user band; model-attempt metrics carry the call's real provider and history mode.
 - Datalake telemetry: `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc` (the default) exports over OTLP gRPC, insecure
   only for a loopback endpoint; an unknown protocol is refused.
 
@@ -81,14 +86,15 @@ the same fake Mistral server and compares every request, event, record and error
 - The `agents init`/`info` and `LoadApp` tests run under `bazel test` with the hermetic Go SDK (tag
   `requires-network`).
 - Removed the `github.com/dop251/goja_nodejs` dependency.
+- Fix: `ContentKey.Seal`/`Open` read and write the same sealed form as the Python SDK.
+- Fix: a worker Session's later Turns no longer publish the earlier Turns' events again.
 - A worker with `AGENTS_SDK_ENCRYPTION_KEY` refuses an agent that declares channels, as Python does.
 
 ### Known gaps
 
-- Encrypted Sessions are opened but then refused: the Go worker has no codec that seals activity payloads and
-  events, so their content would leave the worker in clear.
-- Identity headers: no `sends_user_training_choice` option, no compliance headers, and no org-tier merge for root
-  Sessions. Model-attempt metrics label the provider `mistral` and the history mode `unknown`.
+- Encrypted Sessions: sealed patches (`encrypted_patches`) and separate sealed session events are not sent; an
+  entry is published sealed when added and again when completed. On a shared worker, the caller is not checked
+  against the Workflows execution token (the Go worker has no execution-token client).
 - Program error stacks are goja's, not V8's; the approvals of a parallel batch open one after another; a
   program's state is not kept across a restore.
 - An invalid structured output's message is the JSON Schema validator's, not Pydantic's; a Go error's type name

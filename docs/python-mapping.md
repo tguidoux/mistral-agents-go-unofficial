@@ -463,6 +463,14 @@ through a `TurnDriver` (the in-process harness, or a host's own) instead of one 
 | `sandbox_access` | `internal/app/worker/sandbox_access.go` |
 | `content_encryption` (worker), `open_start_input`, `sealed_continue_as_new_input` | `internal/app/worker/content_encryption.go`: `OpenStartInput` (called first by the Session Workflow), `SealedContinueAsNewInput` |
 | `seal_compact_for_codec` / `open_compact_from_codec` | `worker.SealCompactForCodec` / `worker.OpenCompactFromCodec` (zstd over 64 KiB) |
+| `MistralWorkflowsPayloadCodec` (mode partial), `use_worker_payload_encryption` | `worker.SealingPayloadCodec`, `worker.NewSealingDataConverter` (set in `worker.Run`) |
+| `sealable_activity`, `with_sealed_activities`, `_sealed_activity_name`, `seal_activity_payloads`, `refuse_plain_activity_payloads` | `registerSealable`, `executeSealable` (`<name>_sealed`); a keyed worker's plain activities refuse |
+| `_sealed_failure` / `_opened_failure`, `ENCRYPTED_ERROR_TEXT`, `scheduled_argument_bytes` | `sealFailure` / `openedFailure`, `worker.EncryptedErrorText`, `scheduledArgumentBytes` |
+| `EncryptedSessionV1HarnessEventPublisher`, `seal_v1_entry` | `publishSealedEntry`, `worker.SealedV1Entry` |
+| `sends_user_training_choice`, `compliance_headers` | `worker.Options.SendsUserTrainingChoice`, `worker.Options.ComplianceHeaders` |
+| `user_org_tier.with_user_org_tier` / `read_user_org_tier` | `withUserOrgTier` / `readUserOrgTier` |
+| `SessionCaller.session_start_headers`, `read_customer_metadata` | `worker.SessionCaller.SessionStartHeaders`, `worker.ReadSessionCaller`, `worker.ReadCustomerMetadata` |
+| `completion_config_type`, `completion_history_mode` | `harness.ProviderTypeOf`, `ModelCall.Provider` / `ModelCall.HistoryMode` |
 | `transport.datalake` OTLP gRPC branch | `internal/transport/telemetry/otel.go` |
 
 ### The channels seam
