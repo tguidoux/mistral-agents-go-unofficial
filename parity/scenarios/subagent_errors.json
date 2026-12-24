@@ -1,0 +1,84 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() {\n  const out = [];\n  const t = async (label, f) => {\n    try { out.push([label, await f()]); }\n    catch (e) { out.push([label, {name: e.name, code: e.code, message: e.message, details: e.details ?? null, structuredContent: e.structuredContent ?? null}]); }\n  };\n  await t('list', () => tools.agents.list({}));\n  await t('list_configs', () => tools.agents.list_configs({}));\n  await t('list_extra', () => tools.agents.list({x: 1}));\n  await t('spawn_slash', () => tools.agents.spawn({name: 'a/b', message: 'x', config_name: 'researcher'}));\n  await t('spawn_dot', () => tools.agents.spawn({name: '..', message: 'x', config_name: 'researcher'}));\n  await t('spawn_empty_name', () => tools.agents.spawn({name: '', message: 'x', config_name: 'researcher'}));\n  await t('spawn_empty_message', () => tools.agents.spawn({name: 'r1', message: '', config_name: 'researcher'}));\n  await t('spawn_blank_message', () => tools.agents.spawn({name: 'r1', message: '   ', config_name: 'researcher'}));\n  await t('spawn_unknown_config', () => tools.agents.spawn({name: 'r1', message: 'x', config_name: 'nope'}));\n  await t('spawn_generic_no_instructions', () => tools.agents.spawn({name: 'r1', message: 'x'}));\n  await t('spawn_both', () => tools.agents.spawn({name: 'r1', message: 'x', config_name: 'researcher', instructions: 'y'}));\n  await t('spawn_extra', () => tools.agents.spawn({name: 'r1', message: 'x', config_name: 'researcher', bogus: 1}));\n  await t('spawn_missing', () => tools.agents.spawn({name: 'r1'}));\n  await t('spawn_bad_context', () => tools.agents.spawn({name: 'r1', message: 'x', config_name: 'researcher', context: 'stale'}));\n  await t('spawn_bad_turns', () => tools.agents.spawn({name: 'r1', message: 'x', context: {mode: 'forked', turns: 0}}));\n  await t('spawn_number_name', () => tools.agents.spawn({name: 5, message: 'x', config_name: 'researcher'}));\n  await t('send_unknown', () => tools.agents.send_message({agent_path: 'ghost', message: 'hi'}));\n  await t('send_unknown_abs', () => tools.agents.send_message({agent_path: '/root/ghost', message: 'hi'}));\n  await t('send_self', () => tools.agents.send_message({agent_path: '/root', message: 'hi'}));\n  await t('send_missing', () => tools.agents.send_message({agent_path: 'ghost'}));\n  await t('send_empty', () => tools.agents.send_message({agent_path: '', message: 'hi'}));\n  await t('interrupt_unknown', () => tools.agents.interrupt({agent_path: 'ghost'}));\n  await t('interrupt_reason', () => tools.agents.interrupt({agent_path: 'ghost', reason: 'stop'}));\n  await t('interrupt_missing', () => tools.agents.interrupt({}));\n  await t('interrupt_self', () => tools.agents.interrupt({agent_path: '/root'}));\n  return out;\n}"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 0
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {}
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": "5"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 3600001
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 1.5
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 1,
+     "x": 1
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 1
+    }
+   }
+  ]
+ },
+ {
+  "text": "Done."
+ }
+]

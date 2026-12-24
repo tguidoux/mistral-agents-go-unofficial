@@ -1,0 +1,140 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "details",
+     "functions": [
+      "agents.spawn",
+      "agents.send_message",
+      "agents.interrupt",
+      "agents.list",
+      "agents.list_configs"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "agents"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "spawn"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "wait"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "list"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "message"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "interrupt child turn"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "configs name"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "fork context"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "agent path"
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "mode": "all_connector_capabilities",
+     "connectors": [
+      "agents"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "functions": [
+      "spawn",
+      "list_configs",
+      "tools.agents.list",
+      "agents.wait"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "text": "Done."
+ }
+]

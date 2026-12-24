@@ -408,6 +408,16 @@ async def subagent_spawn(trace: Trace) -> None:
     await run(trace, agent(subagents=[researcher]), "Find X")
 
 
+async def subagent_search(trace: Trace) -> None:
+    researcher = agents.Subagent(name="researcher", description="Finds facts.", instructions="Research the question.")
+    await run(trace, agent(subagents=[researcher]), "Which agent tools?")
+
+
+async def subagent_errors(trace: Trace) -> None:
+    researcher = agents.Subagent(name="researcher", description="Finds facts.", instructions="Research the question.")
+    await run(trace, agent(subagents=[researcher]), "Break the agent tools")
+
+
 async def output_limit(trace: Trace) -> None:
     await run(trace, agent(), "Write a lot")
 

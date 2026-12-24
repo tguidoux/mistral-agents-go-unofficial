@@ -493,6 +493,16 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 			agents.SubagentOptions{}))
 		run(ctx, t, newAgent(agents.WithSubagents(researcher)), "Find X")
 	},
+	"subagent_search": func(ctx context.Context, t *trace) {
+		researcher := must(agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+			agents.SubagentOptions{}))
+		run(ctx, t, newAgent(agents.WithSubagents(researcher)), "Which agent tools?")
+	},
+	"subagent_errors": func(ctx context.Context, t *trace) {
+		researcher := must(agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+			agents.SubagentOptions{}))
+		run(ctx, t, newAgent(agents.WithSubagents(researcher)), "Break the agent tools")
+	},
 	"output_limit": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(), "Write a lot")
 	},
