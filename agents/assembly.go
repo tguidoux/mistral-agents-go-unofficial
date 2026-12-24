@@ -396,6 +396,7 @@ func funcToolRunner(tool *FuncTool, toolErrors ToolErrors) func(context.Context,
 				outcome = toolFailure(tool.Name(), fmt.Errorf("panic: %v", recovered), toolErrors)
 			}
 		}()
+		ctx = ContextWithSessionInputs(ctx, deliveredInputs(call.SessionInputs, tool.RequiredInputIDs()))
 		value, err := tool.Call(ctx, tc, call.Arguments)
 		if err != nil {
 			return toolFailure(tool.Name(), err, toolErrors)
@@ -508,6 +509,7 @@ func hookPoint(hook *Hook, point HookPoint) func(context.Context, harness.HookCa
 	return func(ctx context.Context, call harness.HookCall) (harness.HookOutcome, error) {
 		hc := NewHookCallbackContext(CallbackSession{ID: call.SessionID, TurnID: call.TurnID}, nil, call.HookCallID)
 		hc.WithMaxIterations(call.MaxIterations)
+		ctx = ContextWithSessionInputs(ctx, deliveredInputs(call.SessionInputs, hook.RequiredInputIDs()))
 		var result HookResult
 		var err error
 		switch point {
@@ -695,6 +697,13 @@ func init() {
 			return nil, sdkErrorf("CompileHarness takes an *agents.Agent, not %T", agent)
 		}
 		return a.assemble()
+	}
+	agentsinternal.BindSessionInputs = func(agent any, inputs map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+		a, ok := agent.(*Agent)
+		if !ok || a == nil {
+			return nil, sdkErrorf("BindSessionInputs takes an *agents.Agent, not %T", agent)
+		}
+		return a.startInputs(StartRequest{SessionInputs: inputs})
 	}
 }
 

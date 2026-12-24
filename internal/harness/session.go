@@ -61,6 +61,9 @@ type session struct {
 	childResults map[string]string
 	// configName is the subagent configuration a child runs, "" for a generic child.
 	configName string
+	// sessionInputs are the inputs the root session started with, by input ID: fixed for the tree's lifetime, so
+	// every child shares its root's (Python: a child's StartSessionRequest carries the parent's session_inputs).
+	sessionInputs map[string]json.RawMessage
 	// sandboxReleased records that the session's sandbox was stopped.
 	sandboxReleased bool
 

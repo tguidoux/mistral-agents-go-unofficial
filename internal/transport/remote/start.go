@@ -5,13 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/agentsclient"
 	"github.com/tguidoux/mistralai-agents-go/internal/retry"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionsclient"
+	"github.com/tguidoux/mistralai-agents-go/internal/vibehttp"
 )
 
 // StartSession creates the deployment-bound product Session and waits until it is ready (Python
@@ -32,10 +36,19 @@ func (t *Transport) StartSession(ctx context.Context, agent *agents.Agent, reque
 		return "", "", agents.NewUnsupportedSessionProcedureError("Agent.create_session(history=...)", "vibe_agents",
 			"the current Agents API start contract cannot import canonical history")
 	}
-	deploymentName, startAgentID, err := t.resolveStartTarget(ctx)
+	deploymentName, startAgentID, patched, err := t.resolveStartTarget(ctx)
 	if err != nil {
 		return "", "", err
 	}
+	customization := request.Agent
+	if patched != nil {
+		// A Session on a patched agent's base runs it with the patch, under the caller's own changes.
+		customization, err = mergeCustomizations(*patched, request.Agent)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	sessionInputs := request.SessionInputs
 	var initialTurn map[string]any
 	if len(request.Message) > 0 {
 		message, err := json.Marshal(request.Message)
@@ -57,6 +70,32 @@ func (t *Transport) StartSession(ctx context.Context, agent *agents.Agent, reque
 			return "", "", agents.NewSdkError("This Agents API does not run encrypted Sessions: start the Session " +
 				"without an encryption key, or upgrade the Agents API")
 		}
+		if customization != nil {
+			// The control plane stores these in clear: only the completion's settings are not content.
+			if clear := clearStartSettings(*customization); len(clear) > 0 {
+				return "", "", agents.NewSdkError(fmt.Sprintf("An encrypted Session takes no agent= %s: they "+
+					"would travel in clear. Put text in additional_instructions, which is sealed",
+					strings.Join(clear, ", ")))
+			}
+			if customization.AdditionalInstructions != "" {
+				sealed, err := key.Seal(customization.AdditionalInstructions)
+				if err != nil {
+					return "", "", err
+				}
+				body.EncryptedAdditionalInstructions, _ = json.Marshal(sealed)
+			}
+			unsealed := *customization
+			unsealed.AdditionalInstructions = ""
+			customization = &unsealed
+		}
+		if len(sessionInputs) > 0 {
+			sealed, err := key.Seal(sessionInputs)
+			if err != nil {
+				return "", "", err
+			}
+			body.EncryptedSessionInputs, _ = json.Marshal(sealed)
+		}
+		sessionInputs = nil
 		body.ContentEncrypted = true
 		if initialTurn != nil {
 			blocks, err := SealedBlocks(key, request.Message)
@@ -78,6 +117,18 @@ func (t *Transport) StartSession(ctx context.Context, agent *agents.Agent, reque
 	if startAgentID != "" {
 		body.AgentID = &startAgentID
 	}
+	if customization != nil {
+		body.Agent, err = json.Marshal(customization)
+		if err != nil {
+			return "", "", agents.NewSdkError(err.Error())
+		}
+	}
+	if len(sessionInputs) > 0 {
+		body.SessionInputs = make(map[string]any, len(sessionInputs))
+		for inputID, value := range sessionInputs {
+			body.SessionInputs[inputID] = value
+		}
+	}
 	throttleDeadline := outcomeDeadline()
 	started, err := func() (*sessionsclient.StartAgentSessionResponse, error) {
 		sent := false
@@ -89,7 +140,7 @@ func (t *Transport) StartSession(ctx context.Context, agent *agents.Agent, reque
 		}, throttleDeadline)
 	}()
 	if err != nil {
-		return "", "", startRefusal(err, request.IdempotencyKey)
+		return "", "", startRefusal(err, request.IdempotencyKey, startAgentID)
 	}
 	product := started.AgentSession
 	if product.SessionProtocol != sessionsclient.ProtocolSessionV1 {
@@ -179,12 +230,26 @@ func raiseIfMessageRefused(state agents.TurnState) error {
 }
 
 // startRefusal types the control plane's refusal of a session start.
-func startRefusal(err error, idempotencyKey string) error {
+func startRefusal(err error, idempotencyKey, startAgentID string) error {
 	if idempotencyKey != "" && isIdempotencyConflict(err) {
 		return agents.NewSessionIdempotencyConflictError(idempotencyKey)
 	}
 	if refusal := encryptionRefusal(err); refusal != nil {
 		return refusal
+	}
+	var apiErr *vibehttp.APIResponseError
+	if errors.As(err, &apiErr) {
+		detail, _ := apiErr.Detail.(map[string]any)
+		// The agent's worker cannot run what the start asks, such as an agent= setting its release predates.
+		if feature, ok := detail["feature"].(string); ok && apiErr.StatusCode == http.StatusUnprocessableEntity &&
+			apiErr.Code() == "agent_feature_unsupported" {
+			return agents.NewUnsupportedAgentFeatureError(feature, detailMessage(err,
+				"The agent's worker does not run this feature"))
+		}
+		if detail != nil && apiErr.StatusCode == http.StatusConflict && apiErr.Code() == "agent_closed" {
+			return agents.NewRemoteAgentDeploymentNotFoundError(fmt.Sprintf("Agent version %s is shut down: load "+
+				"the agent by name, or another version by its ID", noneOr(startAgentID)))
+		}
 	}
 	if statusOf(err) == http.StatusBadRequest {
 		return agents.NewSdkError(detailMessage(err, "The control plane refused the Session start"))
@@ -194,29 +259,128 @@ func startRefusal(err error, idempotencyKey string) error {
 
 // resolveStartTarget is what a start names: the agent name, or the agent version's ID for a handle loaded by ID
 // (Python _resolve_start_target).
-func (t *Transport) resolveStartTarget(ctx context.Context) (name string, agentID string, err error) {
+// A patched agent also returns its patch, which its Sessions apply.
+func (t *Transport) resolveStartTarget(ctx context.Context) (name string, agentID string,
+	patched *agents.SessionAgentCustomization, err error) {
 	deployment := t.deployment
 	if deployment.AgentDeploymentName != "" {
-		return deployment.AgentDeploymentName, "", nil
+		return deployment.AgentDeploymentName, "", nil, nil
 	}
 	agentsClient, err := agentsclient.New(deployment.ServerURL, deployment.APIKey, deployment.HTTPClient)
 	if err != nil {
-		return "", "", agents.NewSdkError(err.Error())
+		return "", "", nil, agents.NewSdkError(err.Error())
 	}
 	defer agentsClient.Close()
 	product, err := agentsClient.GetAgent(ctx, deployment.AgentDeploymentID)
 	if err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return "", "", agents.NewRemoteAgentDeploymentNotFoundError(fmt.Sprintf(
+			return "", "", nil, agents.NewRemoteAgentDeploymentNotFoundError(fmt.Sprintf(
 				"Agent Deployment %s no longer exists; it may have been shut down", deployment.AgentDeploymentID))
 		}
-		return "", "", publicError(err)
+		return "", "", nil, publicError(err)
+	}
+	if product.BaseAgentID != nil {
+		patched, err = patchedAgentSettings(deployment.AgentDeploymentID, product.SettingsPatch)
+		if err != nil {
+			return "", "", nil, err
+		}
 	}
 	// A patch of a non-default version starts by its base's ID: the name resolves to another version.
 	if product.BaseAgentID != nil && !product.IsDefault {
-		return product.AgentName, *product.BaseAgentID, nil
+		return product.AgentName, *product.BaseAgentID, patched, nil
 	}
-	return product.AgentName, "", nil
+	return product.AgentName, "", patched, nil
+}
+
+// patchedAgentSettings is the patch of a patched agent, which a Session on its base agent applies to run it
+// (Python _patched_agent_settings).
+func patchedAgentSettings(agentID string, settingsPatch map[string]any) (*agents.SessionAgentCustomization, error) {
+	if settingsPatch == nil {
+		settingsPatch = map[string]any{}
+	}
+	encoded, err := json.Marshal(settingsPatch)
+	if err != nil {
+		return nil, agents.NewSdkError(err.Error())
+	}
+	var patch agents.SessionAgentCustomization
+	if err := json.Unmarshal(encoded, &patch); err != nil || patch.Validate() != nil {
+		return nil, agents.NewAgentsError(fmt.Sprintf("Agent %s is a patched agent with settings that this SDK "+
+			"does not know. Upgrade mistralai-agents to start Sessions on it.", agentID))
+	}
+	return &patch, nil
+}
+
+// encryptedStartSettings are the agent= fields an encrypted start sends: the completion's, which are not content
+// (Python _ENCRYPTED_START_SETTINGS).
+var encryptedStartSettings = []string{"model", "reasoning_effort", "additional_instructions",
+	"concurrent_child_turn_limit"}
+
+// clearStartSettings are the set fields of customization an encrypted start would send in clear, sorted.
+func clearStartSettings(customization agents.SessionAgentCustomization) []string {
+	encoded, _ := json.Marshal(customization.SessionAgentSettingsPatch)
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(encoded, &fields)
+	var clear []string
+	for name := range fields {
+		if !slices.Contains(encryptedStartSettings, name) {
+			clear = append(clear, name)
+		}
+	}
+	slices.Sort(clear)
+	return clear
+}
+
+// mergeCustomizations is one customization that applies first, then then: then's values win, environment and
+// builtins merge key by key, and an environment of another kind replaces first's whole (Python merge_patches).
+func mergeCustomizations(first agents.SessionAgentCustomization,
+	then *agents.SessionAgentCustomization) (*agents.SessionAgentCustomization, error) {
+	if then == nil {
+		return &first, nil
+	}
+	merged := setFieldsOf(first)
+	for name, value := range setFieldsOf(*then) {
+		held, isObject := merged[name].(map[string]any)
+		patch, patchIsObject := value.(map[string]any)
+		switch {
+		case name != "environment" && name != "builtins" || !isObject || !patchIsObject:
+			merged[name] = value
+		case name == "environment" && kindOf(patch, held) != held["kind"]:
+			merged[name] = value
+		default:
+			combined := map[string]any{}
+			maps.Copy(combined, held)
+			maps.Copy(combined, patch)
+			merged[name] = combined
+		}
+	}
+	encoded, err := json.Marshal(merged)
+	if err != nil {
+		return nil, agents.NewSdkError(err.Error())
+	}
+	var customization agents.SessionAgentCustomization
+	if err := json.Unmarshal(encoded, &customization); err != nil {
+		return nil, err
+	}
+	return &customization, nil
+}
+
+// setFieldsOf is a customization's fields as Python's exclude_unset dump has them: additional_instructions only
+// when it says something.
+func setFieldsOf(customization agents.SessionAgentCustomization) map[string]any {
+	encoded, _ := json.Marshal(customization.SessionAgentSettingsPatch)
+	fields := map[string]any{}
+	_ = json.Unmarshal(encoded, &fields)
+	if customization.AdditionalInstructions != "" {
+		fields["additional_instructions"] = customization.AdditionalInstructions
+	}
+	return fields
+}
+
+func kindOf(patch, held map[string]any) any {
+	if kind, ok := patch["kind"]; ok {
+		return kind
+	}
+	return held["kind"]
 }
 
 // waitForProjection polls the Session history until predicate holds, then returns the projection (Python
@@ -341,4 +505,12 @@ func (t *Transport) controllerLists(ctx context.Context, feature string) bool {
 	listed = t.deployment.listedControllerFeatures[feature]
 	t.deployment.mu.Unlock()
 	return listed
+}
+
+// noneOr is id, or Python's None when there is none.
+func noneOr(id string) string {
+	if id == "" {
+		return "None"
+	}
+	return id
 }

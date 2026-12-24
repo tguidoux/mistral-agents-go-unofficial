@@ -83,7 +83,7 @@ type openSessionResult struct {
 // OpenSession opens the Session (Python WorkflowSessionBinding.open): it compiles the agent, restores a carried
 // state and reports the run's limits.
 func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (openSessionResult, error) {
-	config, err := a.compile(ctx, in.Params)
+	config, sessionInputs, err := a.compile(ctx, in.Params)
 	if err != nil {
 		// A refused start input already carries its failure code as the error's type: wrap nothing else.
 		var app *temporal.ApplicationError
@@ -100,7 +100,7 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 		return openSessionResult{}, nonRetryable(err)
 	}
 	open := OpenRequest{SessionID: in.Params.SessionID, Config: config, State: in.State, History: in.History,
-		CallbackTimeout: time.Duration(a.options.CallbackTimeoutSeconds * float64(time.Second))}
+		SessionInputs: sessionInputs, CallbackTimeout: time.Duration(a.options.CallbackTimeoutSeconds * float64(time.Second))}
 	result, err := a.driver.Open(ctx, open)
 	if err != nil {
 		return openSessionResult{}, err
@@ -133,23 +133,26 @@ func (a *activities) OpenSession(ctx context.Context, in openSessionInput) (open
 
 // compile compiles the agent the Session runs: the worker's own, or the one a shared worker's start input names
 // through the CompileSharedAgent seam.
-func (a *activities) compile(ctx context.Context, params sessionworkflow.SessionWorkflowStartInput) (*harness.AgentConfig, error) {
+// It returns the Session's inputs too, which only the worker's own agent declares.
+func (a *activities) compile(ctx context.Context,
+	params sessionworkflow.SessionWorkflowStartInput) (*harness.AgentConfig, map[string]json.RawMessage, error) {
 	if a.options.Agent != nil {
 		// The start input is read against the worker's own agent: a customization it cannot take refuses the
 		// Session, with the refusal's code on the error the Workflow reads.
 		input, err := ReadStartInput(params, a.options.Agent, a.controlPlane() != nil)
 		if err != nil {
-			return nil, startInputRefused(err)
+			return nil, nil, startInputRefused(err)
 		}
-		return input.Config, nil
+		return input.Config, input.SessionInputs, nil
 	}
 	if a.options.CompileSharedAgent == nil {
-		return nil, &OptionsError{Message: "A shared worker needs CompileSharedAgent to build the agent its start input names"}
+		return nil, nil, &OptionsError{Message: "A shared worker needs CompileSharedAgent to build the agent its start input names"}
 	}
 	if params.SharedWorkerAgent == nil {
-		return nil, &OptionsError{Message: "The start input names no agent settings for the shared worker to run"}
+		return nil, nil, &OptionsError{Message: "The start input names no agent settings for the shared worker to run"}
 	}
-	return a.options.CompileSharedAgent(ctx, params.SharedWorkerAgent)
+	config, err := a.options.CompileSharedAgent(ctx, params.SharedWorkerAgent)
+	return config, nil, err
 }
 
 // StartTurn starts one Turn and returns its id (Python the Runtime's turn driver): the Turn runs on in the

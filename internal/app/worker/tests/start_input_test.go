@@ -1,12 +1,14 @@
 package tests
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tguidoux/mistralai-agents-go/agents"
 	"github.com/tguidoux/mistralai-agents-go/internal/app/worker"
 	"github.com/tguidoux/mistralai-agents-go/internal/sessionworkflow"
 )
@@ -102,4 +104,34 @@ func TestSessionWorkflowRunsTheSessionsModelOverride(t *testing.T) {
 	env.ExecuteWorkflow(testSessionWorkflow, params)
 	require.NoError(t, env.GetWorkflowError())
 	require.NoError(t, model.AssertConsumed())
+}
+
+type repositoryInput struct {
+	Name string `json:"name"`
+}
+
+func (repositoryInput) InputID() string { return "repository" }
+
+func TestReadStartInputAddsTheAdditionalInstructionsAndBindsTheInputs(t *testing.T) {
+	tool, err := agents.NewTool("read_repo", func(ctx context.Context, _ struct{}) (string, error) { return "", nil },
+		agents.ToolDescription("Read."), agents.ToolDepends(agents.Depends[repositoryInput]()))
+	require.NoError(t, err)
+	base, err := agents.New("test-model", agents.WithInstructions("You are a test."), agents.WithTools(tool),
+		agents.WithBuiltins(*agents.BuiltinsNone()))
+	require.NoError(t, err)
+
+	// A Session that leaves out an input the agent declares can never run (Python SessionInputsUnresolvedError).
+	_, err = worker.ReadStartInput(startInput(base, "hi"), base, false)
+	var refusal *worker.StartInputRefusal
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, sessionworkflow.FailureSessionInputsUnresolved, refusal.Code)
+	assert.Equal(t, "Missing required session inputs: tool 'read_repo' requires 'repository'", refusal.Message)
+
+	params := startInput(base, "hi")
+	params.SessionInputs = map[string]any{"repository": map[string]any{"name": "openaws"}}
+	params.Agent = &sessionworkflow.SessionAgentCustomization{AdditionalInstructions: "Answer in French."}
+	input, err := worker.ReadStartInput(params, base, false)
+	require.NoError(t, err)
+	assert.Equal(t, "You are a test.\n\nAnswer in French.", input.Config.Instructions)
+	assert.JSONEq(t, `{"name":"openaws"}`, string(input.SessionInputs["repository"]))
 }

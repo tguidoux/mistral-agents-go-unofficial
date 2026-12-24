@@ -1,0 +1,49 @@
+{
+  "missing": {
+    "error": "SdkError",
+    "message": "Missing required session inputs: tool 'read_repo' requires 'repository'"
+  },
+  "wrong_key": {
+    "error": "SdkError",
+    "message": "Session input key 'repo' must equal its value's input_id 'repository'"
+  },
+  "not_an_input": {
+    "error": "SdkError",
+    "message": "Session input 'repository' must be an agents.SessionInput instance"
+  },
+  "other_class": {
+    "error": "SdkError",
+    "message": "Session input 'repository' is a {Repo2}, but this Agent declares {Repo} for it"
+  },
+  "ok": {
+    "started": true
+  },
+  "undeclared_extra": {
+    "started": true
+  },
+  "optional_left_out": {
+    "started": true
+  },
+  "two_classes": {
+    "error": "SdkError",
+    "message": "Session input 'repository' is declared by two classes: {Repo} (tool 'read_repo') and {Repo2} (tool 'read_repo2')"
+  },
+  "subagent_tool": {
+    "started": true
+  },
+  "guardrail_and_hook": {
+    "error": "SdkError",
+    "message": "Missing required session inputs: hook 'agents-sdk:guardrail:0:Guard:pre_llm_call' requires 'repository'"
+  },
+  "collision": {
+    "error": "SdkError",
+    "message": "tool 'collide' declares context dependencies that collide with its model-visible input schema: path"
+  },
+  "agent_refused_settings": {
+    "error": "SdkError",
+    "message": "agent= settings environment.ttl_seconds, instructions, max_iterations, temperature apply only to a Session of a deployed agent; a local Session takes model, reasoning_effort and additional_instructions"
+  },
+  "agent_completion_settings": {
+    "started": true
+  }
+}

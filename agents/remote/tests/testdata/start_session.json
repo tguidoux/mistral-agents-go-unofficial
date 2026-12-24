@@ -1,0 +1,84 @@
+{
+  "inputs_and_agent": {
+    "raw": "{\"idempotency_key\":\"k1\",\"agent_name\":\"deployed-agent\",\"agent\":{\"model\":\"mistral-medium-latest\",\"reasoning_effort\":\"high\",\"environment\":{\"ttl_seconds\":600},\"additional_instructions\":\"Answer in French.\"},\"initial_command\":null,\"app_context\":null,\"initial_subscriptions\":[],\"toolsets\":[],\"session_protocol\":\"session_v1\",\"session_inputs\":{\"repository\":{\"name\":\"openaws\",\"branch\":\"main\"}}}",
+    "body": {
+      "idempotency_key": "k1",
+      "agent_name": "deployed-agent",
+      "agent": {
+        "model": "mistral-medium-latest",
+        "reasoning_effort": "high",
+        "environment": {
+          "ttl_seconds": 600
+        },
+        "additional_instructions": "Answer in French."
+      },
+      "initial_command": null,
+      "app_context": null,
+      "initial_subscriptions": [],
+      "toolsets": [],
+      "session_protocol": "session_v1",
+      "session_inputs": {
+        "repository": {
+          "name": "openaws",
+          "branch": "main"
+        }
+      }
+    }
+  },
+  "agent_only": {
+    "raw": "{\"idempotency_key\":\"k1\",\"agent_name\":\"deployed-agent\",\"agent\":{\"temperature\":0.2,\"additional_instructions\":\"\"},\"initial_command\":null,\"app_context\":null,\"initial_subscriptions\":[],\"toolsets\":[],\"session_protocol\":\"session_v1\",\"session_inputs\":null}",
+    "body": {
+      "idempotency_key": "k1",
+      "agent_name": "deployed-agent",
+      "agent": {
+        "temperature": 0.2,
+        "additional_instructions": ""
+      },
+      "initial_command": null,
+      "app_context": null,
+      "initial_subscriptions": [],
+      "toolsets": [],
+      "session_protocol": "session_v1",
+      "session_inputs": null
+    }
+  },
+  "inputs_only": {
+    "raw": "{\"idempotency_key\":\"k1\",\"agent_name\":\"deployed-agent\",\"initial_command\":null,\"app_context\":null,\"initial_subscriptions\":[],\"toolsets\":[],\"session_protocol\":\"session_v1\",\"session_inputs\":{\"repository\":{\"name\":\"openaws\",\"branch\":\"dev\"}}}",
+    "body": {
+      "idempotency_key": "k1",
+      "agent_name": "deployed-agent",
+      "initial_command": null,
+      "app_context": null,
+      "initial_subscriptions": [],
+      "toolsets": [],
+      "session_protocol": "session_v1",
+      "session_inputs": {
+        "repository": {
+          "name": "openaws",
+          "branch": "dev"
+        }
+      }
+    }
+  },
+  "empty_agent": {
+    "raw": "{\"idempotency_key\":\"k1\",\"agent_name\":\"deployed-agent\",\"agent\":{\"additional_instructions\":\"\"},\"initial_command\":null,\"app_context\":null,\"initial_subscriptions\":[],\"toolsets\":[],\"session_protocol\":\"session_v1\",\"session_inputs\":null}",
+    "body": {
+      "idempotency_key": "k1",
+      "agent_name": "deployed-agent",
+      "agent": {
+        "additional_instructions": ""
+      },
+      "initial_command": null,
+      "app_context": null,
+      "initial_subscriptions": [],
+      "toolsets": [],
+      "session_protocol": "session_v1",
+      "session_inputs": null
+    }
+  },
+  "encrypted_refuses_clear_settings": {
+    "error": "SdkError",
+    "message": "An encrypted Session takes no agent= max_iterations, temperature: they would travel in clear. Put text in additional_instructions, which is sealed",
+    "sent": 0
+  }
+}

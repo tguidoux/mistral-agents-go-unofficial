@@ -294,3 +294,74 @@ func TestAnEncryptedSendMessageFailsClosedOnASealingError(t *testing.T) {
 	assert.ErrorIs(t, err, agents.ErrAgents)
 	assert.False(t, sent, "nothing is sent when sealing fails")
 }
+
+func TestAnEncryptedStartSealsSessionInputsAndAdditionalInstructions(t *testing.T) {
+	f := newControlPlane(t)
+	key, _ := remote.NewContentKey(testKey, "")
+	d := deployment(t, f)
+	d.ContentKey = key
+	var body map[string]any
+	f.on("POST /sessions", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		body = rec.body
+		return false
+	})
+	transport, err := remote.NewTransport(d)
+	require.NoError(t, err)
+	defer transport.Close()
+	model := "mistral-medium-latest"
+	_, _, err = transport.StartSession(context.Background(), nil, agents.StartRequest{IdempotencyKey: "k",
+		SessionInputs: map[string]json.RawMessage{"repository": json.RawMessage(`{"name":"secret-repo"}`)},
+		Agent: &agents.SessionAgentCustomization{AdditionalInstructions: "secret instructions",
+			SessionAgentSettingsPatch: agents.SessionAgentSettingsPatch{Model: &model}}})
+	require.NoError(t, err)
+	assert.NotContains(t, fmt.Sprint(body), "secret")
+	assert.Nil(t, body["session_inputs"], "the inputs go sealed only")
+	// The completion's settings go in clear; the instructions are sealed and left empty in clear.
+	assert.Equal(t, map[string]any{"model": model, "additional_instructions": ""}, body["agent"])
+
+	sealedInputs, err := json.Marshal(body["encrypted_session_inputs"])
+	require.NoError(t, err)
+	var inputs remote.EncryptedValue
+	require.NoError(t, json.Unmarshal(sealedInputs, &inputs))
+	opened, err := key.Open(inputs)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"repository": map[string]any{"name": "secret-repo"}}, opened)
+
+	sealedInstructions, err := json.Marshal(body["encrypted_additional_instructions"])
+	require.NoError(t, err)
+	var instructions remote.EncryptedValue
+	require.NoError(t, json.Unmarshal(sealedInstructions, &instructions))
+	opened, err = key.Open(instructions)
+	require.NoError(t, err)
+	assert.Equal(t, "secret instructions", opened)
+}
+
+func TestAStartOfAPatchedAgentSendsItsPatchUnderTheCallersChanges(t *testing.T) {
+	f := newControlPlane(t)
+	const agentID = "0199c5e1-8a3b-7d42-9f20-3c5e7a2b1d81"
+	f.on("GET /agents/"+agentID, func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		answer(w, 200, map[string]any{"id": agentID, "name": "patched", "base_agent_id": "base", "is_default": true,
+			"settings_patch": map[string]any{"model": "base-model", "temperature": 0.1,
+				"environment": map[string]any{"kind": "mistral", "ttl_seconds": 60}}})
+		return true
+	})
+	var body map[string]any
+	f.on("POST /sessions", func(w http.ResponseWriter, r *http.Request, rec fakeRequest) bool {
+		body = rec.body
+		return false
+	})
+	d, err := remote.NewDeployment(f.URL, "test-key", agentID, "")
+	require.NoError(t, err)
+	transport, err := remote.NewTransport(d)
+	require.NoError(t, err)
+	defer transport.Close()
+	model, idle := "session-model", 30
+	_, _, err = transport.StartSession(context.Background(), nil, agents.StartRequest{IdempotencyKey: "k",
+		Agent: &agents.SessionAgentCustomization{AdditionalInstructions: "more",
+			SessionAgentSettingsPatch: agents.SessionAgentSettingsPatch{Model: &model,
+				Environment: &agents.SessionSandboxSettingsPatch{IdleTimeoutSeconds: &idle}}}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"model": "session-model", "temperature": 0.1,
+		"environment":             map[string]any{"kind": "mistral", "ttl_seconds": float64(60), "idle_timeout_seconds": float64(30)},
+		"additional_instructions": "more"}, body["agent"])
+}

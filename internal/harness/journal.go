@@ -210,7 +210,10 @@ type savedSession struct {
 	Summary       string            `json:"summary,omitempty"`
 	PreviousUsers []string          `json:"previous_users,omitempty"`
 	ChildResults  map[string]string `json:"child_results,omitempty"`
-	Children      []savedSession    `json:"children"`
+	// SessionInputs are the root session's inputs: a reopened session keeps them (Python
+	// SavedLocalSession.session_inputs).
+	SessionInputs map[string]json.RawMessage `json:"session_inputs,omitempty"`
+	Children      []savedSession             `json:"children"`
 }
 
 type savedTurn struct {
@@ -235,6 +238,9 @@ func (rt *Runtime) snapshot(s *session) savedSession {
 		Approved: slices.Sorted(maps.Keys(s.approved)), Idempotency: s.idempotency,
 		InstrKeys: slices.Sorted(maps.Keys(s.instructionKeys)), CompactedAt: s.compactedAt, Summary: s.summary,
 		PreviousUsers: s.previousUsers, ChildResults: s.childResults, Children: []savedSession{}}
+	if s.parentID == nil {
+		saved.SessionInputs = s.sessionInputs
+	}
 	for key, id := range rt.startKeys {
 		if id == s.id {
 			saved.StartKey = key
@@ -399,7 +405,11 @@ func (rt *Runtime) restore(saved savedSession, cfg *AgentConfig, parent *session
 		callbacks: map[string]*callback{}, approved: map[string]bool{}, idempotency: orEmpty(saved.Idempotency),
 		instructionKeys: map[string]bool{}, instructions: orEmpty(saved.Instructions), instrOrder: saved.InstrOrder,
 		base: orEmpty(saved.Base), baseOrder: saved.BaseOrder, compactedAt: saved.CompactedAt,
-		summary: saved.Summary, previousUsers: saved.PreviousUsers, childResults: orEmpty(saved.ChildResults)}
+		summary: saved.Summary, previousUsers: saved.PreviousUsers, childResults: orEmpty(saved.ChildResults),
+		sessionInputs: saved.SessionInputs}
+	if parent != nil {
+		s.sessionInputs = parent.sessionInputs
+	}
 	for _, key := range saved.Approved {
 		s.approved[key] = true
 	}

@@ -311,6 +311,20 @@ type Hook struct {
 	Tools []Tool
 	// MatchTools narrows pre_tool_call and post_tool_call to these tool IDs, or "<namespace>.*". Experimental.
 	MatchTools []string
+	// Depends are the session inputs the hook's functions read with SessionInputValue (Python declares them as
+	// Depends parameters of each method; Go declares them once for every point the hook sets).
+	Depends []SessionInputDeclaration
+}
+
+// RequiredInputIDs are the IDs of the session inputs the hook depends on, once each.
+func (h *Hook) RequiredInputIDs() []string {
+	var ids []string
+	for _, input := range h.Depends {
+		if !slices.Contains(ids, input.InputID) {
+			ids = append(ids, input.InputID)
+		}
+	}
+	return ids
 }
 
 func (h *Hook) label() string {
