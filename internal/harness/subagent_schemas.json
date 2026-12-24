@@ -240,10 +240,10 @@
      "description": "Why the Turn is interrupted. The child's Turn records it."
     }
    },
+   "additionalProperties": false,
    "required": [
     "agent_path"
-   ],
-   "additionalProperties": false
+   ]
   },
   "output": {
    "type": "object",

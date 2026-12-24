@@ -101,7 +101,7 @@ type spawnArguments struct {
 
 // spawn starts a child and sends it its first message (Python ChildSessionController._prepare_spawn).
 func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
-	input, invalid := parseSpawnArguments(call.Arguments)
+	input, invalid := l.parseSpawnArguments(call.Arguments)
 	if invalid != nil {
 		return *invalid
 	}
@@ -118,13 +118,6 @@ func (l *loop) spawn(ctx context.Context, call ToolInvocation) ToolOutcome {
 	}
 	var cfg *AgentConfig
 	if input.ConfigName == "" {
-		if slices.ContainsFunc(l.config.Subagents, func(spec *SubagentSpec) bool { return spec.Name == input.Name }) {
-			message := "Invalid arguments for tools.agents.spawn: at /name: " + quoteJSON(input.Name) +
-				" names an agent configuration, but without `config_name` the child is generic, with none of its " +
-				"instructions or tools. Pass that name as `config_name` and omit `instructions`, or choose another " +
-				"name for a generic child"
-			return ErrorOutcome("invalid_arguments", message)
-		}
 		generic := *l.config
 		if !input.Forked {
 			generic.Instructions = *input.Instructions
@@ -281,8 +274,8 @@ func (l *loop) forkConversation(child *session, turns int, callID string) {
 
 // parseSpawnArguments checks agents.spawn's arguments as the harness core does: they must match one variant of
 // its input schema (a fresh generic child, a forked generic child, or a child from config_name), and the error
-// explains the variant the call meant.
-func parseSpawnArguments(arguments json.RawMessage) (spawnArguments, *ToolOutcome) {
+// explains the variant the call meant; a generic child must not take a configuration's name.
+func (l *loop) parseSpawnArguments(arguments json.RawMessage) (spawnArguments, *ToolOutcome) {
 	var input spawnArguments
 	root, err := parseJSONNode(arguments)
 	if err != nil {
@@ -290,6 +283,12 @@ func parseSpawnArguments(arguments json.RawMessage) (spawnArguments, *ToolOutcom
 		return input, &outcome
 	}
 	root = fromProgram(root)
+	if root.kind != jsonObject {
+		issue, _ := checkType(&jsonNode{kind: jsonObject, keys: []string{"type"},
+			values: []*jsonNode{{kind: jsonString, text: "object"}}}, root, "", "#")
+		outcome := invalidArgumentsOutcome("Invalid arguments for tools.agents.spawn: "+issue.text, "agents_spawn", issue)
+		return input, &outcome
+	}
 	problem := spawnProblem(root)
 	if problem != "" {
 		message := "Invalid arguments for tools.agents.spawn: " + problem
@@ -311,17 +310,22 @@ func parseSpawnArguments(arguments json.RawMessage) (spawnArguments, *ToolOutcom
 			input.Turns = int(numberValue(turns))
 		}
 	}
+	if input.ConfigName == "" &&
+		slices.ContainsFunc(l.config.Subagents, func(spec *SubagentSpec) bool { return spec.Name == input.Name }) {
+		outcome := ErrorOutcome("invalid_arguments", "Invalid arguments for tools.agents.spawn: at /name: "+
+			quoteJSON(input.Name)+" names an agent configuration, but without `config_name` the child is generic, "+
+			"with none of its instructions or tools. Pass that name as `config_name` and omit `instructions`, or "+
+			"choose another name for a generic child")
+		return input, &outcome
+	}
 	return input, nil
 }
 
 // spawnProblem is why arguments match no variant of agents.spawn's input schema, or "". The phases are the harness
 // core's: the arguments' type and the required fields; then each field in the order it was written, against the
-// variant config_name and context select (its name, message, config_name and instructions, then its context); then
-// the rule on instructions; then the fields the variant does not have.
+// variant config_name and context select; then instructions given to a named child; then the fields the variant does not have; then a generic fresh child
+// without instructions.
 func spawnProblem(root *jsonNode) string {
-	if root.kind != jsonObject {
-		return root.compact() + ` is not of type "object"`
-	}
 	for _, name := range []string{"name", "message"} {
 		if root.get(name) == nil {
 			return quoteJSON(name) + " is a required property"
@@ -371,19 +375,16 @@ func spawnProblem(root *jsonNode) string {
 			if value.text == "" {
 				return path + `"" is shorter than 1 character`
 			}
+		case "context":
+			if !validContext(value) {
+				return path + value.compact() + ` is not a valid context: use "fresh" or {"mode": "forked", ` +
+					`"turns": <positive integer> or "all"}`
+			}
 		}
 	}
-	if context != nil && !validContext(context) {
-		return "at /context: " + context.compact() + ` is not a valid context: use "fresh" or {"mode": "forked", ` +
-			`"turns": <positive integer> or "all"}`
-	}
-	switch {
-	case named && instructions != nil:
+	if named && instructions != nil {
 		return "at /instructions: a child from `config_name` has that configuration's instructions: omit " +
 			"`instructions`"
-	case !named && !forked && instructions == nil:
-		return "at /instructions: a child without `config_name` needs `instructions` unless it is forked: it does " +
-			"not get yours. Write instructions for the child's task"
 	}
 	allowed := []string{"name", "message", "instructions", "context"}
 	if named {
@@ -397,6 +398,10 @@ func spawnProblem(root *jsonNode) string {
 	}
 	if len(unexpected) > 0 {
 		return unexpectedFields(unexpected, allowed)
+	}
+	if !named && !forked && instructions == nil {
+		return "at /instructions: a child without `config_name` needs `instructions` unless it is forked: it does " +
+			"not get yours. Write instructions for the child's task"
 	}
 	return ""
 }

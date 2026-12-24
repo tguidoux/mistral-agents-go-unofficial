@@ -33,7 +33,7 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 		return ErrorOutcome(CodeInvalidToolCall, fmt.Sprintf("Unknown tool %q", op.Function.Name))
 	}
 	display := programDisplayName(tool.ID)
-	if refused := invalidToolArguments(tool, arguments, display); refused != nil {
+	if refused := s.loop.invalidToolArguments(tool, arguments, display); refused != nil {
 		if toolGroup(tool.ID) == "agents" {
 			// The history shows a refused agents.* call with its result (Python).
 			return s.recordRefused(op.ID, tool.ID, arguments, *refused)
@@ -269,13 +269,13 @@ type argumentIssue struct {
 // invalidToolArguments refuses a program's call whose arguments do not match the tool's input schema. The
 // harness core checks its built-in agents.* functions itself, in the order the arguments were written, and names
 // them agents_<function>; spawn explains the variant of its schema the call meant.
-func invalidToolArguments(tool *ToolSpec, arguments json.RawMessage, display string) *ToolOutcome {
+func (l *loop) invalidToolArguments(tool *ToolSpec, arguments json.RawMessage, display string) *ToolOutcome {
 	if toolGroup(tool.ID) != "agents" {
 		return invalidProgramArguments(tool.InputSchema, arguments, display,
 			"provided_tool::"+toolGroup(tool.ID)+"::"+toolFunction(tool.ID))
 	}
 	if tool.ID == subagentSpawnID {
-		_, invalid := parseSpawnArguments(arguments)
+		_, invalid := l.parseSpawnArguments(arguments)
 		return invalid
 	}
 	schema, _ := parseJSONNode(tool.InputSchema)

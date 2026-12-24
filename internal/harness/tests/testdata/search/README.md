@@ -14,11 +14,14 @@ the same text, and a list of `search_tool_functions` calls. For each case the or
   all_connector_capabilities, or the `InvalidToolCall` envelope of invalid arguments;
 - the details of each "Searched for relevant tools" notice (none for invalid arguments).
 
+A case may also list `subagents`, named configurations ({"name", "description"}) the agent may start children
+from: they offer the agents connector, with `wait` as a direct tool.
+
 The cases cover BM25 ranking and scores (one connector, several, and more than 20 candidates), the connector
 filter, the three modes and their error bodies, name resolution in details mode (`group.fn`, `tools.group.fn`,
-bare names, the `functionNames` alias), argument validation errors, and the TypeScript declarations of many schema
-shapes (unions, enums, `$defs`, tuples, records, JSDoc tags and descriptions).
+bare names, the `functionNames` alias), argument validation errors, the TypeScript declarations of many schema
+shapes (unions, enums, `$defs`, tuples, records, JSDoc tags and descriptions), and the `agents.*` functions:
+their declarations, their scores and their connector guidance.
 
 `TestSearchToolFunctionsMatchesThePythonHarness` (`../../search_parity_test.go`) makes the same calls on the Go
-harness and compares the messages and notices exactly. The agents connector is not covered: its function schemas
-differ between the SDKs.
+harness and compares the messages and notices exactly.
