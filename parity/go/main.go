@@ -503,6 +503,23 @@ var scenarios = map[string]func(ctx context.Context, t *trace){
 			agents.SubagentOptions{}))
 		run(ctx, t, newAgent(agents.WithSubagents(researcher)), "Break the agent tools")
 	},
+	"subagent_depth": func(ctx context.Context, t *trace) {
+		researcher := must(agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+			agents.SubagentOptions{}))
+		run(ctx, t, newAgent(agents.WithSubagents(researcher), agents.WithSubagentPolicy(agents.SubagentPolicy{MaxDepth: 1})),
+			"Message your siblings")
+	},
+	"subagent_messaging": func(ctx context.Context, t *trace) {
+		researcher := must(agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+			agents.SubagentOptions{}))
+		run(ctx, t, newAgent(agents.WithSubagents(researcher)), "Coordinate your children")
+	},
+	"subagent_fork": func(ctx context.Context, t *trace) {
+		researcher := must(agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
+			agents.SubagentOptions{}))
+		runSession(ctx, t, newAgent(agents.WithInstructions("Root instructions."), agents.WithSubagents(researcher)),
+			"Turn one.", "Turn two.")
+	},
 	"output_limit": func(ctx context.Context, t *trace) {
 		run(ctx, t, newAgent(), "Write a lot")
 	},

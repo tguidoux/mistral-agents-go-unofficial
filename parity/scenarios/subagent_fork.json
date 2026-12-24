@@ -1,0 +1,69 @@
+[
+ {
+  "text": "First answer.",
+  "match": "Turn one."
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() {\n  await tools.agents.spawn({name: 'f1', message: 'Fork all.', context: {mode: 'forked'}, instructions: 'Be brief.'});\n  await tools.agents.spawn({name: 'f2', message: 'Fork one.', context: {mode: 'forked', turns: 1}});\n  return await tools.agents.spawn({name: 'f3', message: 'Fork named.', config_name: 'researcher', context: {mode: 'forked', turns: 'all'}});\n}"
+    }
+   }
+  ],
+  "match": "Turn two."
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ],
+  "match": "{\"type\":\"success\"}"
+ },
+ {
+  "text": "f1 done",
+  "match": "Fork all.",
+  "after": 2
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ],
+  "match": "Output: f1 done"
+ },
+ {
+  "text": "f2 done",
+  "match": "Fork one.",
+  "after": 4
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ],
+  "match": "Output: f2 done"
+ },
+ {
+  "text": "f3 done",
+  "match": "Fork named.",
+  "after": 6
+ },
+ {
+  "text": "Second answer.",
+  "match": "Output: f3 done"
+ }
+]

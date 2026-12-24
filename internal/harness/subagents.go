@@ -264,7 +264,6 @@ func (l *loop) forkConversation(child *session, turns int, callID string) {
 	if start == parent.compactedAt {
 		child.summary, child.previousUsers = parent.summary, slices.Clone(parent.previousUsers)
 	}
-	var pendingCalls []Entry
 	for _, entry := range parent.entries[start:] {
 		if entry.Kind == programCallKind || (entry.Type == EntryMessage && entry.Role == RoleContext &&
 			entry.Kind != resultKind) {
@@ -273,18 +272,10 @@ func (l *loop) forkConversation(child *session, turns int, callID string) {
 		copied := entry
 		copied.ID, copied.TurnID = l.runtime.idFunc(), nil
 		copied.Content = entry.Content.Clone()
-		child.entries = append(child.entries, copied)
-		switch entry.Type {
-		case EntryToolCall:
-			pendingCalls = append(pendingCalls, copied)
-		case EntryToolResult:
-			pendingCalls = slices.DeleteFunc(pendingCalls, func(e Entry) bool { return e.ToolCallID == entry.ToolCallID })
+		if entry.Type == EntryToolResult && parent.openEntries[entry.ID] {
+			copied.Content, copied.StructuredContent = TextContent(subagentInheritedPendingCall), nil
 		}
-	}
-	for _, call := range pendingCalls {
-		child.entries = append(child.entries, Entry{ID: l.runtime.idFunc(), Type: EntryToolResult,
-			ToolCallID: call.ToolCallID, ProviderCallID: call.ProviderCallID, Name: call.Name,
-			Content: TextContent(subagentInheritedPendingCall)})
+		child.entries = append(child.entries, copied)
 	}
 }
 
@@ -457,12 +448,12 @@ func (l *loop) sendMessage(ctx context.Context, call ToolInvocation) ToolOutcome
 	text := fill(subagentHeader, map[string]string{"kind": "message", "sender_agent_path": sender.path}) + "\n" +
 		input.Message
 	if t := recipient.activeTurn; t != nil && !t.ending {
-		recipient.steerTurn(t, TextContent(text))
+		recipient.notify(sender.path, TextContent(text))
 		return jsonOutcome(subagentSuccess)
 	}
 	if cause := l.idleRecipientCause(recipient); cause != "" {
 		recipient.pendingMessages = append(recipient.pendingMessages, TextContent(text))
-		return jsonOutcome(map[string]any{"type": "queued", "reason": "The recipient is idle and " + cause +
+		return jsonOutcome(queuedMessage{Type: "queued", Reason: "The recipient is idle and " + cause +
 			". It reads this message only when its next Turn starts. Do not wait for a reply."})
 	}
 	if t := recipient.activeTurn; t != nil {
@@ -471,6 +462,13 @@ func (l *loop) sendMessage(ctx context.Context, call ToolInvocation) ToolOutcome
 	}
 	rt.startTurn(recipient, TextContent(text), nil, "user", nil, "")
 	return jsonOutcome(subagentSuccess)
+}
+
+// queuedMessage is send_message's result when the message waits for the recipient's next Turn, its members in
+// Python's order.
+type queuedMessage struct {
+	Type   string `json:"type"`
+	Reason string `json:"reason"`
 }
 
 // idleRecipientCause is why a message cannot start the idle recipient's Turn, or "" when it can: only a parent
@@ -561,6 +559,10 @@ func (l *loop) interruptChild(ctx context.Context, call ToolInvocation) ToolOutc
 	t.cancel(errInterrupted)
 	rt.mu.Unlock()
 	<-t.done
+	// The child's result enters the history before the interrupt's result completes (Python).
+	rt.mu.Lock()
+	l.addNotifications()
+	rt.mu.Unlock()
 	return jsonOutcome(subagentSuccess)
 }
 
@@ -694,21 +696,18 @@ func (s *session) childResult(child *session, t *turn) {
 	s.childResults[child.path] = text
 	note := fill(subagentHeader, map[string]string{"kind": "result", "sender_agent_path": child.path}) + "\n" +
 		childStatus(child, t, text)
-	// The result waits for the parent's next model call (Python): a running wait returns input_available, and the
-	// result entry is added when the model reads it, after the call that waited.
-	s.notifications = append(s.notifications, notification{path: child.path, content: TextContent(note)})
+	s.notify(child.path, TextContent(note))
+}
+
+// notify gives the session another agent's input: it waits for the session's next model call (Python), so a
+// running wait returns input_available, and its entry is added when the model reads it, after the call that
+// waited. The caller holds the lock.
+func (s *session) notify(sender string, content Content) {
+	s.notifications = append(s.notifications, notification{path: sender, content: content})
 	if active := s.activeTurn; active != nil && !active.ending {
 		active.steered++
 	}
 	s.rt.broadcast()
-}
-
-func (s *session) dropNotification(path string) {
-	s.notifications = slices.DeleteFunc(s.notifications, func(note notification) bool { return note.path == path })
-}
-
-func (s *session) childResultPending(parent *session) bool {
-	return slices.ContainsFunc(parent.notifications, func(note notification) bool { return note.path == s.path })
 }
 
 // The stopped reasons of a child's result (harness native strings).

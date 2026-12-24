@@ -418,6 +418,27 @@ async def subagent_errors(trace: Trace) -> None:
     await run(trace, agent(subagents=[researcher]), "Break the agent tools")
 
 
+async def subagent_depth(trace: Trace) -> None:
+    researcher = agents.Subagent(name="researcher", description="Finds facts.", instructions="Research the question.")
+    an_agent = agent(subagents=[researcher], subagent_policy=agents.SubagentPolicy(max_depth=1))
+    await run(trace, an_agent, "Message your siblings")
+
+
+async def subagent_messaging(trace: Trace) -> None:
+    researcher = agents.Subagent(name="researcher", description="Finds facts.", instructions="Research the question.")
+    await run(trace, agent(subagents=[researcher]), "Coordinate your children")
+
+
+async def subagent_fork(trace: Trace) -> None:
+    researcher = agents.Subagent(name="researcher", description="Finds facts.", instructions="Research the question.")
+    session = await agent(instructions="Root instructions.", subagents=[researcher]).start_session()
+    for content in ("Turn one.", "Turn two."):
+        try:
+            trace.result(await session.run(content, on_event=trace.on_event))
+        except Exception as error:  # noqa: BLE001 - the trace records every error
+            trace.error(error)
+
+
 async def output_limit(trace: Trace) -> None:
     await run(trace, agent(), "Write a lot")
 
