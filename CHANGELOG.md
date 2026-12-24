@@ -3,116 +3,10 @@
 Versions mirror the Python [`mistralai-agents`](https://pypi.org/project/mistralai-agents/) releases.
 The upstream changelog of each version applies; this file lists the Go-specific notes.
 
-## [Unreleased]
+## [1.2.1] - 2026-12-24
 
-Parity work: `parity/` runs the Python package (`mistralai-agents` 1.2.1, harness 0.1.35) and the Go port against
+The Go port is checked against the Python package itself: `parity/` runs the Python package (`mistralai-agents` 1.2.1, harness 0.1.35) and the Go port against
 the same fake Mistral server and compares every request, event, record and error (`parity/README.md`).
-
-### Added
-
-- `Agent.StartSession` takes `agents.WithSessionInputs(...)` and `agents.WithSessionAgent(...)` (Python
-  `session_inputs=` and `agent=`), for local and deployed agents, with Python's checks and error messages;
-  `Hook.Depends` declares a hook's inputs. The worker and the app server pass session inputs and
-  `additional_instructions` through.
-- `parity/`: the differential suite against the Python oracle (`parity/run.sh`), with scenarios for replies,
-  instructions, tools, structured output, tool errors, permissions, hooks, limits, multi-turn, steering,
-  interrupts, compaction, programs and subagents.
-- Local sessions run `RemoteMCP` servers (official MCP Go SDK): direct, programmatic and both model access,
-  `auth_header_env_vars`, `disabled_tools`, timeouts, failure notices and recovery context, as in Python.
-- Local sessions run Mistral connectors (named and `all_connectors()`), with `request_sign_in` and
-  `list_unauthenticated_sources` answered through `OnSignIn`.
-- Local sessions serve `LocalSkillBundle` and `RegistrySkill` as sandbox files with the `skill` tool, and
-  `SandboxWorkspaceSkills`; `SkillProvisioningError` added. `AGENTS_SDK_STRICT_SOURCES` applies to local sessions.
-- `run_typescript` programs are replayable workflows, as in the Python harness: a call waiting for an approval, a
-  client tool or a hook pauses the program, which replays from the start with the recorded results once answered.
-  `Date`, `performance.now()`, `Math.random()`, `crypto.*` and `Promise.race/any` replay the same values;
-  `max_effects`, `max_operations`, the time budget (paused while waiting), `tools.self.sleep({seconds})` and
-  `step()` work as in Python, with the same `ToolError` codes and result text.
-- `agents.State`, `agents.SandboxPolicy`, `agents.StateMap`, `agents.SavedStateTooLargeError`,
-  `MaxSavedValueBytes` and `MaxSavedTotalBytes`, written byte for byte as Python's `model_dump_json`, with
-  Python's 64 KiB / 256 KiB limits.
-- `agents app-server` serves `app_server/subagents/list` and `app_server/catalog/list`, so `Session.Subagents` and
-  `ListSessions` work over the socket; it runs its own local runtime.
-- Experimental: `agents/experimental` adds `CustomSandbox` (a sandbox you implement), `ResolveFileSource` and
-  `SandboxExists`.
-- MistralSandbox claims sandboxes from Koyeb service pools when `AGENTS_SDK_MISTRAL_SANDBOX_POOL_SCOPE` is set
-  (`mistral.SyncServicePools` syncs them), records the Koyeb readiness, create, create-phase, exec, delete and
-  API-error metrics, and refuses a self-hosted sandbox gateway that does not resolve.
-
-- Worker: the listen mailbox workflow (`worker.BuildMailboxWorkflow`, `worker.MailboxWorkflowName`) and its
-  activities, with the inbound ledger rules of Python 1.2.1.
-- `agents serve` and the worker run the agent's inbound handlers on the channel events its Sessions receive
-  (`internal/channels/workerchannels`). Outbounds still receive no events, as in Python 1.2.1.
-- Worker: customer completion headers from Albe; with `AGENTS_SDK_USE_IDENTITY_HEADERS`, a Session's Mistral
-  completions go to the completion gateway as its caller, with the headers read before each call.
-- Worker: agent-runtime OpenTelemetry metrics (per run, turn, model attempt and Koyeb sandbox) when
-  `AGENTS_SDK_RUNTIME_METRICS_ENABLED` is set.
-- Worker: a managed sandbox's provisioning shows as a progress notice; a Blokhus sandbox is checkpointed when idle
-  and restored from its last checkpoint after a loss; sandbox access follows Python's.
-- Worker: the Session Workflow opens sealed start values first and refuses what it cannot run; sealed
-  continuation values over 64 KiB are stored zstd-compressed (`zstd:` + base64), interoperable with Python.
-- Worker: encrypted Sessions run. With `AGENTS_SDK_ENCRYPTION_KEY`, the worker seals what it sends to Temporal
-  (activities `<name>_sealed`, sealed failures, the `encrypted-partial` payload codec) and the content of every event
-  it publishes with the Session's key; a keyed worker refuses the plain activities.
-- Worker: `Options.SendsUserTrainingChoice` and `Options.ComplianceHeaders` complete a Session's completion identity,
-  including the root Session's own user band; model-attempt metrics carry the call's real provider and history mode.
-- Datalake telemetry: `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc` (the default) exports over OTLP gRPC, insecure
-  only for a loopback endpoint; an unknown protocol is refused.
-
-### Changed
-
-- The local runtime sends the model what the Python harness sends: its system prompt sections, keyed
-  instructions and context as `<Context>` blocks in the next user message, plain-string content, `metadata`,
-  `parallel_tool_calls`, `stream_options` and `prompt_cache_key`.
-- Events arrive in Python's order (user entry, `TurnStarted`, `SessionUpdated`, then each tool call opened with
-  its arguments delta and completed before its result); there is no `TurnUpdated`, and `on_event` also gets the
-  session events of the turn's span. Tool call ids in the history are the harness's own.
-- The history and events of a `run_typescript` program show the calls it made, not the `run_typescript` call;
-  the model reads the value `main()` returned. A call refused or skipped is recorded with its finished result.
-- `search_tool_functions` answers as the Python harness: BM25-ranked candidates with scores, a YAML front matter,
-  TypeScript declarations in details mode, `all_connector_capabilities`, the connector filter and guidance, and
-  jsonschema-style `InvalidToolCall` errors. A search is shown as an info notice ("Searched for relevant tools")
-  instead of tool call entries, and is not listed in `tool_calls`. All the calls of a reply are opened first, so the
-  model reads them as one assistant message.
-- `tools.agents.*` and `wait` match the Python harness: schemas (with key order), descriptions, search
-  declarations and scores, argument errors, and the spawn, fork, message, interrupt and list results.
-- `permission_mode="ask"` and permission policies no longer ask before `run_typescript` or
-  `search_tool_functions` themselves: only the calls a program makes are decided, as in Python.
-- An invalid structured output is reported at once, with its raw text, and is not retried. A completed turn
-  without an output type has its text (or `""`) as output, also when it stopped early.
-- Auto-compaction follows Python's trigger, summary request and rebuilt view, and adds a checkpoint entry; the
-  summary is no longer the turn's answer.
-- Subagents are reached as `tools.agents.*` inside `run_typescript`, with a direct `wait` tool; children can start
-  the tree's subagents, and a child's result reaches the parent in Python's words, as a context entry.
-- A local session posts `agents.session_started` to `/v1/datalake/events` when telemetry is on and a token is set,
-  as Python does.
-- MistralSandbox's deployment definition matches koyeb-sdk 1.7.0, and its settings are read from the same
-  variables as Python. Experimental BlokhusSandbox falls back to an empty sandbox on a refused checkpoint or a tag
-  without Docker, refuses failed volume mounts for good, and validates `checkpoint_tag` like Python.
-- The `agents init`/`info` and `LoadApp` tests run under `bazel test` with the hermetic Go SDK (tag
-  `requires-network`).
-- Removed the `github.com/dop251/goja_nodejs` dependency.
-- Renamed: the context helper `agents.WithSessionInputs(ctx, ...)` is now `agents.ContextWithSessionInputs`.
-- A remote start body sends `initial_command`, `app_context` and `session_inputs` as `null`, and
-  `initial_subscriptions` and `toolsets` as `[]`, as Python does.
-- Fix: `SessionAdditionalInstructionsMaxLength` is 8000, as in Python.
-- Fix: `ContentKey.Seal`/`Open` read and write the same sealed form as the Python SDK.
-- Fix: a worker Session's later Turns no longer publish the earlier Turns' events again.
-- A worker with `AGENTS_SDK_ENCRYPTION_KEY` refuses an agent that declares channels, as Python does.
-
-### Known gaps
-
-- Encrypted Sessions: sealed patches (`encrypted_patches`) and separate sealed session events are not sent; an
-  entry is published sealed when added and again when completed. On a shared worker, the caller is not checked
-  against the Workflows execution token (the Go worker has no execution-token client).
-- Messages to idle subagents support only the `none` wake mode (`hold_after_stop` and wake-idle are not ported).
-- Program error stacks are goja's, not V8's; the approvals of a parallel batch open one after another; a
-  program's state is not kept across a restore.
-- An invalid structured output's message is the JSON Schema validator's, not Pydantic's; a Go error's type name
-  is its Go type.
-- The Blokhus SDK is not published, so its wire format comes from the Python call sites only.
-
-## [1.2.1] - 2026-12-22
 
 ### Added
 
@@ -193,6 +87,54 @@ the same fake Mistral server and compares every request, event, record and error
   outbound routing (`internal/channels.OutboundSet`) and a webhook `net/http` handler for `agents serve`
   (`internal/channels.WebhookHandler`) with Slack's and GitHub's HMAC signature verification; the Python SDK ships
   no webhook endpoint and verifies no signature, which Mistral's Triggers does for it.
+- `Agent.StartSession` takes `agents.WithSessionInputs(...)` and `agents.WithSessionAgent(...)` (Python
+  `session_inputs=` and `agent=`), for local and deployed agents, with Python's checks and error messages;
+  `Hook.Depends` declares a hook's inputs. The worker and the app server pass session inputs and
+  `additional_instructions` through.
+- `parity/`: the differential suite against the Python oracle (`parity/run.sh`), with scenarios for replies,
+  instructions, tools, structured output, tool errors, permissions, hooks, limits, multi-turn, steering,
+  interrupts, compaction, programs and subagents.
+- Local sessions run `RemoteMCP` servers (official MCP Go SDK): direct, programmatic and both model access,
+  `auth_header_env_vars`, `disabled_tools`, timeouts, failure notices and recovery context, as in Python.
+- Local sessions run Mistral connectors (named and `all_connectors()`), with `request_sign_in` and
+  `list_unauthenticated_sources` answered through `OnSignIn`.
+- Local sessions serve `LocalSkillBundle` and `RegistrySkill` as sandbox files with the `skill` tool, and
+  `SandboxWorkspaceSkills`; `SkillProvisioningError` added. `AGENTS_SDK_STRICT_SOURCES` applies to local sessions.
+- `run_typescript` programs are replayable workflows, as in the Python harness: a call waiting for an approval, a
+  client tool or a hook pauses the program, which replays from the start with the recorded results once answered.
+  `Date`, `performance.now()`, `Math.random()`, `crypto.*` and `Promise.race/any` replay the same values;
+  `max_effects`, `max_operations`, the time budget (paused while waiting), `tools.self.sleep({seconds})` and
+  `step()` work as in Python, with the same `ToolError` codes and result text.
+- `agents.State`, `agents.SandboxPolicy`, `agents.StateMap`, `agents.SavedStateTooLargeError`,
+  `MaxSavedValueBytes` and `MaxSavedTotalBytes`, written byte for byte as Python's `model_dump_json`, with
+  Python's 64 KiB / 256 KiB limits.
+- `agents app-server` serves `app_server/subagents/list` and `app_server/catalog/list`, so `Session.Subagents` and
+  `ListSessions` work over the socket; it runs its own local runtime.
+- Experimental: `agents/experimental` adds `CustomSandbox` (a sandbox you implement), `ResolveFileSource` and
+  `SandboxExists`.
+- MistralSandbox claims sandboxes from Koyeb service pools when `AGENTS_SDK_MISTRAL_SANDBOX_POOL_SCOPE` is set
+  (`mistral.SyncServicePools` syncs them), records the Koyeb readiness, create, create-phase, exec, delete and
+  API-error metrics, and refuses a self-hosted sandbox gateway that does not resolve.
+
+- Worker: the listen mailbox workflow (`worker.BuildMailboxWorkflow`, `worker.MailboxWorkflowName`) and its
+  activities, with the inbound ledger rules of Python 1.2.1.
+- `agents serve` and the worker run the agent's inbound handlers on the channel events its Sessions receive
+  (`internal/channels/workerchannels`). Outbounds still receive no events, as in Python 1.2.1.
+- Worker: customer completion headers from Albe; with `AGENTS_SDK_USE_IDENTITY_HEADERS`, a Session's Mistral
+  completions go to the completion gateway as its caller, with the headers read before each call.
+- Worker: agent-runtime OpenTelemetry metrics (per run, turn, model attempt and Koyeb sandbox) when
+  `AGENTS_SDK_RUNTIME_METRICS_ENABLED` is set.
+- Worker: a managed sandbox's provisioning shows as a progress notice; a Blokhus sandbox is checkpointed when idle
+  and restored from its last checkpoint after a loss; sandbox access follows Python's.
+- Worker: the Session Workflow opens sealed start values first and refuses what it cannot run; sealed
+  continuation values over 64 KiB are stored zstd-compressed (`zstd:` + base64), interoperable with Python.
+- Worker: encrypted Sessions run. With `AGENTS_SDK_ENCRYPTION_KEY`, the worker seals what it sends to Temporal
+  (activities `<name>_sealed`, sealed failures, the `encrypted-partial` payload codec) and the content of every event
+  it publishes with the Session's key; a keyed worker refuses the plain activities.
+- Worker: `Options.SendsUserTrainingChoice` and `Options.ComplianceHeaders` complete a Session's completion identity,
+  including the root Session's own user band; model-attempt metrics carry the call's real provider and history mode.
+- Datalake telemetry: `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc` (the default) exports over OTLP gRPC, insecure
+  only for a loopback endpoint; an unknown protocol is refused.
 
 ### Changed
 
@@ -236,6 +178,44 @@ the same fake Mistral server and compares every request, event, record and error
   `tool.FileAnalysisClient` take a `tool.ClientOptions` (API key, server URL, HTTP client, attempts).
 - `LoadSession` carries a `Deprecated:` marker, as Python's `Agent.load_session` is deprecated for
   `LoadFrom(...).Session(id)`.
+- The local runtime sends the model what the Python harness sends: its system prompt sections, keyed
+  instructions and context as `<Context>` blocks in the next user message, plain-string content, `metadata`,
+  `parallel_tool_calls`, `stream_options` and `prompt_cache_key`.
+- Events arrive in Python's order (user entry, `TurnStarted`, `SessionUpdated`, then each tool call opened with
+  its arguments delta and completed before its result); there is no `TurnUpdated`, and `on_event` also gets the
+  session events of the turn's span. Tool call ids in the history are the harness's own.
+- The history and events of a `run_typescript` program show the calls it made, not the `run_typescript` call;
+  the model reads the value `main()` returned. A call refused or skipped is recorded with its finished result.
+- `search_tool_functions` answers as the Python harness: BM25-ranked candidates with scores, a YAML front matter,
+  TypeScript declarations in details mode, `all_connector_capabilities`, the connector filter and guidance, and
+  jsonschema-style `InvalidToolCall` errors. A search is shown as an info notice ("Searched for relevant tools")
+  instead of tool call entries, and is not listed in `tool_calls`. All the calls of a reply are opened first, so the
+  model reads them as one assistant message.
+- `tools.agents.*` and `wait` match the Python harness: schemas (with key order), descriptions, search
+  declarations and scores, argument errors, and the spawn, fork, message, interrupt and list results.
+- `permission_mode="ask"` and permission policies no longer ask before `run_typescript` or
+  `search_tool_functions` themselves: only the calls a program makes are decided, as in Python.
+- An invalid structured output is reported at once, with its raw text, and is not retried. A completed turn
+  without an output type has its text (or `""`) as output, also when it stopped early.
+- Auto-compaction follows Python's trigger, summary request and rebuilt view, and adds a checkpoint entry; the
+  summary is no longer the turn's answer.
+- Subagents are reached as `tools.agents.*` inside `run_typescript`, with a direct `wait` tool; children can start
+  the tree's subagents, and a child's result reaches the parent in Python's words, as a context entry.
+- A local session posts `agents.session_started` to `/v1/datalake/events` when telemetry is on and a token is set,
+  as Python does.
+- MistralSandbox's deployment definition matches koyeb-sdk 1.7.0, and its settings are read from the same
+  variables as Python. Experimental BlokhusSandbox falls back to an empty sandbox on a refused checkpoint or a tag
+  without Docker, refuses failed volume mounts for good, and validates `checkpoint_tag` like Python.
+- The `agents init`/`info` and `LoadApp` tests run under `bazel test` with the hermetic Go SDK (tag
+  `requires-network`).
+- Removed the `github.com/dop251/goja_nodejs` dependency.
+- Renamed: the context helper `agents.WithSessionInputs(ctx, ...)` is now `agents.ContextWithSessionInputs`.
+- A remote start body sends `initial_command`, `app_context` and `session_inputs` as `null`, and
+  `initial_subscriptions` and `toolsets` as `[]`, as Python does.
+- Fix: `SessionAdditionalInstructionsMaxLength` is 8000, as in Python.
+- Fix: `ContentKey.Seal`/`Open` read and write the same sealed form as the Python SDK.
+- Fix: a worker Session's later Turns no longer publish the earlier Turns' events again.
+- A worker with `AGENTS_SDK_ENCRYPTION_KEY` refuses an agent that declares channels, as Python does.
 
 ### Security
 
@@ -278,23 +258,13 @@ the Python package does not publish its own test suite.
 
 ### Known gaps
 
-- The agent loop is re-implemented from the Python SDK's call sites and documented behaviour: its source lives in
-  the closed `mistralai-vibe-harness` package. Loop ordering, parallel tool dispatch, the compaction trigger, the
-  subagent tool schemas and the structured-output retry are inferred.
-- MCP servers, connectors, skills and sign-ins from sources are declared but not run locally.
-- A `run_typescript` program runs once: the Go runtime does not replay a program around a pending tool call, so
-  `step()`, the durable `Date`/`Math.random` and the `max_effects`/`max_operations` budgets are not ported, and
-  `search_tool_functions` has no `all_connector_capabilities` mode.
-- Koyeb service pools (`koyeb_service_pools.py`) are not ported: the service pool API is not in the koyeb-sdk the
-  Python 1.2.1 ships against. The Koyeb readiness, create-phase, delete and API-error metrics are not emitted.
-- The worker does not run the mailbox workflow of a listened agent (`listen_mailbox`), nor the completion gateway
-  identity, the worker-owned sandbox lifecycle or the runtime metrics of the Python worker. Its channel seam
-  (`worker.InboundRouter`, `worker.OutboundSink`) has no adapter to `agents/experimental/channels` yet, so a
-  served agent receives no channel event. The OTLP gRPC exporters are not shipped: with
-  `DATALAKE_OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, datalake events stay log lines, as Python's do without their exporter.
-- Over the `agents app-server` socket, `Subagents` and `ListSessions` return `UnsupportedSessionProcedureError`:
-  the app server serves no such procedure.
+- Encrypted Sessions: sealed patches (`encrypted_patches`) and separate sealed session events are not sent; an
+  entry is published sealed when added and again when completed. On a shared worker, the caller is not checked
+  against the Workflows execution token (the Go worker has no execution-token client).
+- Messages to idle subagents support only the `none` wake mode (`hold_after_stop` and wake-idle are not ported).
+- Program error stacks are goja's, not V8's; the approvals of a parallel batch open one after another; a
+  program's state is not kept across a restore.
+- An invalid structured output's message is the JSON Schema validator's, not Pydantic's; a Go error's type name
+  is its Go type.
+- The Blokhus SDK is not published, so its wire format comes from the Python call sites only.
 - The webhook handler's signature verification is Go-only: the Python SDK verifies none.
-- The tests that build a Go project (`agents init`, `agents info`, the loader) need a `go` command and a module
-  cache: `bazel test` excludes them (`-test.skip` in their `BUILD.bazel`) and CI's Go job runs them with
-  `go test ./...`.
