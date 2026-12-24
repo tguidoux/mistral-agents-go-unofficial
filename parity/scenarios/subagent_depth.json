@@ -1,0 +1,109 @@
+[
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() { return await tools.agents.spawn({name: 'b', message: 'idle sibling', config_name: 'researcher'}); }"
+    }
+   }
+  ]
+ },
+ {
+  "match": "idle sibling",
+  "text": "b done",
+  "after": 2
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ],
+  "match": "{\"type\":\"success\"}"
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() { return await tools.agents.spawn({name: 'a', message: 'messenger', config_name: 'researcher'}); }"
+    }
+   }
+  ],
+  "match": "Agent result from /root/b"
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ],
+  "match": "{\"type\":\"success\"}",
+  "within": "Agent result from /root/b"
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "query": "agents message"
+    }
+   }
+  ],
+  "match": "messenger",
+  "after": 4
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "search_tool_functions",
+    "arguments": {
+     "functions": [
+      "agents.send_message",
+      "agents.spawn"
+     ]
+    }
+   }
+  ],
+  "match": "mode: best_match"
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "run_typescript",
+    "arguments": {
+     "code": "async function main() {\n  const out = [];\n  const t = async (label, f) => {\n    try { out.push([label, await f()]); }\n    catch (e) { out.push([label, {name: e.name, code: e.code ?? null, message: e.message}]); }\n  };\n  await t('parent', () => tools.agents.send_message({agent_path: '/root', message: 'hello parent'}));\n  await t('sibling', () => tools.agents.send_message({agent_path: '/root/b', message: 'hello sibling'}));\n  await t('self', () => tools.agents.send_message({agent_path: '/root/a', message: 'me'}));\n  await t('dotdot', () => tools.agents.send_message({agent_path: '..', message: 'x'}));\n  return out;\n}"
+    }
+   }
+  ],
+  "match": "mode: details",
+  "after": 4
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 10000
+    }
+   }
+  ],
+  "match": "hello parent"
+ },
+ {
+  "text": "a done",
+  "match": "\"dotdot\"",
+  "after": 8
+ },
+ {
+  "text": "Root done.",
+  "match": "Agent result from /root/a"
+ }
+]

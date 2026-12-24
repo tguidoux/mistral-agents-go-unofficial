@@ -748,6 +748,17 @@ func (l *loop) checkCall(tool *ToolSpec, name string, arguments json.RawMessage)
 			"in your tool list.", name))
 		return name, jsonOrString(arguments), &outcome
 	}
+	if tool.ID == subagentWaitID {
+		// The harness core checks its built-in wait itself.
+		schema, _ := parseJSONNode(tool.InputSchema)
+		if root, err := parseJSONNode(arguments); err == nil {
+			if issue, failed := checkArguments(schema, root); failed {
+				outcome := invalidBuiltinCall(issue.text)
+				return tool.ID, arguments, &outcome
+			}
+			return tool.ID, arguments, nil
+		}
+	}
 	var decoded map[string]json.RawMessage
 	if json.Unmarshal(arguments, &decoded) != nil {
 		outcome := ErrorOutcome(CodeInvalidToolCall, "tool arguments are not a valid JSON object")

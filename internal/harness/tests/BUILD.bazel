@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_test")
 mag_go_test(
     name = "go_default_test",
     srcs = [
+        "agents_parity_test.go",
         "loop_test.go",
         "program_parity_test.go",
         "program_test.go",

@@ -2821,5 +2821,80 @@
     "query": "schema case string"
    }
   ]
+ },
+ {
+  "name": "agents_functions",
+  "tools": [
+   {
+    "name": "lookup",
+    "group": "docs",
+    "description": "Look up a document by its title.",
+    "input": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "title"
+     ]
+    },
+    "output": {
+     "type": "string"
+    }
+   }
+  ],
+  "subagents": [
+   {
+    "name": "researcher",
+    "description": "Finds facts."
+   }
+  ],
+  "calls": [
+   {
+    "query": "agent"
+   },
+   {
+    "query": "spawn a child agent"
+   },
+   {
+    "query": "wait"
+   },
+   {
+    "query": "list configurations"
+   },
+   {
+    "query": "send a message to an agent"
+   },
+   {
+    "query": "interrupt the child turn"
+   },
+   {
+    "query": "agents"
+   },
+   {
+    "mode": "all_connector_capabilities",
+    "connectors": [
+     "agents"
+    ]
+   },
+   {
+    "functions": [
+     "agents.spawn",
+     "agents.send_message",
+     "agents.interrupt",
+     "agents.list",
+     "agents.list_configs"
+    ]
+   },
+   {
+    "functions": [
+     "spawn",
+     "list_configs",
+     "tools.agents.list"
+    ]
+   }
+  ]
  }
 ]

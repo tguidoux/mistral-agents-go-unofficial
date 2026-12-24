@@ -37,10 +37,30 @@ const (
 		"final result goes back to your parent automatically, and only your own children's final results come to " +
 		"you automatically. If you need anything else from another agent, send it a message; if you cannot, say so " +
 		"in your answer. Your current task from the agent at {sender_agent_path} is:\n"
-	subagentSpawnDescription = "Create an independent child with fresh conversation and send its first message. " +
-		"This does not block or wait for the agent to complete its task. name is a single path segment unique for " +
-		"the lifetime of this Session. A child without config_name does not get your instructions: give it " +
-		"instructions written for its task."
+	// subagentInheritedTask replaces subagentCurrentTask in a forked child's first message
+	// (agent_messages.inherited_task).
+	subagentInheritedTask = "The inherited conversation above was copied from the agent at {source_agent_path}. " +
+		"You are the agent at {recipient_agent_path}. This 'agent path' is an id, it is not related to files or " +
+		"folders. Your final result goes back to your parent automatically, and only your own children's final " +
+		"results come to you automatically. If you need anything else from another agent, send it a message; if " +
+		"you cannot, say so in your answer. Your current task from the agent at {sender_agent_path} is:\n"
+	// subagentInheritedPendingCall is the result a forked child reads for the call that was still running when it
+	// was copied (agent_messages.inherited_pending_call).
+	subagentInheritedPendingCall = "<system>This call was still running when you were created from this " +
+		"conversation. The assistant messages above were written by the agent that made this call, before you " +
+		"existed. That agent continues its own work, including the rest of the request above. Your own task " +
+		"follows.</system>"
+	// subagentSpawnDescription is agent_tools.spawn_with_conversation: the harness forks conversations.
+	subagentSpawnDescription = "Create an independent child and send its first message. This does not block or " +
+		"wait for the agent to complete its task. name is a single path segment unique for the lifetime of this " +
+		"Session. A fresh child without config_name does not get your instructions: give it instructions written " +
+		"for its task. A forked child without config_name keeps your instructions; instructions you give it follow " +
+		"the copied conversation, with message. context sets what the child starts from: \"fresh\" (default), a " +
+		"new conversation with only message; or {\"mode\": \"forked\", \"turns\": \"all\"}, a copy of this " +
+		"conversation followed by message. turns is \"all\" (default) or a positive integer N to copy only the " +
+		"latest N whole Turns, the current one included. When forking, prefer \"all\": a child with this agent's " +
+		"configuration then reuses this conversation's cached prompt prefix, so it starts faster and costs fewer " +
+		"input tokens."
 	subagentSendDescription = "Send a message to another agent by agent_path: absolute, such as /root/researcher, " +
 		"or relative to you, such as researcher for a direct child. A message to an agent whose Turn has ended " +
 		"starts a new Turn only when you may wake it: by default, only when you are its parent. Otherwise the " +
@@ -50,13 +70,6 @@ const (
 	subagentListDescription        = "List your direct children in creation order."
 	subagentListConfigsDescription = "List available named agent configurations, sorted by name. Omit config_name " +
 		"to spawn a generic child: it has your configuration but not your instructions, so give it instructions."
-	subagentWaitDescription = "Wait for the results of your children: agent_paths names them, or all running " +
-		"children when omitted. timeout_seconds bounds the wait."
-	subagentGuidance = "## Agents\n\nEach agent is identified by a path: '/root' is the first ('main') agent, and " +
-		"'/root/researcher' is its child named researcher. These are not files or folders. At spawn, the child " +
-		"immediately receives your `message` as its first message. Spawn does not wait for the answer: use wait " +
-		"for that. If you need the answer of a child to perform your task, you must call 'wait' before your final " +
-		"answer."
 )
 
 // directToolsNote names the tools that are not available in run_typescript (prompts programs.direct_tools).

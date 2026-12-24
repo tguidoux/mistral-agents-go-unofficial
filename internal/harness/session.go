@@ -57,6 +57,11 @@ type session struct {
 
 	// notifications are results of children that the model reads at its next call.
 	notifications []notification
+	// openEntries holds the IDs of the entries opened and not complete yet, such as a running call's result.
+	openEntries map[string]bool
+	// pendingMessages are agent messages that could not start the idle session's turn: its next turn reads them
+	// first.
+	pendingMessages []Content
 	// started and failed by turns of children, for wait.
 	childResults map[string]string
 	// configName is the subagent configuration a child runs, "" for a generic child.
@@ -105,8 +110,10 @@ type turn struct {
 	steered int
 	ending  bool
 	queued  []Content
-	cancel  context.CancelCauseFunc
-	done    chan struct{}
+	// interruptReason is the reason a parent gave when it interrupted the turn.
+	interruptReason string
+	cancel          context.CancelCauseFunc
+	done            chan struct{}
 }
 
 // callback is an open callback and where its answer goes.
@@ -145,12 +152,24 @@ func (s *session) turnByID(id string) *turn {
 	return nil
 }
 
+// lastTurn is the session's latest turn, or nil.
+func (s *session) lastTurn() *turn {
+	if len(s.turns) == 0 {
+		return nil
+	}
+	return s.turns[len(s.turns)-1]
+}
+
 func (t *turn) idPtr() *string { id := t.id; return &id }
 
 // openEntry adds an entry that is not complete yet, with its EntryAdded event; hidden entries emit nothing. It
 // returns the entry's index.
 func (s *session) openEntry(entry Entry, hidden bool) int {
 	s.entries = append(s.entries, entry)
+	if s.openEntries == nil {
+		s.openEntries = map[string]bool{}
+	}
+	s.openEntries[entry.ID] = true
 	if !hidden {
 		s.emit(entry.TurnID, EventEntryAdded, map[string]any{"entry": entry})
 	}
@@ -160,6 +179,7 @@ func (s *session) openEntry(entry Entry, hidden bool) int {
 // completeEntry replaces the entry of index i with entry and emits its EntryCompleted event; hidden entries emit
 // nothing.
 func (s *session) completeEntry(i int, entry Entry, hidden bool) {
+	delete(s.openEntries, s.entries[i].ID)
 	s.entries[i] = entry
 	if entry.Type == EntryToolCall {
 		s.dropArgumentDeltas(entry)

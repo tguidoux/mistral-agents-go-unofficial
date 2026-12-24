@@ -919,7 +919,8 @@ func TestACorruptJournalIsAnAgentsError(t *testing.T) {
 }
 
 // The agents.* functions answer as Python's do: spawn, send_message and interrupt {"type":"success"}, list each
-// child's name, config, status and pending turn; a child stopped at its iteration limit reports it.
+// child's name, config, status and pending turn, and list_configs each name and description, in Python's key
+// order (the program's result is the JSON of those objects); a child stopped at its iteration limit reports it.
 func TestSubagentFunctionResults(t *testing.T) {
 	researcher, err := agents.NewSubagent("researcher", "Finds facts.", "Research the question.",
 		agents.SubagentOptions{MaxIterations: agents.Int(1)})
@@ -946,7 +947,7 @@ func TestSubagentFunctionResults(t *testing.T) {
 		}
 	}
 	assert.Contains(t, program, `"a":{"type":"success"}`)
-	assert.Contains(t, program, `"c":{"configs":[{"description":"Finds facts.","name":"researcher"}]}`)
+	assert.Contains(t, program, `"c":{"configs":[{"name":"researcher","description":"Finds facts."}]}`)
 	assert.Equal(t, "user: Agent result from /root/r1:\n\nStatus: stopped, iteration limit reached before the agent "+
 		"finished\nTo let it continue with its history, send a message to /root/r1.", result)
 }

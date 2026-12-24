@@ -28,6 +28,11 @@ type searchCase struct {
 		Output      json.RawMessage `json:"output"`
 	} `json:"tools"`
 	Calls []json.RawMessage `json:"calls"`
+	// Subagents are the named configurations the agent may start children from: they offer the agents connector.
+	Subagents []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	} `json:"subagents"`
 }
 
 type searchExpectation struct {
@@ -95,6 +100,11 @@ func runSearchCase(t *testing.T, c searchCase) ([]string, []map[string]any, harn
 		cfg.Tools = append(cfg.Tools, &harness.ToolSpec{ID: tool.Group + "." + tool.Name, ModelName: tool.Name,
 			Kind: "client", ProgrammaticOnly: true, Description: tool.Description, InputSchema: tool.Input,
 			OutputSchema: output})
+	}
+	for _, sub := range c.Subagents {
+		cfg.SubagentsEnabled, cfg.GenericSubagents = true, true
+		cfg.Subagents = append(cfg.Subagents, &harness.SubagentSpec{Name: sub.Name, Description: sub.Description,
+			Config: config(provider)})
 	}
 	rt := harness.NewRuntime(harness.RuntimeOptions{})
 	defer rt.Close()

@@ -194,7 +194,7 @@ func (a *Agent) assembleConfig(provider harness.CompletionProvider, parent *harn
 		policy = *a.subagentPolicy
 	}
 	cfg.SubagentPolicy = harness.SubagentPolicy{ConcurrentChildTurnLimit: policy.ConcurrentChildTurnLimit,
-		MaxDepth: policy.MaxDepth}
+		MaxDepth: policy.MaxDepth, IdleMessageStarts: string(policy.IdleMessageStarts)}
 	resolved := a.builtins.resolve()
 	cfg.SubagentsEnabled = resolved.subagents && len(a.subagents) > 0
 	cfg.GenericSubagents = cfg.SubagentsEnabled

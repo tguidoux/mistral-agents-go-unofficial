@@ -217,7 +217,13 @@ type SubagentSpec struct {
 type SubagentPolicy struct {
 	ConcurrentChildTurnLimit int
 	MaxDepth                 int
+	// IdleMessageStarts is "direct_children" (a parent's message starts an idle child's turn; the default) or
+	// "none" (the message waits for the child's next turn).
+	IdleMessageStarts string
 }
+
+// idleStartsNone is the IdleMessageStarts under which a parent's message does not start an idle child's turn.
+const idleStartsNone = "none"
 
 // The permission decisions.
 const (

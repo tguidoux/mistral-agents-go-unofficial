@@ -1,0 +1,2655 @@
+[
+ {
+  "name": "c1",
+  "calls": [
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, message.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /agent_path: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/agent_path",
+       "schemaPath": "#/properties/agent_path/minLength",
+       "keyword": "minLength",
+       "params": {
+        "limit": 1
+       },
+       "message": "must NOT have fewer than 1 characters"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: \"agent_path\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/required",
+       "keyword": "required",
+       "params": {
+        "missingProperty": "agent_path"
+       },
+       "message": "must have required property 'agent_path'"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /agent_path: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/agent_path",
+       "schemaPath": "#/properties/agent_path/type",
+       "keyword": "type",
+       "params": {
+        "type": "string"
+       },
+       "message": "must be string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /message: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/message",
+       "schemaPath": "#/properties/message/minLength",
+       "keyword": "minLength",
+       "params": {
+        "limit": 1
+       },
+       "message": "must NOT have fewer than 1 characters"
+      }
+     ]
+    }
+   },
+   {
+    "code": "policy_rejected",
+    "message": "Messages must target another agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "policy_rejected",
+    "message": "Messages must target another agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "policy_rejected",
+    "message": "Messages must target another agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: at /reason: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/reason",
+       "schemaPath": "#/properties/reason/minLength",
+       "keyword": "minLength",
+       "params": {
+        "limit": 1
+       },
+       "message": "must NOT have fewer than 1 characters"
+      }
+     ]
+    }
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path 'ghost'; interrupt reaches direct children only",
+    "details": null
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('name' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "name"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path '/root/a/b'; interrupt reaches direct children only",
+    "details": null
+   },
+   {
+    "agents": []
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.list_configs: Additional properties are not allowed ('x' was unexpected)",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_list_configs",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"name\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"name\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"message\":\"x\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('bogus' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"instructions\":\"i\",\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('bogus' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"context\":{\"mode\":\"forked\"},\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('bogus' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"a/b\",\"message\":\"\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /message: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"message\":\"\",\"name\":\"a/b\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"config_name\":\"\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('config_name' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"config_name\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"instructions\":\"\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: null is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"instructions\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child without `config_name` needs `instructions` unless it is forked: it does not get yours. Write instructions for the child's task",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"context\":\"fresh\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"context\":{\"mode\":\"forked\"},\"instructions\":\"\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "type": "success"
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":\"3\"} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"context\":{\"mode\":\"forked\",\"turns\":\"3\"},\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"x\":1} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"context\":{\"mode\":\"forked\",\"x\":1},\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: 5 is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"context\":5,\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /message: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":5,\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"config_name\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"r\",\"message\":\"x\",\"instructions\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \".\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\".\",\"message\":\"x\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"researcher\" names an agent configuration, but without `config_name` the child is generic, with none of its instructions or tools. Pass that name as `config_name` and omit `instructions`, or choose another name for a generic child",
+    "details": null
+   },
+   {
+    "code": "subagent_name_conflict",
+    "message": "Agent name 'r' is already reserved",
+    "details": null
+   }
+  ],
+  "wait": [
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('x' was unexpected). Allowed fields: timeout_ms.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: \\\"5\\\" is not of type \\\"integer\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: 0 is less than the minimum of 1\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: null is not of type \\\"integer\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: -5 is less than the minimum of 1\"}}}"
+  ]
+ },
+ {
+  "name": "c2",
+  "calls": [
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"a/b\",\"message\":\"x\",\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"bogus\":1,\"name\":\"a/b\",\"message\":\"x\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"name\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"a/b\",\"message\":\"x\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"message\":\"x\",\"name\":\"a/b\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"a/b\",\"message\":\"x\",\"config_name\":\"researcher\",\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"instructions\":\"y\",\"name\":\"a/b\",\"message\":\"x\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"a/b\",\"message\":\"x\",\"context\":\"stale\",\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: \"stale\" is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"context\":\"stale\",\"name\":\"a/b\",\"message\":\"x\",\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"config_name\":\"researcher\",\"instructions\":\"y\",\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"instructions\":\"y\",\"context\":{\"mode\":\"forked\"},\"config_name\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('bogus' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":{\"mode\":\"forked\"},\"instructions\":null,\"bogus\":2} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":{\"mode\":\"forked\",\"turns\":\"all\"},\"config_name\":\"researcher\",\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":0} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":{\"mode\":\"forked\",\"turns\":0}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":1.5} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":{\"mode\":\"forked\",\"turns\":1.5}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"other\"} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":{\"mode\":\"other\"}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":{}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: null is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"context\":null,\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /message: null is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":null,\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child without `config_name` needs `instructions` unless it is forked: it does not get yours. Write instructions for the child's task",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"researcher\",\"message\":\"x\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"researcher\" names an agent configuration, but without `config_name` the child is generic, with none of its instructions or tools. Pass that name as `config_name` and omit `instructions`, or choose another name for a generic child",
+    "details": null
+   },
+   {
+    "code": "subagent_type_not_found",
+    "message": "No agent configuration named 'nope'; use tools.agents.list_configs() to discover available configurations",
+    "details": null
+   },
+   {
+    "code": "subagent_type_not_found",
+    "message": "No agent configuration named 'nope'; use tools.agents.list_configs() to discover available configurations",
+    "details": null
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, config_name, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"x\",\"config_name\":\"researcher\",\"context\":\"fresh\",\"x\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "type": "success"
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: [1] is not of type \"object\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/type",
+       "keyword": "type",
+       "params": {
+        "type": "object"
+       },
+       "message": "must be object"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"str\" is not of type \"object\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/type",
+       "keyword": "type",
+       "params": {
+        "type": "object"
+       },
+       "message": "must be object"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: [1] is not of type \"object\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/type",
+       "keyword": "type",
+       "params": {
+        "type": "object"
+       },
+       "message": "must be object"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.list: [] is not of type \"object\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_list",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/type",
+       "keyword": "type",
+       "params": {
+        "type": "object"
+       },
+       "message": "must be object"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.list: Additional properties are not allowed ('x' was unexpected)",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_list",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('name' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "name"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('name' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "name"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('name' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "name"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('name' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "name"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: \"message\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/required",
+       "keyword": "required",
+       "params": {
+        "missingProperty": "message"
+       },
+       "message": "must have required property 'message'"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /message: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/message",
+       "schemaPath": "#/properties/message/minLength",
+       "keyword": "minLength",
+       "params": {
+        "limit": 1
+       },
+       "message": "must NOT have fewer than 1 characters"
+      }
+     ]
+    }
+   },
+   {
+    "code": "policy_rejected",
+    "message": "Messages must target another agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "The target is not another accessible agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "policy_rejected",
+    "message": "Messages must target another agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "policy_rejected",
+    "message": "Messages must target another agent in this Session Tree",
+    "details": null
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path '/root/'; interrupt reaches direct children only",
+    "details": null
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path './x'; interrupt reaches direct children only",
+    "details": null
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path 'x/'; interrupt reaches direct children only",
+    "details": null
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path '..'; interrupt reaches direct children only",
+    "details": null
+   }
+  ],
+  "wait": []
+ },
+ {
+  "name": "c4",
+  "calls": [
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: at /reason: 5 is not of types \"null\", \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/reason",
+       "schemaPath": "#/properties/reason/type",
+       "keyword": "type",
+       "params": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "message": "must be null,string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: at /agent_path: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/agent_path",
+       "schemaPath": "#/properties/agent_path/type",
+       "keyword": "type",
+       "params": {
+        "type": "string"
+       },
+       "message": "must be string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: \"agent_path\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/required",
+       "keyword": "required",
+       "params": {
+        "missingProperty": "agent_path"
+       },
+       "message": "must have required property 'agent_path'"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: \"message\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/required",
+       "keyword": "required",
+       "params": {
+        "missingProperty": "message"
+       },
+       "message": "must have required property 'message'"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: \"message\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/required",
+       "keyword": "required",
+       "params": {
+        "missingProperty": "message"
+       },
+       "message": "must have required property 'message'"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, message.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /agent_path: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/agent_path",
+       "schemaPath": "#/properties/agent_path/type",
+       "keyword": "type",
+       "params": {
+        "type": "string"
+       },
+       "message": "must be string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /message: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/message",
+       "schemaPath": "#/properties/message/type",
+       "keyword": "type",
+       "params": {
+        "type": "string"
+       },
+       "message": "must be string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /agent_path: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/agent_path",
+       "schemaPath": "#/properties/agent_path/type",
+       "keyword": "type",
+       "params": {
+        "type": "string"
+       },
+       "message": "must be string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: \"message\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/required",
+       "keyword": "required",
+       "params": {
+        "missingProperty": "message"
+       },
+       "message": "must have required property 'message'"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.list: Additional properties are not allowed ('x' was unexpected)",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_list",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "configs": [
+     {
+      "name": "researcher",
+      "description": "Finds facts."
+     }
+    ]
+   },
+   {
+    "configs": [
+     {
+      "name": "researcher",
+      "description": "Finds facts."
+     }
+    ]
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"message\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"x\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"x\":1,\"name\":\"q\",\"message\":\"m\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"message\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"name\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"message\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /message: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"message\":\"\",\"name\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: \"x\" is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":\"x\",\"config_name\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":5,\"context\":\"x\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":5,\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"instructions\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"\",\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"x\":1,\"instructions\":\"y\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"context\":{\"mode\":\"forked\"},\"x\":1,\"name\":\"q\",\"message\":\"m\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"context\":\"fresh\",\"x\":1,\"name\":\"q\",\"message\":\"m\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"x\":1,\"name\":\"q\",\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"context\":\"fresh\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('config_name' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":null,\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: null is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"context\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"a/b\" is not a valid name: use one path segment, without `/`, other than `.` or `..`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"a/b\",\"message\":\"m\",\"config_name\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"config_name\":5,\"name\":\"a/b\",\"message\":\"m\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"\",\"message\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "type": "success"
+   },
+   {
+    "type": "success"
+   },
+   {
+    "type": "success"
+   }
+  ],
+  "wait": []
+ },
+ {
+  "name": "c5",
+  "calls": [
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of types \"null\", \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\"},\"instructions\":5} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "type": "success"
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":-1} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":-1}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":null} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":null}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"turns\":\"all\",\"mode\":\"forked\",\"x\":1} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"turns\":\"all\",\"mode\":\"forked\",\"x\":1}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: \"name\" is a required property",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('config_name' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":\"i\",\"config_name\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"instructions\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"context\":{\"mode\":\"forked\"},\"instructions\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: null is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":\"fresh\",\"instructions\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('config_name', 'z' were unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":\"i\",\"context\":\"fresh\",\"config_name\":null,\"z\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of types \"null\", \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":5,\"context\":{\"mode\":\"forked\"},\"config_name\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":4294967296.0} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":4294967296.0}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "subagent_name_conflict",
+    "message": "Agent name 'q' is already reserved",
+    "details": null
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"message\":\"m\",\"name\":\"q\",\"x\":1,\"instructions\":\"i\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"researcher\",\"message\":\"m\",\"x\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('x' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"researcher\",\"message\":\"m\",\"instructions\":\"i\",\"x\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":\"\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":\"\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   }
+  ],
+  "wait": []
+ },
+ {
+  "name": "c6",
+  "calls": [
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, message.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: Additional properties are not allowed ('x' was unexpected). Allowed fields: agent_path, reason.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/additionalProperties",
+       "keyword": "additionalProperties",
+       "params": {
+        "additionalProperty": "x"
+       },
+       "message": "must NOT have additional properties"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of types \"null\", \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":5,\"context\":{\"mode\":\"other\"}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":5,\"context\":\"forked\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":5,\"context\":null} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: 5 is not of types \"null\", \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"instructions\":5,\"context\":{}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('y', 'x' were unexpected). Allowed fields: name, message, config_name, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\",\"y\":1,\"x\":2} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: null is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":null,\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "type": "success"
+   },
+   {
+    "type": "success"
+   }
+  ],
+  "wait": []
+ },
+ {
+  "name": "c7",
+  "calls": [
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: 2147483647 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":2147483647,\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: 2147483648 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":2147483648,\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: 4294967295 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":4294967295,\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: -2147483649.0 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":-2147483649.0,\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: 1.5 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":1.5,\"message\":\"m\",\"instructions\":\"i\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.send_message: at /agent_path: 3000000000 is not of type \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_send_message",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/agent_path",
+       "schemaPath": "#/properties/agent_path/type",
+       "keyword": "type",
+       "params": {
+        "type": "string"
+       },
+       "message": "must be string"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":4294967295,\"x\":1} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":4294967295,\"x\":1}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":0,\"x\":1} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":0,\"x\":1}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: {\"mode\":\"forked\",\"turns\":1e+21} is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":1e+21}} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: Additional properties are not allowed ('bogus' was unexpected). Allowed fields: name, message, instructions, context.",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":{\"mode\":\"forked\",\"turns\":4294967295},\"bogus\":1} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":\"fresh\",\"instructions\":\"i\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.interrupt: at /reason: 3000000000 is not of types \"null\", \"string\"",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_interrupt",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "/reason",
+       "schemaPath": "#/properties/reason/type",
+       "keyword": "type",
+       "params": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "message": "must be null,string"
+      }
+     ]
+    }
+   }
+  ],
+  "wait": []
+ },
+ {
+  "name": "c9",
+  "calls": [
+   {
+    "type": "success"
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /name: \"researcher\" names an agent configuration, but without `config_name` the child is generic, with none of its instructions or tools. Pass that name as `config_name` and omit `instructions`, or choose another name for a generic child",
+    "details": null
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: \"stale\" is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"name\":\"q\",\"message\":\"m\",\"context\":\"stale\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /context: \"stale\" is not a valid context: use \"fresh\" or {\"mode\": \"forked\", \"turns\": <positive integer> or \"all\"}",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"x\":1,\"name\":\"q\",\"message\":\"m\",\"context\":\"stale\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /instructions: a child from `config_name` has that configuration's instructions: omit `instructions`",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"x\":1,\"instructions\":\"i\",\"name\":\"q\",\"message\":\"m\",\"config_name\":\"researcher\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "code": "invalid_arguments",
+    "message": "Invalid arguments for tools.agents.spawn: at /config_name: \"\" is shorter than 1 character",
+    "details": {
+     "type": "jsonSchemaArgumentValidationError",
+     "functionName": "agents_spawn",
+     "argumentsValidationErrors": [
+      {
+       "instancePath": "",
+       "schemaPath": "#/oneOf",
+       "keyword": "oneOf",
+       "params": {},
+       "message": "{\"instructions\":\"y\",\"name\":\"q\",\"message\":\"m\",\"config_name\":\"\"} is not valid under any of the schemas listed in the 'oneOf' keyword"
+      }
+     ]
+    }
+   },
+   {
+    "type": "success"
+   },
+   {
+    "code": "subagent_name_conflict",
+    "message": "Agent name \"it's\" is already reserved",
+    "details": null
+   },
+   {
+    "code": "subagent_not_found",
+    "message": "No direct child at agent_path 'it\"s\\'x'; interrupt reaches direct children only",
+    "details": null
+   },
+   {
+    "agents": [
+     {
+      "name": "researcher",
+      "config_name": "researcher",
+      "status": "idle",
+      "pending_turn": false
+     },
+     {
+      "name": "it's",
+      "config_name": null,
+      "status": "idle",
+      "pending_turn": false
+     }
+    ]
+   }
+  ],
+  "wait": []
+ },
+ {
+  "name": "c3",
+  "calls": [],
+  "wait": [
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('x' was unexpected). Allowed fields: timeout_ms.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: Additional properties are not allowed ('x' was unexpected). Allowed fields: timeout_ms.\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: \\\"5\\\" is not of type \\\"integer\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: 0 is less than the minimum of 1\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: null is not of type \\\"integer\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: -5 is less than the minimum of 1\"}}}",
+   "{\"reason\":\"timeout\"}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: [1] is not of type \\\"object\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: true is not of type \\\"integer\\\"\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: 12345678901234567890 is greater than the maximum of 3600000\"}}}",
+   "{\"result\":{\"type\":\"error\",\"error\":{\"name\":\"InvalidToolCall\",\"message\":\"tool arguments do not satisfy the declared input schema: at /timeout_ms: 3600000.5 is not of type \\\"integer\\\"\"}}}"
+  ]
+ }
+]

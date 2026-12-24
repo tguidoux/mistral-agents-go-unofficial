@@ -4,7 +4,8 @@ Runs each case of cases.json with mistralai-agents 1.2.1 and mistralai-vibe-harn
 
     python oracle.py cases.json expected.json
 
-A case is {"name", "tools", "calls"}. Each tool is {"name", "group", "description", "input", "output"}: the
+A case is {"name", "tools", "calls"} and, for the agents connector, "subagents": the named configurations
+({"name", "description"}) the agent may start children from. Each tool is {"name", "group", "description", "input", "output"}: the
 tool's input and output JSON schemas replace the ones its signature gives (an output of null means none). The
 agent's model is a ScriptedModel that calls search_tool_functions with each of calls in turn, then replies "done".
 The script records, in order, each search message the model read and the details of each "Searched for relevant
@@ -51,7 +52,10 @@ def make_tool(spec):
 async def run_case(case):
     steps = [ToolCallStep(name="search_tool_functions", arguments=arguments) for arguments in case["calls"]]
     model = RecordingModel(steps + [testing.reply("done")])
-    agent = agents.Agent(model="mistral-large-latest", tools=[make_tool(t) for t in case["tools"]]).override(model=model)
+    subagents = [agents.Subagent(name=s["name"], description=s["description"], instructions="Work.")
+                 for s in case.get("subagents", [])]
+    agent = agents.Agent(model="mistral-large-latest", tools=[make_tool(t) for t in case["tools"]],
+                         subagents=subagents).override(model=model)
     notices = []
 
     def on_event(event):

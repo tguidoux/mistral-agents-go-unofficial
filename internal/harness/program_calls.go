@@ -33,8 +33,11 @@ func (s *programScheduler) execute(callCtx, turnCtx context.Context, op programO
 		return ErrorOutcome(CodeInvalidToolCall, fmt.Sprintf("Unknown tool %q", op.Function.Name))
 	}
 	display := programDisplayName(tool.ID)
-	if refused := invalidProgramArguments(tool.InputSchema, arguments, display,
-		"provided_tool::"+toolGroup(tool.ID)+"::"+toolFunction(tool.ID)); refused != nil {
+	if refused := s.loop.invalidToolArguments(tool, arguments, display); refused != nil {
+		if toolGroup(tool.ID) == "agents" {
+			// The history shows a refused agents.* call with its result (Python).
+			return s.recordRefused(op.ID, tool.ID, arguments, *refused)
+		}
 		return *refused
 	}
 	// The approval names the function as the program calls it.
@@ -263,6 +266,41 @@ type argumentIssue struct {
 	text string
 }
 
+// invalidToolArguments refuses a program's call whose arguments do not match the tool's input schema. The
+// harness core checks its built-in agents.* functions itself, in the order the arguments were written, and names
+// them agents_<function>; spawn explains the variant of its schema the call meant.
+func (l *loop) invalidToolArguments(tool *ToolSpec, arguments json.RawMessage, display string) *ToolOutcome {
+	if toolGroup(tool.ID) != "agents" {
+		return invalidProgramArguments(tool.InputSchema, arguments, display,
+			"provided_tool::"+toolGroup(tool.ID)+"::"+toolFunction(tool.ID))
+	}
+	if tool.ID == subagentSpawnID {
+		_, invalid := l.parseSpawnArguments(arguments)
+		return invalid
+	}
+	schema, _ := parseJSONNode(tool.InputSchema)
+	root, err := parseJSONNode(arguments)
+	if err != nil {
+		outcome := ErrorOutcome("invalid_arguments", "Invalid arguments for "+display+": "+err.Error())
+		return &outcome
+	}
+	issue, failed := checkArguments(schema, fromProgram(root))
+	if !failed {
+		return nil
+	}
+	outcome := invalidArgumentsOutcome("Invalid arguments for "+display+": "+issue.text,
+		"agents_"+toolFunction(tool.ID), issue)
+	return &outcome
+}
+
+// invalidArgumentsOutcome is the invalid_arguments ToolError of one issue.
+func invalidArgumentsOutcome(message, function string, issue argumentIssue) ToolOutcome {
+	details := json.RawMessage(mustJSON(argumentValidationError{Type: "jsonSchemaArgumentValidationError",
+		FunctionName: function, Issues: []argumentIssue{issue}}))
+	return ToolOutcome{Content: TextContent(message), IsError: true,
+		Error: &ProtocolError{Code: "invalid_arguments", Message: message, Details: details}}
+}
+
 // invalidProgramArguments refuses arguments that do not match schema with the harness's invalid_arguments
 // ToolError: the call never runs.
 func invalidProgramArguments(schema, arguments json.RawMessage, display, function string) *ToolOutcome {
@@ -279,11 +317,7 @@ func invalidProgramArguments(schema, arguments json.RawMessage, display, functio
 		outcome := ErrorOutcome("invalid_arguments", message)
 		return &outcome
 	}
-	message := "Invalid arguments for " + display + ": " + issue.text
-	details := json.RawMessage(mustJSON(argumentValidationError{Type: "jsonSchemaArgumentValidationError",
-		FunctionName: function, Issues: []argumentIssue{issue}}))
-	outcome := ToolOutcome{Content: TextContent(message), IsError: true,
-		Error: &ProtocolError{Code: "invalid_arguments", Message: message, Details: details}}
+	outcome := invalidArgumentsOutcome("Invalid arguments for "+display+": "+issue.text, function, issue)
 	return &outcome
 }
 
@@ -375,7 +409,7 @@ func decodeNumbers(data json.RawMessage, into any) error {
 // neverStartedCodes are the codes of calls refused before they ran: the program summary says "never started".
 var neverStartedCodes = map[string]bool{"permission_denied": true, "tool_denied": true, "policy_rejected": true,
 	"invalid_arguments": true, "tool_skipped": true, "approval_failed": true, programBudgetCode: true,
-	CodeInvalidToolCall: true, CodeSubagentNotFound: true}
+	CodeInvalidToolCall: true}
 
 // callStatus is how the summary of a failed program reports a call of its tool_state.
 func callStatus(op programOperation) string {
@@ -389,6 +423,14 @@ func callStatus(op programOperation) string {
 		Name string `json:"name"`
 	}
 	_ = json.Unmarshal(op.Error, &rejection)
+	if toolGroup(op.Function.Name) == "agents" {
+		// The agents.* functions refuse in the runtime, once the call started; only invalid arguments refuse
+		// before.
+		if rejection.Name == "invalid_arguments" {
+			return "never started"
+		}
+		return "failed, check effects"
+	}
 	if neverStartedCodes[rejection.Name] {
 		return "never started"
 	}

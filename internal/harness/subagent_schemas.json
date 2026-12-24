@@ -1,0 +1,394 @@
+{
+ "spawn": {
+  "input": {
+   "type": "object",
+   "description": "A fresh generic child, which needs `instructions`; a forked generic child, which keeps yours; or a child from `config_name`, which has its own.",
+   "oneOf": [
+    {
+     "type": "object",
+     "description": "A generic child with a fresh conversation: it has your configuration but not your instructions.",
+     "properties": {
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "pattern": "^(?!\\.{1,2}$)[^/]+$",
+       "description": "The child's name: one path segment, without `/`, other than `.` or `..`. The child's agent path is your path followed by `/name`."
+      },
+      "message": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The child's task, sent as its first message. Every child needs one."
+      },
+      "instructions": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The child's instructions, written for its task: it does not get yours."
+      },
+      "context": {
+       "const": "fresh",
+       "description": "`\"fresh\"` (the default): a new conversation with only its task."
+      }
+     },
+     "required": [
+      "name",
+      "message",
+      "instructions"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "description": "A generic child forked from this conversation: it has your configuration and your instructions.",
+     "properties": {
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "pattern": "^(?!\\.{1,2}$)[^/]+$",
+       "description": "The child's name: one path segment, without `/`, other than `.` or `..`. The child's agent path is your path followed by `/name`."
+      },
+      "message": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The child's task, sent as its first message. Every child needs one."
+      },
+      "instructions": {
+       "type": [
+        "null",
+        "string"
+       ],
+       "minLength": 1,
+       "description": "More instructions for the child's task. They follow the copied conversation, with its task."
+      },
+      "context": {
+       "type": "object",
+       "description": "A copy of this conversation before its task. `turns` is `\"all\"` (the default) or a positive integer, the number of this agent's latest whole Turns to copy, the current one included.",
+       "properties": {
+        "mode": {
+         "const": "forked"
+        },
+        "turns": {
+         "description": "How many of the parent's latest whole Turns to copy, the current one included: a positive integer, or `\"all\"` (the default), which also lets the child reuse the parent's cached prompt prefix.",
+         "anyOf": [
+          {
+           "const": "all"
+          },
+          {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 4294967295
+          }
+         ]
+        }
+       },
+       "required": [
+        "mode"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "name",
+      "message",
+      "context"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "description": "A child from a named configuration: it has that configuration's instructions.",
+     "properties": {
+      "name": {
+       "type": "string",
+       "minLength": 1,
+       "pattern": "^(?!\\.{1,2}$)[^/]+$",
+       "description": "The child's name: one path segment, without `/`, other than `.` or `..`. The child's agent path is your path followed by `/name`."
+      },
+      "message": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The child's task, sent as its first message. Every child needs one."
+      },
+      "config_name": {
+       "type": "string",
+       "minLength": 1,
+       "description": "The `name` of an agent configuration that `tools.agents.list_configs` returns. The child runs with that configuration: its tools and its instructions."
+      },
+      "context": {
+       "description": "What the child starts from: `\"fresh\"` (the default), a new conversation with only its task; or `{\"mode\": \"forked\", \"turns\": \"all\"}`, a copy of this conversation before its task. `turns` is `\"all\"` (the default) or a positive integer, the number of this agent's latest whole Turns to copy, the current one included.",
+       "anyOf": [
+        {
+         "const": "fresh"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "mode": {
+           "const": "forked"
+          },
+          "turns": {
+           "description": "How many of the parent's latest whole Turns to copy, the current one included: a positive integer, or `\"all\"` (the default), which also lets the child reuse the parent's cached prompt prefix.",
+           "anyOf": [
+            {
+             "const": "all"
+            },
+            {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 4294967295
+            }
+           ]
+          }
+         },
+         "required": [
+          "mode"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "required": [
+      "name",
+      "message",
+      "config_name"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "output": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "success"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  }
+ },
+ "send_message": {
+  "input": {
+   "type": "object",
+   "properties": {
+    "agent_path": {
+     "type": "string",
+     "minLength": 1,
+     "description": "The recipient's agent path: absolute, such as `/root/researcher`, or relative to you, such as `researcher` for a direct child."
+    },
+    "message": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "required": [
+    "agent_path",
+    "message"
+   ],
+   "additionalProperties": false
+  },
+  "output": {
+   "oneOf": [
+    {
+     "type": "object",
+     "description": "The recipient is idle and this message cannot start its Turn. The message waits in its history until something else starts its next Turn, so no reply comes from it.",
+     "properties": {
+      "reason": {
+       "type": "string",
+       "description": "Why the message started no Turn."
+      },
+      "type": {
+       "const": "queued"
+      }
+     },
+     "required": [
+      "reason",
+      "type"
+     ]
+    },
+    {
+     "type": "object",
+     "description": "The recipient received the message: it starts or joins the recipient's Turn.",
+     "properties": {
+      "type": {
+       "const": "success"
+      }
+     },
+     "required": [
+      "type"
+     ]
+    }
+   ]
+  }
+ },
+ "interrupt": {
+  "input": {
+   "type": "object",
+   "properties": {
+    "agent_path": {
+     "type": "string",
+     "minLength": 1,
+     "description": "A direct child's agent path: its name, such as `researcher`, or its absolute path, such as `/root/researcher`."
+    },
+    "reason": {
+     "type": [
+      "null",
+      "string"
+     ],
+     "minLength": 1,
+     "description": "Why the Turn is interrupted. The child's Turn records it."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "agent_path"
+   ]
+  },
+  "output": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "const": "success"
+    }
+   },
+   "required": [
+    "type"
+   ]
+  }
+ },
+ "list": {
+  "input": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "output": {
+   "type": "object",
+   "properties": {
+    "agents": {
+     "type": "array",
+     "items": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "config_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "pending_turn": {
+          "const": false
+         },
+         "error": {
+          "type": "string"
+         },
+         "status": {
+          "const": "failed"
+         }
+        },
+        "required": [
+         "name",
+         "pending_turn",
+         "error",
+         "status"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "config_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "pending_turn": {
+          "const": false
+         },
+         "status": {
+          "const": "idle"
+         }
+        },
+        "required": [
+         "name",
+         "pending_turn",
+         "status"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "config_name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "pending_turn": {
+          "const": true
+         },
+         "status": {
+          "const": "running"
+         }
+        },
+        "required": [
+         "name",
+         "pending_turn",
+         "status"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "required": [
+    "agents"
+   ]
+  }
+ },
+ "list_configs": {
+  "input": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "output": {
+   "type": "object",
+   "properties": {
+    "configs": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "description"
+      ]
+     }
+    }
+   },
+   "required": [
+    "configs"
+   ]
+  }
+ }
+}
