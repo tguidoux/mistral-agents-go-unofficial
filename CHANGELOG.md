@@ -74,6 +74,8 @@ the same fake Mistral server and compares every request, event, record and error
   jsonschema-style `InvalidToolCall` errors. A search is shown as an info notice ("Searched for relevant tools")
   instead of tool call entries, and is not listed in `tool_calls`. All the calls of a reply are opened first, so the
   model reads them as one assistant message.
+- `tools.agents.*` and `wait` match the Python harness: schemas (with key order), descriptions, search
+  declarations and scores, argument errors, and the spawn, fork, message, interrupt and list results.
 - `permission_mode="ask"` and permission policies no longer ask before `run_typescript` or
   `search_tool_functions` themselves: only the calls a program makes are decided, as in Python.
 - An invalid structured output is reported at once, with its raw text, and is not retried. A completed turn
@@ -103,6 +105,7 @@ the same fake Mistral server and compares every request, event, record and error
 - Encrypted Sessions: sealed patches (`encrypted_patches`) and separate sealed session events are not sent; an
   entry is published sealed when added and again when completed. On a shared worker, the caller is not checked
   against the Workflows execution token (the Go worker has no execution-token client).
+- Messages to idle subagents support only the `none` wake mode (`hold_after_stop` and wake-idle are not ported).
 - Program error stacks are goja's, not V8's; the approvals of a parallel batch open one after another; a
   program's state is not kept across a restore.
 - An invalid structured output's message is the JSON Schema validator's, not Pydantic's; a Go error's type name

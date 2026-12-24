@@ -376,7 +376,7 @@ The Python harness (`mistralai-vibe-harness` 0.1.35) is closed; these rows name 
 | `app_server.session.local_record` transient events | harness `Event.droppedBefore` / `session.dropArgumentDeltas` |
 | `vibe_agents.sdk.client.events.follow` (turn ownership) | `agents/waits.go` `turnEvents` |
 | `vibe_agents.sdk.transport.telemetry.LocalSessionTelemetry` | `agents/session_telemetry.go` |
-| harness `agent_tools.messaging_guidance`, `agents.*` results | `internal/harness/subagents.go`, `prompts.go` |
+| harness `agent_tools` (`tools.agents.*` spawn/send_message/interrupt/list/list_configs, `wait`, messaging guidance) | `internal/harness/subagents.go` (schemas in `subagent_schemas.json`, argument checks in `arguments.go` in the harness core's order), `prompts.go` |
 | `run_typescript` replayable sandbox (pause and replay, durable time and randomness, budgets, `tools.self.sleep`, `step()`) | `internal/harness/program_runtime.go`, `program_scheduler.go`, `program_calls.go`, `program_engine.go`: the harness's own runtime JS on goja, checked against 35 oracle programs (`internal/harness/tests/testdata/programs`) |
 | the program projection (a program's calls shown as tool entries, `main()`'s value read by the model) | `program_calls.go` `programCallRecord`, `recordRefused`; `programCallKind` entries |
 | `search_tool_functions` (harness core discovery) | `internal/harness/search.go`: the same answers byte for byte; a search is a `Notice` (level info, "Searched for relevant tools"), not ToolCall/ToolResult entries |
