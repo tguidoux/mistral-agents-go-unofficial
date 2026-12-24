@@ -312,6 +312,12 @@ func (rt *Runtime) startTurnID(s *session, id string, message Content, contextIn
 		s.addEntry(Entry{ID: rt.idFunc(), TurnID: t.idPtr(), Type: EntryMessage, Role: RoleContext, Kind: "input",
 			Content: c.Clone()}, false)
 	}
+	// Agent messages that waited for this turn come before its input (Python).
+	for _, pending := range s.pendingMessages {
+		s.addEntry(Entry{ID: rt.idFunc(), TurnID: t.idPtr(), Type: EntryMessage, Role: RoleUser, Content: pending},
+			false)
+	}
+	s.pendingMessages = nil
 	if message != nil {
 		s.addEntry(Entry{ID: rt.idFunc(), TurnID: t.idPtr(), Type: EntryMessage, Role: RoleUser, Content: message.Clone()},
 			false)

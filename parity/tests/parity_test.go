@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -180,6 +181,30 @@ func withoutValidationText(trace any) any {
 	return trace
 }
 
+// withoutDroppedDeltas removes the tool call arguments deltas from both traces when they have not as many: Python
+// drops a call's transient delta once its entry completes before its event reader reached it, which depends on
+// timing (parity/README.md, "Accepted differences"). Traces with as many deltas still compare them.
+func withoutDroppedDeltas(pyTrace, goTrace any) (any, any) {
+	isDelta := func(event any) bool { return event.(map[string]any)["type"] == "ToolCallArgumentsDelta" }
+	events := func(trace any) []any { list, _ := trace.(map[string]any)["events"].([]any); return list }
+	count := func(trace any) int {
+		n := 0
+		for _, event := range events(trace) {
+			if isDelta(event) {
+				n++
+			}
+		}
+		return n
+	}
+	if count(pyTrace) == count(goTrace) {
+		return pyTrace, goTrace
+	}
+	for _, trace := range []any{pyTrace, goTrace} {
+		trace.(map[string]any)["events"] = slices.DeleteFunc(slices.Clone(events(trace)), isDelta)
+	}
+	return pyTrace, goTrace
+}
+
 // bySession orders the model calls session by session, the root's first, then each child's in the order its first
 // call came, keeping each session's own order: sessions run concurrently, so how their calls interleave is timing.
 func bySession(requests []any) []any {
@@ -267,6 +292,7 @@ var knownDifferences = map[string]string{}
 
 func compare(t *testing.T, prefix, name string, pyTrace, goTrace any) {
 	t.Helper()
+	pyTrace, goTrace = withoutDroppedDeltas(pyTrace, goTrace)
 	pyJSON, _ := json.MarshalIndent(withoutValidationText(pyTrace), "", "  ")
 	goJSON, _ := json.MarshalIndent(withoutValidationText(goTrace), "", "  ")
 	_ = os.WriteFile(prefix+".py.json", pyJSON, 0o644)

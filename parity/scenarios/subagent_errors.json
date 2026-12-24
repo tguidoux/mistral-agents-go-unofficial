@@ -10,6 +10,22 @@
   ]
  },
  {
+  "match": "Your current task from the agent at /root is:\n\n   ",
+  "text": "Researched.",
+  "after": 2
+ },
+ {
+  "tool_calls": [
+   {
+    "name": "wait",
+    "arguments": {
+     "timeout_ms": 60000
+    }
+   }
+  ],
+  "within": "Break the agent tools"
+ },
+ {
   "tool_calls": [
    {
     "name": "wait",
@@ -17,7 +33,8 @@
      "timeout_ms": 0
     }
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
   "tool_calls": [
@@ -25,7 +42,8 @@
     "name": "wait",
     "arguments": {}
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
   "tool_calls": [
@@ -35,7 +53,8 @@
      "timeout_ms": "5"
     }
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
   "tool_calls": [
@@ -45,7 +64,8 @@
      "timeout_ms": 3600001
     }
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
   "tool_calls": [
@@ -55,7 +75,8 @@
      "timeout_ms": 1.5
     }
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
   "tool_calls": [
@@ -66,7 +87,8 @@
      "x": 1
     }
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
   "tool_calls": [
@@ -76,9 +98,11 @@
      "timeout_ms": 1
     }
    }
-  ]
+  ],
+  "within": "Break the agent tools"
  },
  {
-  "text": "Done."
+  "text": "Done.",
+  "within": "Break the agent tools"
  }
 ]

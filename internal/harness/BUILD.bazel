@@ -3,6 +3,7 @@ load("//tools/rules/golang:defs.bzl", "mag_go_library")
 mag_go_library(
     name = "go_default_library",
     srcs = [
+        "arguments.go",
         "completion.go",
         "config.go",
         "content.go",
@@ -31,7 +32,10 @@ mag_go_library(
         "subagents.go",
         "wire.go",
     ],
-    embedsrcs = ["program_runtime.js"],
+    embedsrcs = [
+        "program_runtime.js",
+        "subagent_schemas.json",
+    ],
     importpath = "github.com/tguidoux/mistralai-agents-go/internal/harness",
     visibility = ["//:__subpackages__"],
     deps = [

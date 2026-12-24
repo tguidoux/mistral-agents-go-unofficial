@@ -57,6 +57,9 @@ type session struct {
 
 	// notifications are results of children that the model reads at its next call.
 	notifications []notification
+	// pendingMessages are agent messages that could not start the idle session's turn: its next turn reads them
+	// first.
+	pendingMessages []Content
 	// started and failed by turns of children, for wait.
 	childResults map[string]string
 	// configName is the subagent configuration a child runs, "" for a generic child.
@@ -102,8 +105,10 @@ type turn struct {
 	steered int
 	ending  bool
 	queued  []Content
-	cancel  context.CancelCauseFunc
-	done    chan struct{}
+	// interruptReason is the reason a parent gave when it interrupted the turn.
+	interruptReason string
+	cancel          context.CancelCauseFunc
+	done            chan struct{}
 }
 
 // callback is an open callback and where its answer goes.
@@ -140,6 +145,14 @@ func (s *session) turnByID(id string) *turn {
 		}
 	}
 	return nil
+}
+
+// lastTurn is the session's latest turn, or nil.
+func (s *session) lastTurn() *turn {
+	if len(s.turns) == 0 {
+		return nil
+	}
+	return s.turns[len(s.turns)-1]
 }
 
 func (t *turn) idPtr() *string { id := t.id; return &id }
