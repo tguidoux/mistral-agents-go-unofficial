@@ -74,10 +74,10 @@ func (serve *sessionServe) continueAsNew(ctx workflow.Context) error {
 	closeCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute})
 	var lifecycle map[string]any
 	if state.binding.durable {
-		_ = workflow.ExecuteActivity(closeCtx, activitySandboxLifecycle, state.binding.driverSessionID).Get(closeCtx, &lifecycle)
+		_ = executeSealable(closeCtx, serve.sealed, activitySandboxLifecycle, state.binding.driverSessionID).Get(closeCtx, &lifecycle)
 	}
 	var driverState json.RawMessage
-	_ = workflow.ExecuteActivity(closeCtx, activityCloseSession, closeSessionInput{SessionID: state.binding.driverSessionID,
+	_ = executeSealable(closeCtx, serve.sealed, activityCloseSession, closeSessionInput{SessionID: state.binding.driverSessionID,
 		Keep: true}).Get(closeCtx, &driverState)
 	carried := continuationState{DriverState: driverState, Receipts: state.receipts, ProcessedCallbacks: state.processedCallbacks,
 		Inbounds: state.inbounds, InboundOrder: state.inboundOrder, OriginInboundID: state.originInboundID,

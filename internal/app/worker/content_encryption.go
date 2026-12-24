@@ -99,28 +99,34 @@ func SealCompactForCodec(value any) (map[string]any, error) {
 // OpenCompactFromCodec reads a value SealCompactForCodec wrapped, plain or compressed (Python
 // open_compact_from_codec).
 func OpenCompactFromCodec(sealed map[string]any) (any, error) {
-	data, _ := sealed["data"].(string)
-	if rest, ok := strings.CutPrefix(data, compressedPrefix); ok {
-		compressed, err := base64.StdEncoding.DecodeString(rest)
-		if err != nil {
-			return nil, err
-		}
-		decoder, err := zstd.NewReader(nil)
-		if err != nil {
-			return nil, err
-		}
-		defer decoder.Close()
-		raw, err := decoder.DecodeAll(compressed, nil)
-		if err != nil {
-			return nil, err
-		}
-		data = string(raw)
+	data, err := openCompactRaw(sealed)
+	if err != nil {
+		return nil, err
 	}
 	var value any
-	if err := json.Unmarshal([]byte(data), &value); err != nil {
+	if err := json.Unmarshal(data, &value); err != nil {
 		return nil, err
 	}
 	return value, nil
+}
+
+// openCompactRaw is the JSON a SealCompactForCodec value holds (Python _expand).
+func openCompactRaw(sealed map[string]any) ([]byte, error) {
+	data, _ := sealed["data"].(string)
+	rest, ok := strings.CutPrefix(data, compressedPrefix)
+	if !ok {
+		return []byte(data), nil
+	}
+	compressed, err := base64.StdEncoding.DecodeString(rest)
+	if err != nil {
+		return nil, err
+	}
+	decoder, err := zstd.NewReader(nil)
+	if err != nil {
+		return nil, err
+	}
+	defer decoder.Close()
+	return decoder.DecodeAll(compressed, nil)
 }
 
 // pythonCompactJSON is json.dumps(value, ensure_ascii=False, separators=(",", ":")).

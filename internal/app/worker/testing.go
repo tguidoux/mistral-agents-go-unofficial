@@ -46,3 +46,21 @@ func WithCompletionIdentityForTest(options Options, getenv func(string) string, 
 	options.getenv, options.completionHeaders = getenv, reader
 	return options
 }
+
+// RegisterActivitiesWithEnvForTest registers the activities with options reading their settings from getenv.
+func RegisterActivitiesWithEnvForTest(env ActivityRegistrar, options Options, getenv func(string) string) {
+	options.getenv = getenv
+	RegisterActivities(env, newActivities(options))
+}
+
+// SealFailureForTest is the failure a sealed activity raises for err (Python _sealed_failure).
+func SealFailureForTest(err error) error { return sealFailure(err) }
+
+// OpenFailureForTest is the activity failure the Workflow reads, with its sealed failure opened (Python
+// _opened_failure).
+func OpenFailureForTest(err error) error { return openedFailure(err) }
+
+// ScheduledArgumentBytesForTest is the size the arguments take once sealed (Python scheduled_argument_bytes).
+func ScheduledArgumentBytesForTest(sealed bool, args ...any) int {
+	return scheduledArgumentBytes(sealed, args...)
+}

@@ -152,7 +152,7 @@ func (serve *sessionServe) callControlPlaneInto(ctx workflow.Context, procedure 
 	callCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 3}})
 	var answer json.RawMessage
-	if err := workflow.ExecuteActivity(callCtx, activityControlPlane, controlPlaneInput{Procedure: procedure,
+	if err := executeSealable(callCtx, serve.sealed, activityControlPlane, controlPlaneInput{Procedure: procedure,
 		Request: encoded}).Get(callCtx, &answer); err != nil {
 		return
 	}

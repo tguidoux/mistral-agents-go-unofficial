@@ -3,6 +3,7 @@ package tests
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,14 +28,12 @@ func TestContentKeySealsAndOpensAValue(t *testing.T) {
 	require.NoError(t, err)
 	sealed, err := key.Seal(map[string]any{"type": "text", "text": "hello"})
 	require.NoError(t, err)
-	// The sealed value is the wire EncryptedValue: its data holds the codec's base64 of nonce and ciphertext.
+	// The sealed value is the wire EncryptedValue: its data is the codec's base64 of nonce and ciphertext, as
+	// Python's ContentKey.seal writes it.
 	assert.Equal(t, "__encrypted_str__", sealed.FieldType)
-	var document map[string]any
-	require.NoError(t, json.Unmarshal([]byte(sealed.Data), &document))
-	assert.Equal(t, "__encrypted_str__", document["field_type"])
-	encoded, ok := document["data"].(string)
-	require.True(t, ok)
-	assert.NotContains(t, encoded, "hello")
+	raw, err := base64.StdEncoding.DecodeString(sealed.Data)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "hello")
 
 	opened, err := key.Open(sealed)
 	require.NoError(t, err)
@@ -137,10 +136,8 @@ const pythonSealedText = "AAECAwQFBgcICQoLPCCiYrWA4CGvNfLzxctUT/ez/0DSQX0VVhOA93
 func TestContentKeyOpensWhatThePythonCodecSealed(t *testing.T) {
 	key, err := remote.NewContentKey(testKey, "")
 	require.NoError(t, err)
-	// The wire EncryptedValue's data is the sealed document: the codec's encrypted field, as JSON.
-	document, err := json.Marshal(map[string]any{"field_type": "__encrypted_str__", "data": pythonSealedText})
-	require.NoError(t, err)
-	opened, err := key.Open(remote.EncryptedValue{FieldType: "__encrypted_str__", Data: string(document)})
+	// The wire EncryptedValue's data is the codec's encrypted field (Python ContentKey.seal).
+	opened, err := key.Open(remote.EncryptedValue{FieldType: "__encrypted_str__", Data: pythonSealedText})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"type": "text", "text": "interop"}, opened)
 }

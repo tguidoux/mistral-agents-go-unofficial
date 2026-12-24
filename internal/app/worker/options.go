@@ -258,6 +258,18 @@ func Run(ctx context.Context, opts Options) error {
 	if clientOptions.Identity == "" {
 		clientOptions.Identity = opts.Identity
 	}
+	key, err := WorkerContentKey(opts.getenv)
+	if err != nil {
+		return err
+	}
+	if key != nil {
+		// The codec seals with the key the worker opens with (Python use_worker_payload_encryption).
+		if clientOptions.DataConverter != nil {
+			return &OptionsError{Message: "AGENTS_SDK_ENCRYPTION_KEY sets the Temporal payload codec, which " +
+				"ClientOptions.DataConverter already sets: unset one of them"}
+		}
+		clientOptions.DataConverter = NewSealingDataConverter(key)
+	}
 	temporalClient, err := client.DialContext(ctx, clientOptions)
 	if err != nil {
 		return fmt.Errorf("%w: dial Temporal: %w", ErrWorker, err)
@@ -280,16 +292,20 @@ type ActivityRegistrar interface {
 
 // RegisterActivities registers the worker's activities on a registry under their wire names.
 func RegisterActivities(registry ActivityRegistrar, a *activities) {
-	registry.RegisterActivityWithOptions(a.OpenSession, activity.RegisterOptions{Name: activityOpenSession})
-	registry.RegisterActivityWithOptions(a.StartTurn, activity.RegisterOptions{Name: activityStartTurn})
-	registry.RegisterActivityWithOptions(a.PollTurn, activity.RegisterOptions{Name: activityPollTurn})
-	registry.RegisterActivityWithOptions(a.DeliverCommand, activity.RegisterOptions{Name: activityDeliverCommand})
-	registry.RegisterActivityWithOptions(a.PublishEvents, activity.RegisterOptions{Name: activityPublishEvents})
-	registry.RegisterActivityWithOptions(a.ControlPlane, activity.RegisterOptions{Name: activityControlPlane})
-	registry.RegisterActivityWithOptions(a.CloseSession, activity.RegisterOptions{Name: activityCloseSession})
+	// Each activity that carries a Session's content has a sealed form, which an encrypted Session calls (Python
+	// with_sealed_activities); the sandbox ones carry ids only. A worker with the key refuses their plain form.
+	key, _ := WorkerContentKey(a.options.getenv)
+	refusePlain := key != nil
+	registerSealable(registry, activityOpenSession, a.OpenSession, refusePlain)
+	registerSealable(registry, activityStartTurn, a.StartTurn, refusePlain)
+	registerSealable(registry, activityPollTurn, a.PollTurn, refusePlain)
+	registerSealable(registry, activityDeliverCommand, a.DeliverCommand, refusePlain)
+	registerSealable(registry, activityPublishEvents, a.PublishEvents, refusePlain)
+	registerSealable(registry, activityControlPlane, a.ControlPlane, refusePlain)
+	registerSealable(registry, activityCloseSession, a.CloseSession, refusePlain)
+	registerSealable(registry, activitySandboxLifecycle, a.SandboxLifecycle, refusePlain)
 	registry.RegisterActivityWithOptions(a.ReleaseSandbox, activity.RegisterOptions{Name: activityReleaseSandbox})
 	registry.RegisterActivityWithOptions(a.CheckpointSandbox, activity.RegisterOptions{Name: activityCheckpointSandbox})
-	registry.RegisterActivityWithOptions(a.SandboxLifecycle, activity.RegisterOptions{Name: activitySandboxLifecycle})
 }
 
 // runWithClient serves on an existing client, so tests can use the test framework's client.

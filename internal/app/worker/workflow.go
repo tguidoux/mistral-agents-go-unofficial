@@ -52,13 +52,16 @@ func sessionWorkflow(ctx workflow.Context, params sessionworkflow.SessionWorkflo
 		return failedOutput(failure, nil), nil
 	}
 	state := newSessionState(opened)
-	serve := &sessionServe{state: state, params: opened}
-	return serve.run(ctx)
+	serve := &sessionServe{state: state, params: opened, sealed: opened.ContentEncrypted}
+	output, err := serve.run(ctx)
+	if opened.ContentEncrypted {
+		// Readable by the control plane: a client reads the last answer from the encrypted events.
+		output.FinalMessage = nil
+	}
+	return output, err
 }
 
-// openWorkflowStartInput opens the start input's sealed values with the worker's key (Python open_start_input), and
-// refuses an encrypted Session this worker cannot keep sealed: it has no codec that seals activity payloads nor a
-// publisher that seals events, so the opened content would reach Temporal and the Agents API in clear.
+// openWorkflowStartInput opens the start input's sealed values with the worker's key (Python open_start_input).
 func openWorkflowStartInput(ctx workflow.Context, params sessionworkflow.SessionWorkflowStartInput) (
 	sessionworkflow.SessionWorkflowStartInput, error) {
 	key, err := WorkerContentKey(nil)
@@ -69,18 +72,12 @@ func openWorkflowStartInput(ctx workflow.Context, params sessionworkflow.Session
 	if err != nil {
 		return params, err
 	}
-	if opened.ContentEncrypted {
-		return params, startRefused(errSealedContentUnsupported)
-	}
-	if key != nil {
+	if key != nil && !opened.ContentEncrypted {
 		// A worker with the key runs only encrypted Sessions (Python refuse_plain_activity_payloads).
 		return params, startRefused("This worker runs only encrypted Sessions")
 	}
 	return opened, nil
 }
-
-// errSealedContentUnsupported refuses an encrypted Session the Go worker opened but cannot keep sealed.
-const errSealedContentUnsupported = "This worker does not seal what an encrypted Session publishes, so it does not run encrypted Sessions"
 
 // sessionFailure is why a Session failed (Python SessionFailure).
 type sessionFailure struct {
@@ -108,6 +105,9 @@ type sessionServe struct {
 	metrics *WorkflowRuntimeMetrics
 	// checkpointOwed says a Turn ended since the sandbox was last checkpointed.
 	checkpointOwed bool
+	// sealed says the Session is encrypted: its content-carrying activities run sealed (Python
+	// seal_activity_payloads).
+	sealed bool
 }
 
 // run serves the Session from its start input to its end.
@@ -248,7 +248,7 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 	if state.carried != nil {
 		lifecycle = state.carried.SandboxLifecycle
 	}
-	err := workflow.ExecuteActivity(openCtx, activityOpenSession, openSessionInput{Params: params, State: carried,
+	err := executeSealable(openCtx, serve.sealed, activityOpenSession, openSessionInput{Params: params, State: carried,
 		History: history, IdleSinceUnixMs: idleSinceOf(state.carried), SandboxLifecycle: lifecycle}).Get(openCtx, &result)
 	if err != nil {
 		return err
@@ -276,7 +276,9 @@ func (serve *sessionServe) open(ctx workflow.Context) error {
 
 // publish publishes one history entry as a session event.
 func (serve *sessionServe) publish(ctx workflow.Context, entry sessionworkflow.HistoryEntry) {
-	if entry == nil {
+	if entry == nil || serve.sealed {
+		// An encrypted Session speaks Session v1, which publishes its sealed history entries alone
+		// (publishSealedEntry), never the Task Protocol's rows.
 		return
 	}
 	event := sessionworkflow.WorkflowSessionHistoryEntryEvent{Type: sessionworkflow.EventHistoryEntry, Entry: entry}
@@ -286,7 +288,7 @@ func (serve *sessionServe) publish(ctx workflow.Context, entry sessionworkflow.H
 	}
 	publishCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 3}})
-	_ = workflow.ExecuteActivity(publishCtx, activityPublishEvents, PublishEventsRequest{SessionID: serve.params.SessionID,
+	_ = executeSealable(publishCtx, serve.sealed, activityPublishEvents, PublishEventsRequest{SessionID: serve.params.SessionID,
 		TaskType: sessionworkflow.SessionEventTaskType, Events: []json.RawMessage{encoded}}).Get(publishCtx, nil)
 }
 
@@ -322,13 +324,13 @@ func (serve *sessionServe) serveLoop(ctx workflow.Context) string {
 			selector.AddReceive(serve.signal, func(c workflow.ReceiveChannel, more bool) {
 				serve.takeSignal(ctx, c)
 			})
-			selector.AddFuture(state.binding.pollFuture, func(f workflow.Future) {
+			addFuture(selector, state.binding.pollFuture, func(f workflow.Future) {
 				if err := serve.takeTurnPoll(ctx); err != nil {
 					serve.turnErr = err
 				}
 			})
 			for _, command := range state.binding.commands {
-				selector.AddFuture(command, func(f workflow.Future) {
+				addFuture(selector, command, func(f workflow.Future) {
 					if err := f.Get(ctx, nil); err != nil {
 						workflow.GetLogger(ctx).Warn("A command to the running Turn failed", "error", err.Error())
 					}
@@ -413,7 +415,7 @@ func (serve *sessionServe) closeSession(ctx workflow.Context) {
 		return
 	}
 	closeCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 2 * time.Minute})
-	_ = workflow.ExecuteActivity(closeCtx, activityCloseSession, closeSessionInput{SessionID: state.binding.driverSessionID}).Get(closeCtx, nil)
+	_ = executeSealable(closeCtx, serve.sealed, activityCloseSession, closeSessionInput{SessionID: state.binding.driverSessionID}).Get(closeCtx, nil)
 	state.binding = nil
 }
 

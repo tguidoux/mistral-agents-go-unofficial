@@ -72,41 +72,69 @@ func aeadOf(hexKey string) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-// Seal seals value as the wire EncryptedValue.
+// Seal seals value as the wire EncryptedValue: its data is the codec's base64 of nonce and ciphertext of the
+// value's compact JSON (Python ContentKey.seal).
 func (k *ContentKey) Seal(value any) (EncryptedValue, error) {
-	plain, err := json.Marshal(value)
+	plain, err := compactJSON(value)
 	if err != nil {
 		return EncryptedValue{}, agents.NewSdkError(err.Error())
 	}
-	sealed, err := k.SealDocument(map[string]any{"field_type": encryptedFieldType, "data": string(plain)})
+	data, err := k.SealField(plain)
 	if err != nil {
 		return EncryptedValue{}, err
 	}
-	// The wire value's data is the sealed document itself, as JSON.
-	encoded, err := json.Marshal(sealed)
-	if err != nil {
-		return EncryptedValue{}, agents.NewSdkError(err.Error())
-	}
-	return EncryptedValue{FieldType: encryptedFieldType, Data: string(encoded)}, nil
+	return EncryptedValue{FieldType: encryptedFieldType, Data: data}, nil
 }
 
-// Open returns the value that sealed seals, or SessionDecryptionError when the key cannot open it.
+// Open returns the value that sealed seals, or SessionDecryptionError when the key cannot open it (Python
+// ContentKey.open).
 func (k *ContentKey) Open(sealed EncryptedValue) (any, error) {
-	var document any
-	if err := json.Unmarshal([]byte(sealed.Data), &document); err != nil {
-		return nil, agents.NewSessionDecryptionError("A sealed value does not hold JSON")
-	}
-	opened, err := k.OpenDocument(document)
+	data, err := k.OpenField(sealed.Data)
 	if err != nil {
-		return nil, err
+		return nil, agents.NewSessionDecryptionError("A sealed value of the Session does not open with this encryption key")
 	}
-	object, _ := opened.(map[string]any)
-	data, _ := object["data"].(string)
 	var value any
 	if err := json.Unmarshal([]byte(data), &value); err != nil {
 		return nil, agents.NewSessionDecryptionError("A sealed value does not hold JSON")
 	}
 	return value, nil
+}
+
+// compactJSON is json.dumps(value, ensure_ascii=False, separators=(",", ":")), as Python's seal_for_codec writes.
+func compactJSON(value any) (string, error) {
+	var out strings.Builder
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(out.String(), "\n"), nil
+}
+
+// SealField seals one EncryptedValue's data as the Workflows codec does: base64(nonce || AES-GCM ciphertext) under
+// the main key.
+func (k *ContentKey) SealField(data string) (string, error) {
+	nonce := make([]byte, nonceSize)
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", agents.NewSdkError("the seal could not draw a nonce")
+	}
+	return base64.StdEncoding.EncodeToString(append(nonce, k.main.Seal(nil, nonce, []byte(data), nil)...)), nil
+}
+
+// OpenField opens one EncryptedValue's sealed data with the main key, else the previous one.
+func (k *ContentKey) OpenField(sealed string) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil || len(raw) < nonceSize {
+		return "", errCannotOpen
+	}
+	plain, err := k.main.Open(nil, raw[:nonceSize], raw[nonceSize:], nil)
+	if err != nil && k.secondary != nil {
+		plain, err = k.secondary.Open(nil, raw[:nonceSize], raw[nonceSize:], nil)
+	}
+	if err != nil {
+		return "", errCannotOpen
+	}
+	return string(plain), nil
 }
 
 // SealDocument returns document with the data of each EncryptedValue in it sealed, as the worker's codec does.
